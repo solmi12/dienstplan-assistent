@@ -1,0 +1,28 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: dienstplan-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dienstplan
+      POSTGRES_PASSWORD: devpassword123
+      POSTGRES_DB: dienstplan_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: dienstplan-keycloak
+    restart: unless-stopped
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin123
+      KC_DB: dev-file
+    ports:
+      - "8081:8080"
+    command: start-dev
+
+volumes:
+  postgres_data:
