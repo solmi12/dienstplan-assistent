@@ -63,6 +63,13 @@ M7 Export + docs, M8 Pilot.
 - Ask before big structural changes. Commit in small steps with clear messages.
 - I am on Linux (user msoulmi), IntelliJ IDEA.
 
+## Folder ownership (two Claude sessions run in parallel)
+- Backend session (IntelliJ): works only in backend/, plus the shared files
+  docker-compose.yml, keycloak/, .github/, .gitignore and this CLAUDE.md.
+- Frontend session (VS Code): works only in frontend/ (see frontend/CLAUDE.md).
+- Commit only your own folder: git add backend/ or git add frontend/.
+  Run git pull --rebase before git push.
+
 ## Business constraints
 - GDPR: employee data only, no health data. Absences stored as "abwesend", never with a reason.
 - ArbZG: 11 h rest and 10 h per day are hard rules.
