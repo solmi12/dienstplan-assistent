@@ -86,3 +86,10 @@ M7 Export + docs, M8 Pilot.
 - Qualifications: PDL, stellv. PDL, WBL, Pflegefachkraft = Fachkraft; Pflegehilfskraft = Helfer.
   A Fachkraft may fill a Helfer slot, not the reverse.
 - Shift hours come from the MediFox legend and are never recalculated.
+
+## Never invent business data
+- Never invent real-world data (shift codes, times, hours, staffing numbers, rules,
+  qualifications). Use only what is in docs/ or what I tell you.
+- If something is missing or unclear, ask me or mark it "to be set by PDL". Do not guess.
+- Shift codes come from docs/shift-codes.csv (checked against docs/samples/legend-*.jpg).
+  Hours are taken as written, never recalculated.
