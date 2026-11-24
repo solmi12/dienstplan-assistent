@@ -30,6 +30,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 class RowLevelSecurityTest {
 
     @Autowired
+    AdminDb adminDb;
+
     JdbcTemplate admin;
 
     @Autowired
@@ -42,6 +44,7 @@ class RowLevelSecurityTest {
 
     @BeforeEach
     void twoHomesWithOneEmployeeEach() {
+        admin = adminDb.jdbc();
         homeA = admin.queryForObject("INSERT INTO home (name) VALUES ('RLS Haus A') RETURNING id", UUID.class);
         homeB = admin.queryForObject("INSERT INTO home (name) VALUES ('RLS Haus B') RETURNING id", UUID.class);
         employeeA = insertEmployee(homeA, "Anders, Anna");

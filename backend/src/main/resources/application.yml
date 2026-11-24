@@ -41,3 +41,12 @@ management:
     web:
       exposure:
         include: health,info
+
+---
+# Dev profile: also load the invented dev home and its users (db/devdata, never in production).
+spring:
+  config:
+    activate:
+      on-profile: dev
+  flyway:
+    locations: classpath:db/migration,classpath:db/devdata

@@ -2,6 +2,9 @@ package de.dienstplan.auth;
 
 import java.util.List;
 
+import de.dienstplan.tenant.CurrentHome;
+import de.dienstplan.tenant.CurrentHome.HomeInfo;
+
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,7 +14,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class MeController {
 
-    public record MeResponse(String username, String name, String email, List<String> roles) {}
+    /** home is null for users without a home (the provider's Admin, or a login not linked yet). */
+    public record MeResponse(String username, String name, String email, List<String> roles, HomeInfo home) {}
+
+    private final CurrentHome currentHome;
+
+    public MeController(CurrentHome currentHome) {
+        this.currentHome = currentHome;
+    }
 
     @GetMapping("/api/me")
     public MeResponse me(JwtAuthenticationToken auth) {
@@ -21,6 +31,7 @@ public class MeController {
                 .filter(a -> a.startsWith("ROLE_"))
                 .map(a -> a.substring("ROLE_".length()))
                 .toList();
-        return new MeResponse(auth.getName(), jwt.getClaimAsString("name"), jwt.getClaimAsString("email"), roles);
+        return new MeResponse(auth.getName(), jwt.getClaimAsString("name"), jwt.getClaimAsString("email"), roles,
+                currentHome.get().orElse(null));
     }
 }

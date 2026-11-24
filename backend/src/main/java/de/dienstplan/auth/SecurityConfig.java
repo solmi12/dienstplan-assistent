@@ -9,10 +9,14 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import de.dienstplan.tenant.HomeLookup;
+import de.dienstplan.tenant.TenantFilter;
 
 /**
  * The backend is an OAuth2 resource server: every request to /api/** must carry a
@@ -23,12 +27,14 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, HomeLookup homeLookup) throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
+                // After the token is checked: find the user's home for row-level security.
+                .addFilterAfter(new TenantFilter(homeLookup), BearerTokenAuthenticationFilter.class)
                 // Let the Angular app (other origin, e.g. localhost:4200) call the API from the browser.
                 .cors(Customizer.withDefaults())
                 // No server-side sessions: each request is authenticated by its token alone.
