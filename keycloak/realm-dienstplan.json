@@ -5,10 +5,22 @@
   "accessTokenLifespan": 300,
   "roles": {
     "realm": [
-      { "name": "PDL", "description": "Pflegedienstleitung" },
-      { "name": "WBL", "description": "Wohnbereichsleitung" },
-      { "name": "MITARBEITER", "description": "Mitarbeiter/in" },
-      { "name": "ADMIN", "description": "Technical administrator" }
+      {
+        "name": "PDL",
+        "description": "Pflegedienstleitung"
+      },
+      {
+        "name": "WBL",
+        "description": "Wohnbereichsleitung"
+      },
+      {
+        "name": "MITARBEITER",
+        "description": "Mitarbeiter/in"
+      },
+      {
+        "name": "ADMIN",
+        "description": "Technical administrator"
+      }
     ]
   },
   "clients": [
@@ -34,6 +46,41 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "dienstplan-frontend",
+      "name": "Dienstplan Web App (Angular)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "http://localhost:4200",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:4200/*"
+      ],
+      "webOrigins": [
+        "http://localhost:4200"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-dienstplan-backend",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "dienstplan-backend",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -44,8 +91,16 @@
       "lastName": "PDL",
       "email": "pdl.test@example.com",
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "test123", "temporary": false }],
-      "realmRoles": ["PDL"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "PDL"
+      ]
     },
     {
       "username": "wbl.test",
@@ -54,8 +109,16 @@
       "lastName": "WBL",
       "email": "wbl.test@example.com",
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "test123", "temporary": false }],
-      "realmRoles": ["WBL"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "WBL"
+      ]
     },
     {
       "username": "mitarbeiter.test",
@@ -64,8 +127,16 @@
       "lastName": "Mitarbeiter",
       "email": "mitarbeiter.test@example.com",
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "test123", "temporary": false }],
-      "realmRoles": ["MITARBEITER"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "MITARBEITER"
+      ]
     },
     {
       "username": "admin.test",
@@ -74,8 +145,16 @@
       "lastName": "Admin",
       "email": "admin.test@example.com",
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "test123", "temporary": false }],
-      "realmRoles": ["ADMIN"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ADMIN"
+      ]
     }
   ]
 }
