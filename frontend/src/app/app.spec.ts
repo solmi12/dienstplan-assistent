@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
 import { Auth } from './auth/auth';
-import { API_URL } from './auth/auth-config';
+import { TEST_SETTINGS, provideTestSettings } from './testing/test-settings';
 
 describe('App', () => {
   const auth = { logout: vi.fn(() => Promise.resolve()) };
@@ -18,6 +18,7 @@ describe('App', () => {
         provideRouter(routes),
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideTestSettings(),
         { provide: Auth, useValue: auth },
       ],
     }).compileComponents();
@@ -29,7 +30,7 @@ describe('App', () => {
   async function render(me: object = PAULA) {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges(); // starts the /api/me request
-    TestBed.inject(HttpTestingController).expectOne(`${API_URL}/me`).flush(me);
+    TestBed.inject(HttpTestingController).expectOne(`${TEST_SETTINGS.apiUrl}/me`).flush(me);
     await fixture.whenStable();
     return fixture;
   }

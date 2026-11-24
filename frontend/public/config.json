@@ -1,0 +1,6 @@
+{
+  "keycloakUrl": "http://localhost:8081",
+  "realm": "dienstplan",
+  "clientId": "dienstplan-frontend",
+  "apiUrl": "http://localhost:8080/api"
+}

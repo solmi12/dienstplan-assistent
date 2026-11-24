@@ -1,6 +1,6 @@
 import { httpResource } from '@angular/common/http';
-import { Injectable, computed } from '@angular/core';
-import { API_URL } from './auth-config';
+import { Injectable, computed, inject } from '@angular/core';
+import { APP_SETTINGS } from '../settings';
 
 /** Response of GET /api/me (backend MeController.MeResponse). */
 export interface Me {
@@ -13,7 +13,8 @@ export interface Me {
 /** The logged-in user, loaded once from GET /api/me. */
 @Injectable({ providedIn: 'root' })
 export class CurrentUser {
-  private readonly me = httpResource<Me>(() => `${API_URL}/me`);
+  private readonly settings = inject(APP_SETTINGS);
+  private readonly me = httpResource<Me>(() => `${this.settings.apiUrl}/me`);
 
   readonly isLoading = this.me.isLoading;
   readonly hasError = computed(() => this.me.error() !== undefined);

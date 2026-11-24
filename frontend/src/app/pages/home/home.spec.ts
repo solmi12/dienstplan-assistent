@@ -2,14 +2,14 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { API_URL } from '../../auth/auth-config';
+import { TEST_SETTINGS, provideTestSettings } from '../../testing/test-settings';
 import { Home, greetingFor } from './home';
 
 describe('Home', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Home],
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), provideTestSettings()],
     }).compileComponents();
   });
 
@@ -18,7 +18,7 @@ describe('Home', () => {
     const fixture = TestBed.createComponent(Home);
     fixture.detectChanges(); // starts the /api/me request
     TestBed.inject(HttpTestingController)
-      .expectOne(`${API_URL}/me`)
+      .expectOne(`${TEST_SETTINGS.apiUrl}/me`)
       .flush({ username: 'pdl.test', name: 'Paula Test', email: null, roles: ['PDL'] });
     await fixture.whenStable();
     return fixture;

@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { API_URL } from './auth-config';
+import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
 import { CurrentUser, Me, displayName, initials, roleLabel } from './current-user';
 
 describe('CurrentUser', () => {
@@ -11,7 +11,7 @@ describe('CurrentUser', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideTestSettings()],
     });
     httpMock = TestBed.inject(HttpTestingController);
     user = TestBed.inject(CurrentUser);
@@ -20,7 +20,7 @@ describe('CurrentUser', () => {
 
   it('loads the user from GET /api/me', async () => {
     expect(user.isLoading()).toBe(true);
-    httpMock.expectOne(`${API_URL}/me`).flush({
+    httpMock.expectOne(`${TEST_SETTINGS.apiUrl}/me`).flush({
       username: 'pdl.test',
       name: 'Paula Test',
       email: null,
@@ -36,7 +36,7 @@ describe('CurrentUser', () => {
   });
 
   it('reports an error when the backend is not reachable', async () => {
-    httpMock.expectOne(`${API_URL}/me`).flush('down', { status: 503, statusText: 'Service Unavailable' });
+    httpMock.expectOne(`${TEST_SETTINGS.apiUrl}/me`).flush('down', { status: 503, statusText: 'Service Unavailable' });
     await TestBed.inject(ApplicationRef).whenStable();
     expect(user.hasError()).toBe(true);
   });

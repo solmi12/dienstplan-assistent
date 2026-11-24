@@ -1,6 +1,6 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import Keycloak from 'keycloak-js';
-import { AUTH_CONFIG } from './auth-config';
+import { APP_SETTINGS } from '../settings';
 
 /**
  * Login with Keycloak (Authorization Code flow + PKCE).
@@ -9,10 +9,11 @@ import { AUTH_CONFIG } from './auth-config';
  */
 @Injectable({ providedIn: 'root' })
 export class Auth {
+  private readonly settings = inject(APP_SETTINGS);
   private readonly keycloak = new Keycloak({
-    url: AUTH_CONFIG.keycloakUrl,
-    realm: AUTH_CONFIG.realm,
-    clientId: AUTH_CONFIG.clientId,
+    url: this.settings.keycloakUrl,
+    realm: this.settings.realm,
+    clientId: this.settings.clientId,
   });
 
   async init(): Promise<void> {

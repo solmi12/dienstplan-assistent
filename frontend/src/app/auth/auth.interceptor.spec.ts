@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { Auth } from './auth';
-import { API_URL } from './auth-config';
+import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
 import { authInterceptor } from './auth.interceptor';
 
 describe('authInterceptor', () => {
@@ -16,6 +16,7 @@ describe('authInterceptor', () => {
         { provide: Auth, useValue: { getToken: () => Promise.resolve('test-token') } },
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
+        provideTestSettings(),
       ],
     });
     http = TestBed.inject(HttpClient);
@@ -25,9 +26,9 @@ describe('authInterceptor', () => {
   afterEach(() => httpMock.verify());
 
   it('adds the bearer token to backend API calls', async () => {
-    const response = firstValueFrom(http.get(`${API_URL}/me`));
+    const response = firstValueFrom(http.get(`${TEST_SETTINGS.apiUrl}/me`));
     await Promise.resolve(); // let the token promise resolve
-    const req = httpMock.expectOne(`${API_URL}/me`);
+    const req = httpMock.expectOne(`${TEST_SETTINGS.apiUrl}/me`);
     expect(req.request.headers.get('Authorization')).toBe('Bearer test-token');
     req.flush({});
     await response;
@@ -42,7 +43,7 @@ describe('authInterceptor', () => {
   });
 
   it('does not send the token to a look-alike URL', async () => {
-    const lookAlike = `${API_URL}-evil.example/x`;
+    const lookAlike = `${TEST_SETTINGS.apiUrl}-evil.example/x`;
     const response = firstValueFrom(http.get(lookAlike));
     const req = httpMock.expectOne(lookAlike);
     expect(req.request.headers.has('Authorization')).toBe(false);

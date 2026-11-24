@@ -1,12 +1,13 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { from, switchMap } from 'rxjs';
-import { API_URL } from './auth-config';
+import { APP_SETTINGS } from '../settings';
 import { Auth } from './auth';
 
 /** Adds "Authorization: Bearer <token>" to every call to our backend API, and only to those. */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  if (!req.url.startsWith(API_URL + '/') && req.url !== API_URL) {
+  const { apiUrl } = inject(APP_SETTINGS);
+  if (!req.url.startsWith(apiUrl + '/') && req.url !== apiUrl) {
     return next(req);
   }
   const auth = inject(Auth);
