@@ -2,7 +2,12 @@
   <div class="blob blob-a" aria-hidden="true"></div>
   <div class="blob blob-b" aria-hidden="true"></div>
   <div class="hero-content">
-    <p class="date">{{ today }}</p>
+    <p class="date">
+      {{ today }}
+      @if (user.homeName(); as home) {
+        <span class="home-name">· {{ home }}</span>
+      }
+    </p>
     <h1>{{ greeting }}@if (user.firstName(); as first) {<span class="name">, {{ first }}</span>}</h1>
     <p class="lead">Ihr Assistent für faire und regelkonforme Dienstpläne.</p>
   </div>

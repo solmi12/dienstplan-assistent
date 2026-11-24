@@ -1,6 +1,6 @@
 import { Component, input } from '@angular/core';
 
-export type IconName = 'home' | 'replace' | 'shield' | 'calendar' | 'arrow-right' | 'arrow-left' | 'logout';
+export type IconName = 'home' | 'replace' | 'shield' | 'calendar' | 'arrow-right' | 'arrow-left' | 'logout' | 'clock';
 
 /** Small inline SVG icon set (stroke icons, inherit the text color). */
 @Component({
@@ -42,6 +42,10 @@ export type IconName = 'home' | 'replace' | 'shield' | 'calendar' | 'arrow-right
         }
         @case ('arrow-left') {
           <path d="M19 12H5M11 6l-6 6 6 6" />
+        }
+        @case ('clock') {
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
         }
         @case ('logout') {
           <path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3" />

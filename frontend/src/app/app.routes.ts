@@ -2,11 +2,13 @@ import { Routes } from '@angular/router';
 import { FEATURES } from './features';
 import { Home } from './pages/home/home';
 import { ComingSoon } from './pages/coming-soon/coming-soon';
+import { ShiftCodesPage } from './shiftcodes/shift-codes-page';
 
 const APP = 'Dienstplan-Assistent';
 
 export const routes: Routes = [
   { path: '', component: Home, title: `Übersicht · ${APP}` },
+  { path: 'schichtcodes', component: ShiftCodesPage, title: `Schichtcodes · ${APP}` },
   // One placeholder route per planned feature; replaced by the real page when it is built.
   ...FEATURES.map((f) => ({
     path: f.path,

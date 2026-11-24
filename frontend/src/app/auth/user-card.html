@@ -30,6 +30,9 @@
       <span class="user-text">
         <span class="user-name">{{ user.name() }}</span>
         <span class="user-role">{{ user.role() }}</span>
+        @if (user.homeName(); as home) {
+          <span class="user-home" [title]="home">{{ home }}</span>
+        }
       </span>
     }
     <ng-container [ngTemplateOutlet]="logoutButton" />

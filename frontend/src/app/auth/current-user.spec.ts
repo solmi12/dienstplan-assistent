@@ -25,6 +25,7 @@ describe('CurrentUser', () => {
       name: 'Paula Test',
       email: null,
       roles: ['PDL'],
+      home: { id: 'h1', name: 'Haus Sonnenhof' },
     } satisfies Me);
     await TestBed.inject(ApplicationRef).whenStable();
 
@@ -33,6 +34,13 @@ describe('CurrentUser', () => {
     expect(user.firstName()).toBe('Paula');
     expect(user.initials()).toBe('PT');
     expect(user.role()).toBe('Pflegedienstleitung');
+    expect(user.homeName()).toBe('Haus Sonnenhof');
+  });
+
+  it('has no home name for users without a home', async () => {
+    httpMock.expectOne(`${TEST_SETTINGS.apiUrl}/me`).flush({ username: 'admin.test', name: null, email: null, roles: ['ADMIN'], home: null });
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(user.homeName()).toBe('');
   });
 
   it('reports an error when the backend is not reachable', async () => {

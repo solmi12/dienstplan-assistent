@@ -1,0 +1,43 @@
+<header class="head rise-in">
+  <div>
+    <h1>Schichtcodes</h1>
+    <p class="intro">Die Legende Ihres Hauses aus MediFox. Zeiten und Stunden werden genau so übernommen.</p>
+  </div>
+  <label class="date-field">
+    <span>Gültig am</span>
+    <input type="date" [value]="date()" (change)="setDate($event)" />
+  </label>
+</header>
+
+@if (codes.isLoading()) {
+  <section class="group" aria-label="Schichtcodes werden geladen">
+    @for (i of [0, 1, 2, 3]; track i) {
+      <div class="skeleton-row"><span class="sk chip"></span><span class="sk text"></span><span class="sk bar"></span></div>
+    }
+  </section>
+} @else if (codes.error()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Die Schichtcodes konnten nicht geladen werden.</p>
+    <p>Bitte prüfen Sie die Verbindung zum Server.</p>
+    <button type="button" (click)="codes.reload()">Erneut versuchen</button>
+  </section>
+} @else if (groups().length === 0) {
+  <section class="state rise-in">
+    <p class="state-title">Keine Schichtcodes</p>
+    <p>Für dieses Datum ist in Ihrem Haus keine Legende hinterlegt.</p>
+  </section>
+} @else {
+  <div class="scale" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24 Uhr</span></div>
+  @for (group of groups(); track group.key; let i = $index) {
+    <section class="group rise-in" [style.--i]="i + 1" [style.--cat]="group.color">
+      <h2>
+        <span class="dot" aria-hidden="true"></span>
+        {{ group.label }}
+        <span class="count">{{ group.codes.length }}</span>
+      </h2>
+      @for (code of group.codes; track code.id) {
+        <app-shift-code-row [code]="code" [color]="group.color" />
+      }
+    </section>
+  }
+}

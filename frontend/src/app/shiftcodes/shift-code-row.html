@@ -1,0 +1,37 @@
+<span class="chip">{{ code().code }}</span>
+
+<div class="main">
+  <span class="label">{{ code().label }}</span>
+  <span class="meta">
+    @if (start()) {
+      <span class="time">{{ start() }} – {{ end() }}</span>
+      @if (code().breakMinutes > 0) {
+        <span>{{ code().breakMinutes }} Min. Pause</span>
+      }
+    } @else {
+      <span>ohne Uhrzeit</span>
+    }
+    @for (q of qualifications(); track q) {
+      <span class="tag">{{ q }}</span>
+    }
+    @if (code().countsForCare) {
+      <span class="tag care" title="Zählt für die Besetzung in der Pflege">Pflege</span>
+    }
+    @if (code().locked) {
+      <span class="tag locked" title="Feste Eintragung (z. B. Urlaub, Schule, Fortbildung)">fest</span>
+    }
+    @if (code().buildingId) {
+      <span class="tag">nur ein Haus</span>
+    }
+  </span>
+</div>
+
+<div class="day" [attr.aria-label]="start() ? 'Von ' + start() + ' bis ' + end() + ' Uhr' : null" role="img">
+  @for (seg of segments(); track $index) {
+    <span class="seg" [style.left.%]="seg.left" [style.width.%]="seg.width"></span>
+  }
+</div>
+
+<span class="hours" [class.soll]="code().hours == null" [title]="code().hours == null ? 'Soll-Stunden der Person' : ''">{{
+  hours()
+}}</span>

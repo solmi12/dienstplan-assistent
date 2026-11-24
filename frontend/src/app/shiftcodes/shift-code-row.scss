@@ -1,0 +1,134 @@
+/* --cat (category color) is set on the host by the component */
+:host {
+  display: grid;
+  grid-template-columns: 4.25rem minmax(0, 1fr) minmax(8rem, 13rem) 4.5rem;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-sm);
+  transition: background var(--d-fast);
+
+  &:hover {
+    background: var(--c-surface-2);
+  }
+}
+
+.chip {
+  justify-self: start;
+  min-width: 3rem;
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--cat) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cat) 45%, transparent);
+  color: var(--c-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  transition: transform var(--d-base) var(--ease-spring);
+}
+:host(:hover) .chip {
+  transform: scale(1.06);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.label {
+  font-weight: 600;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  font-size: 0.8125rem;
+  color: var(--c-text-muted);
+}
+.time {
+  font-variant-numeric: tabular-nums;
+  color: var(--c-text);
+}
+.tag {
+  padding: 0 var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-border);
+  font-size: 0.75rem;
+  &.care {
+    background: var(--c-primary-soft);
+    border-color: transparent;
+    color: var(--c-primary-strong);
+  }
+  &.locked {
+    background: var(--c-accent-soft);
+    border-color: transparent;
+    color: var(--c-text);
+  }
+}
+
+/* 24-hour bar with faint marks at 6, 12 and 18 o'clock */
+.day {
+  position: relative;
+  height: 10px;
+  border-radius: var(--r-pill);
+  background:
+    linear-gradient(var(--c-border), var(--c-border)) 25% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--c-border), var(--c-border)) 50% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--c-border), var(--c-border)) 75% 0 / 1px 100% no-repeat,
+    var(--c-surface-2);
+  overflow: hidden;
+}
+.seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--r-pill);
+  background: var(--cat);
+  transform-origin: left;
+  animation: grow var(--d-slow) var(--ease-out) both;
+  animation-delay: 150ms;
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.hours {
+  justify-self: end;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  &.soll {
+    color: var(--c-text-muted);
+    font-weight: 500;
+  }
+}
+
+/* Phone: code + name + hours on top, bar underneath */
+@media (max-width: 640px) {
+  :host {
+    grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      'chip main hours'
+      'chip day day';
+    row-gap: var(--s-2);
+    padding: var(--s-3);
+  }
+  .chip {
+    grid-area: chip;
+    align-self: start;
+  }
+  .main {
+    grid-area: main;
+  }
+  .hours {
+    grid-area: hours;
+    align-self: start;
+  }
+  .day {
+    grid-area: day;
+  }
+}

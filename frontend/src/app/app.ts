@@ -24,5 +24,6 @@ export class App {
   protected readonly nav: NavItem[] = [
     { path: '/', icon: 'home', label: 'Übersicht', shortLabel: 'Übersicht' },
     ...FEATURES.map((f) => ({ path: '/' + f.path, icon: f.icon, label: f.title, shortLabel: f.shortTitle })),
+    { path: '/schichtcodes', icon: 'clock', label: 'Schichtcodes', shortLabel: 'Codes' },
   ];
 }

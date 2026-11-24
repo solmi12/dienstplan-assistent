@@ -31,6 +31,10 @@ h1 {
   font-size: clamp(2rem, 4vw + 1rem, 3rem);
   font-weight: 700;
 }
+.home-name {
+  animation: rise-in var(--d-slow) var(--ease-out) both;
+  display: inline-block;
+}
 .name {
   display: inline-block;
   animation: rise-in var(--d-slow) var(--ease-out) both; // name fades in once /api/me has answered

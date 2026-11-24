@@ -8,6 +8,8 @@ export interface Me {
   name: string | null;
   email: string | null;
   roles: string[];
+  /** The user's care home; null for users without a home (e.g. the provider's admin). */
+  home?: { id: string; name: string } | null;
 }
 
 /** The logged-in user, loaded once from GET /api/me. */
@@ -25,6 +27,7 @@ export class CurrentUser {
   readonly firstName = computed(() => this.name().split(' ')[0] ?? '');
   readonly initials = computed(() => initials(this.name()));
   readonly role = computed(() => roleLabel(this.me.value()?.roles ?? []));
+  readonly homeName = computed(() => this.me.value()?.home?.name ?? '');
 
   reload(): void {
     this.me.reload();
