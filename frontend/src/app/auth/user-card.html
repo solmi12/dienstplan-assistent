@@ -1,0 +1,37 @@
+<ng-template #logoutButton>
+  <button type="button" class="icon-btn" (click)="logout()" aria-label="Abmelden" title="Abmelden">
+    <app-icon name="logout" [size]="18" />
+  </button>
+</ng-template>
+
+@if (compact()) {
+  <span class="topbar-user">
+    @if (!user.isLoading() && !user.hasError()) {
+      <span class="avatar small" [title]="user.name() + ' · ' + user.role()">{{ user.initials() }}</span>
+    }
+    <ng-container [ngTemplateOutlet]="logoutButton" />
+  </span>
+} @else {
+  <div class="user-card">
+    @if (user.isLoading()) {
+      <span class="avatar skeleton" aria-hidden="true"></span>
+      <span class="user-text" aria-label="Benutzer wird geladen">
+        <span class="skeleton line"></span>
+        <span class="skeleton line short"></span>
+      </span>
+    } @else if (user.hasError()) {
+      <span class="avatar error" aria-hidden="true">!</span>
+      <span class="user-text">
+        <span class="user-name">Server nicht erreichbar</span>
+        <button type="button" class="retry" (click)="user.reload()">Erneut versuchen</button>
+      </span>
+    } @else {
+      <span class="avatar" aria-hidden="true">{{ user.initials() }}</span>
+      <span class="user-text">
+        <span class="user-name">{{ user.name() }}</span>
+        <span class="user-role">{{ user.role() }}</span>
+      </span>
+    }
+    <ng-container [ngTemplateOutlet]="logoutButton" />
+  </div>
+}

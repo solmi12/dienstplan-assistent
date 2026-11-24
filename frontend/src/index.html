@@ -7,9 +7,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
     <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="theme-color" content="#0f8a7e" />
   </head>
   <body>
-    <app-root></app-root>
-    <noscript>Please enable JavaScript to continue using this application.</noscript>
+    <app-root>
+      <!-- Shown until Angular starts (e.g. while the login is checked). Angular replaces it. -->
+      <div class="splash" role="status" aria-label="Wird geladen">
+        <div class="splash-logo"></div>
+        <p>Dienstplan-Assistent</p>
+      </div>
+    </app-root>
+    <noscript>Bitte aktivieren Sie JavaScript, um diese Anwendung zu nutzen.</noscript>
   </body>
 </html>

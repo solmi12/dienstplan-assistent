@@ -189,3 +189,10 @@
     }
   }
 }
+
+@media (max-width: 860px) {
+  .topbar {
+    justify-content: space-between;
+    align-items: center;
+  }
+}

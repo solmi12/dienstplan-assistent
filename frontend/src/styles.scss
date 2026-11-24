@@ -20,6 +20,7 @@
   --c-accent: #f0a04b;
   --c-accent-soft: #fdf0e1;
   --c-focus: #0f8a7e;
+  --c-danger: #d14343;
 
   /* Spacing (4px grid) */
   --s-1: 0.25rem;
@@ -69,6 +70,7 @@
     --c-accent: #f5b066;
     --c-accent-soft: #3a2a17;
     --c-focus: #4fd1c1;
+    --c-danger: #f07171;
     --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
     --shadow-md: 0 4px 14px rgb(0 0 0 / 35%);
     --shadow-lg: 0 18px 44px rgb(0 0 0 / 45%);
@@ -169,5 +171,30 @@ a {
     animation-iteration-count: 1 !important;
     animation-delay: 0ms !important;
     transition-duration: 1ms !important;
+  }
+}
+
+/* Loading screen in index.html, visible until Angular starts */
+.splash {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--s-4);
+  color: var(--c-text-muted);
+  font-weight: 600;
+}
+.splash-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #2bb8a8, #0b6e65);
+  animation: splash-pulse 1.2s ease-in-out infinite;
+}
+@keyframes splash-pulse {
+  50% {
+    transform: scale(0.88);
+    opacity: 0.7;
   }
 }

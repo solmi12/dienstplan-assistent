@@ -3,7 +3,7 @@
   <div class="blob blob-b" aria-hidden="true"></div>
   <div class="hero-content">
     <p class="date">{{ today }}</p>
-    <h1>{{ greeting }}</h1>
+    <h1>{{ greeting }}@if (user.firstName(); as first) {<span class="name">, {{ first }}</span>}</h1>
     <p class="lead">Ihr Assistent für faire und regelkonforme Dienstpläne.</p>
   </div>
 </section>

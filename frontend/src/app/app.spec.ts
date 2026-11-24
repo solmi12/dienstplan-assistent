@@ -1,33 +1,64 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
+import { Auth } from './auth/auth';
+import { API_URL } from './auth/auth-config';
 
 describe('App', () => {
+  const auth = { logout: vi.fn(() => Promise.resolve()) };
+
   beforeEach(async () => {
+    auth.logout.mockClear();
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(routes)],
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: Auth, useValue: auth },
+      ],
     }).compileComponents();
   });
 
-  it('should create the app', () => {
+  const PAULA = { username: 'pdl.test', name: 'Paula Test', email: null, roles: ['PDL'] };
+
+  /** Creates the app, answers its GET /api/me with the given user, and waits until everything is rendered. */
+  async function render(me: object = PAULA) {
     const fixture = TestBed.createComponent(App);
-    expect(fixture.componentInstance).toBeTruthy();
-  });
+    fixture.detectChanges(); // starts the /api/me request
+    TestBed.inject(HttpTestingController).expectOne(`${API_URL}/me`).flush(me);
+    await fixture.whenStable();
+    return fixture;
+  }
 
   it('should show the app name', async () => {
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-    const el = fixture.nativeElement as HTMLElement;
+    const el = (await render()).nativeElement as HTMLElement;
     expect(el.querySelector('.brand-name')?.textContent).toContain('Dienstplan-Assistent');
   });
 
   it('should link to the overview and every feature in the sidebar', async () => {
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-    const el = fixture.nativeElement as HTMLElement;
+    const el = (await render()).nativeElement as HTMLElement;
     const links = [...el.querySelectorAll('.side-nav a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual(['/', '/ersatz', '/regeln', '/dienstplan']);
+  });
+
+  it('should show the logged-in user from /api/me', async () => {
+    const fixture = await render();
+    const card = (fixture.nativeElement as HTMLElement).querySelector('.user-card')!;
+    expect(card.querySelector('.user-name')?.textContent).toContain('Paula Test');
+    expect(card.querySelector('.user-role')?.textContent).toContain('Pflegedienstleitung');
+    expect(card.querySelector('.avatar')?.textContent).toContain('PT');
+  });
+
+  it('should log out when the logout button is clicked', async () => {
+    const fixture = await render();
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.user-card button[aria-label="Abmelden"]',
+    )!;
+    button.click();
+    expect(auth.logout).toHaveBeenCalledOnce();
   });
 });

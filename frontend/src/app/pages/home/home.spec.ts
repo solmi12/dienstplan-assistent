@@ -1,15 +1,36 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { API_URL } from '../../auth/auth-config';
 import { Home, greetingFor } from './home';
 
 describe('Home', () => {
-  it('should show one card per feature', async () => {
+  beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Home],
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
+  });
+
+  /** Creates the page, answers its GET /api/me, and waits until everything is rendered. */
+  async function render() {
     const fixture = TestBed.createComponent(Home);
+    fixture.detectChanges(); // starts the /api/me request
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${API_URL}/me`)
+      .flush({ username: 'pdl.test', name: 'Paula Test', email: null, roles: ['PDL'] });
     await fixture.whenStable();
+    return fixture;
+  }
+
+  it('should greet the user by first name', async () => {
+    const fixture = await render();
+    expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent).toContain(', Paula');
+  });
+
+  it('should show one card per feature', async () => {
+    const fixture = await render();
     const el = fixture.nativeElement as HTMLElement;
     const titles = [...el.querySelectorAll('.card h3')].map((h) => h.textContent?.trim());
     expect(titles).toEqual(['Ersatz finden', 'Regelprüfung', 'Dienstplan']);

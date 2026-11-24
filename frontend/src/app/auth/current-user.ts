@@ -1,0 +1,57 @@
+import { httpResource } from '@angular/common/http';
+import { Injectable, computed } from '@angular/core';
+import { API_URL } from './auth-config';
+
+/** Response of GET /api/me (backend MeController.MeResponse). */
+export interface Me {
+  username: string;
+  name: string | null;
+  email: string | null;
+  roles: string[];
+}
+
+/** The logged-in user, loaded once from GET /api/me. */
+@Injectable({ providedIn: 'root' })
+export class CurrentUser {
+  private readonly me = httpResource<Me>(() => `${API_URL}/me`);
+
+  readonly isLoading = this.me.isLoading;
+  readonly hasError = computed(() => this.me.error() !== undefined);
+  readonly name = computed(() => {
+    const me = this.me.value();
+    return me ? displayName(me) : '';
+  });
+  readonly firstName = computed(() => this.name().split(' ')[0] ?? '');
+  readonly initials = computed(() => initials(this.name()));
+  readonly role = computed(() => roleLabel(this.me.value()?.roles ?? []));
+
+  reload(): void {
+    this.me.reload();
+  }
+}
+
+export function displayName(me: Me): string {
+  return me.name?.trim() || me.username;
+}
+
+export function initials(name: string): string {
+  return name
+    .split(/[\s.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('');
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  PDL: 'Pflegedienstleitung',
+  WBL: 'Wohnbereichsleitung',
+  ADMIN: 'Administration',
+  MITARBEITER: 'Mitarbeiter/in',
+};
+
+/** Label of the most important role (order of ROLE_LABELS). */
+export function roleLabel(roles: string[]): string {
+  const key = Object.keys(ROLE_LABELS).find((r) => roles.includes(r));
+  return key ? ROLE_LABELS[key] : '';
+}

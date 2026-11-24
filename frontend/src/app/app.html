@@ -32,6 +32,8 @@
   </nav>
 
   <p class="env-chip"><span class="dot" aria-hidden="true"></span>Entwicklungsversion</p>
+
+  <app-user-card />
 </aside>
 
 <!-- Mobile: top bar -->
@@ -40,6 +42,7 @@
     <ng-container [ngTemplateOutlet]="logo" />
     <span class="brand-name">{{ appName }}</span>
   </a>
+  <app-user-card compact />
 </header>
 
 <main class="content">

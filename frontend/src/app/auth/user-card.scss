@@ -1,0 +1,129 @@
+:host {
+  display: block;
+}
+
+/* Logged-in user: full card (sidebar) or compact (mobile top bar) */
+.user-card {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-border);
+  animation: rise-in var(--d-slow) var(--ease-out) both;
+}
+
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--c-accent), #e07b3c);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 0 0 3px var(--c-surface);
+
+  &.small {
+    width: 32px;
+    height: 32px;
+    font-size: 0.75rem;
+  }
+  &.error {
+    background: var(--c-danger);
+  }
+}
+
+.user-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.user-name {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-role {
+  font-size: 0.8125rem;
+  color: var(--c-text-muted);
+}
+.retry {
+  all: unset;
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--c-primary);
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.icon-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--c-text-muted);
+  cursor: pointer;
+  transition:
+    background var(--d-fast),
+    color var(--d-fast),
+    transform var(--d-base) var(--ease-spring);
+
+  &:hover {
+    background: var(--c-surface);
+    color: var(--c-danger);
+  }
+  &:hover app-icon {
+    transform: translateX(2px);
+  }
+  &:active {
+    transform: scale(0.9);
+  }
+  app-icon {
+    transition: transform var(--d-base) var(--ease-spring);
+  }
+}
+
+/* Loading placeholder with a moving shine */
+.skeleton {
+  background: linear-gradient(90deg, var(--c-border) 25%, var(--c-surface) 50%, var(--c-border) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+  box-shadow: none;
+}
+.line {
+  display: block;
+  height: 10px;
+  width: 80%;
+  border-radius: var(--r-pill);
+  &.short {
+    width: 55%;
+  }
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Compact version for the mobile top bar */
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  animation: rise-in var(--d-slow) var(--ease-out) both;
+}
