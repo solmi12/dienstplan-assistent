@@ -22,22 +22,33 @@ Full spec: docs/project-plan.pdf
 - Dev data: fake data only (generator with 30 invented workers). Never real names.
 - Rules are data, not code: fixed catalogue of rule types; PDL sets numbers, hard/soft, weights.
 
-## Current state (Milestone 0, just started)
+## Current state (Milestone 0, steps 1-3 and 5 done)
 Done:
-- Repo: github.com/solmi12/dienstplan-assistent (private), branch main
-- docker-compose.yml with:
+- Repo: github.com/solmi12/dienstplan-assistent (private), branch main. The user pushes, never Claude.
+- docker-compose.yml:
   - postgres:16, container dienstplan-postgres, port 5432,
     user dienstplan / password devpassword123 / db dienstplan_db
   - keycloak 26.0, container dienstplan-keycloak, host port 8081 -> 8080,
-    admin / admin123, start-dev, dev-file DB
-- .gitignore committed. Both containers verified running. Postgres connection verified.
-- backend/ and frontend/ are EMPTY.
+    admin / admin123, start-dev, dev-file DB, imports keycloak/realm-dienstplan.json on fresh start
+    (after editing the file: docker compose up -d --force-recreate keycloak)
+- Backend (backend/): Spring Boot 4.2.0, Java 21, springdoc 3.2.1, Spring Modulith 2.2.0.
+  - Config: application.yml (env vars), local values in git-ignored application-dev.yml
+    (copy application-dev.yml.example). Run: ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+  - auth package: JWT resource server (issuer + audience dienstplan-backend checked),
+    Keycloak realm roles -> ROLE_*, CORS for http://localhost:4200, GET /api/me.
+  - spring-modulith-starter-jpa removed for now (needs event_publication table; add in M1 with Flyway).
+- Keycloak realm `dienstplan`: roles PDL/WBL/MITARBEITER/ADMIN; clients dienstplan-backend
+  (public, password grant for dev testing) and dienstplan-frontend (public, PKCE S256,
+  localhost:4200); test users pdl.test/wbl.test/mitarbeiter.test/admin.test, password test123.
+- Frontend (frontend/): Angular 22 PWA skeleton, design system, app shell (frontend session).
+- CI: .github/workflows/backend.yml and frontend.yml (run per changed folder).
 
-NOT done yet:
-- Keycloak realm, client, roles, test users
-- Spring Boot backend, Angular frontend, CI pipeline, fake-data generator
+In progress / not done:
+- Step 4 Angular Keycloak login (frontend session).
+- Step 6 fake-data generator.
 
 ## Next steps, in this order
+(Steps 1, 2, 3, 5 done; 4 in progress in the frontend session.)
 1. Generate the Spring Boot project directly into backend/ (Maven, Java 21,
    group de.dienstplan, artifact dienstplan-backend). Dependencies: web, security,
    oauth2-resource-server, data-jpa, flyway, postgresql, validation, springdoc-openapi,
