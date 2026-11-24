@@ -3,5 +3,12 @@
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/dienstplan_db
-    username: dienstplan
+    # The app itself: row-level security applies (created by Flyway script V2).
+    username: dienstplan_app
+    password: CHANGE_ME_APP
+  flyway:
+    # Migrations: table owner (POSTGRES_USER / POSTGRES_PASSWORD in docker-compose.yml).
+    user: dienstplan
     password: CHANGE_ME
+    placeholders:
+      app_db_password: CHANGE_ME_APP   # same as datasource.password above

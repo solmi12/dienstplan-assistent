@@ -1,18 +1,27 @@
 # Shared config. No secrets here: DB credentials come from env vars
 # (production / Docker) or from application-dev.yml (local, git-ignored).
+#
+# Two database users:
+#   DB_USER / DB_PASSWORD          table owner, used ONLY by Flyway for migrations
+#   DB_APP_USER / DB_APP_PASSWORD  used by the app; row-level security applies to it (see V2)
 spring:
   application:
     name: dienstplan-backend
   datasource:
     url: ${DB_URL}
-    username: ${DB_USER}
-    password: ${DB_PASSWORD}
+    username: ${DB_APP_USER:dienstplan_app}
+    password: ${DB_APP_PASSWORD}
   jpa:
     open-in-view: false        # no lazy DB access from web layer
     hibernate:
       ddl-auto: validate       # Flyway owns the schema; Hibernate only checks it
   flyway:
     locations: classpath:db/migration
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+    placeholders:
+      app_db_user: ${DB_APP_USER:dienstplan_app}
+      app_db_password: ${DB_APP_PASSWORD}
   security:
     oauth2:
       resourceserver:
