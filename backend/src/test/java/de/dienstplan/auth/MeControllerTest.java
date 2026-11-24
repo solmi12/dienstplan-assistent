@@ -1,0 +1,50 @@
+package de.dienstplan.auth;
+
+import static org.hamcrest.Matchers.contains;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(MeController.class)
+@Import(SecurityConfig.class)
+class MeControllerTest {
+
+    @Autowired
+    MockMvc mvc;
+
+    // Real decoder would contact Keycloak; jwt() below bypasses decoding anyway.
+    @MockitoBean
+    JwtDecoder jwtDecoder;
+
+    @Test
+    void withoutTokenReturns401() throws Exception {
+        mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void withTokenReturnsUserAndRoles() throws Exception {
+        mvc.perform(get("/api/me").with(jwt()
+                        .jwt(j -> j.subject("pdl.test")
+                                .claim("name", "Test PDL")
+                                .claim("email", "pdl.test@example.com")
+                                .claim("realm_access", Map.of("roles", List.of("PDL", "offline_access"))))
+                        .authorities(new KeycloakRealmRoleConverter())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("pdl.test"))
+                .andExpect(jsonPath("$.name").value("Test PDL"))
+                .andExpect(jsonPath("$.email").value("pdl.test@example.com"))
+                .andExpect(jsonPath("$.roles", contains("PDL")));
+    }
+}

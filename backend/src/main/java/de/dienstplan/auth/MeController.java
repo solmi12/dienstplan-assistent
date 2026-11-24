@@ -1,0 +1,26 @@
+package de.dienstplan.auth;
+
+import java.util.List;
+
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Returns who is logged in, taken from the validated token. Proves login works end to end. */
+@RestController
+public class MeController {
+
+    public record MeResponse(String username, String name, String email, List<String> roles) {}
+
+    @GetMapping("/api/me")
+    public MeResponse me(JwtAuthenticationToken auth) {
+        var jwt = auth.getToken();
+        List<String> roles = auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(a -> a.startsWith("ROLE_"))
+                .map(a -> a.substring("ROLE_".length()))
+                .toList();
+        return new MeResponse(auth.getName(), jwt.getClaimAsString("name"), jwt.getClaimAsString("email"), roles);
+    }
+}
