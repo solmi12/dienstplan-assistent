@@ -22,7 +22,9 @@ services:
       KC_DB: dev-file
     ports:
       - "8081:8080"
-    command: start-dev
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    command: start-dev --import-realm
 
 volumes:
   postgres_data:
