@@ -1,0 +1,21 @@
+# Shared config. No secrets here: DB credentials come from env vars
+# (production / Docker) or from application-dev.yml (local, git-ignored).
+spring:
+  application:
+    name: dienstplan-backend
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false        # no lazy DB access from web layer
+    hibernate:
+      ddl-auto: validate       # Flyway owns the schema; Hibernate only checks it
+  flyway:
+    locations: classpath:db/migration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

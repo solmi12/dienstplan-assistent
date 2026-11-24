@@ -8,7 +8,7 @@
 
 # Backend
 backend/target/
-backend/.mvn/
+backend/src/main/resources/application-dev.yml
 
 # Frontend
 frontend/node_modules/

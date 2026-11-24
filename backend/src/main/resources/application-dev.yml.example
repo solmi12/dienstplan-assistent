@@ -1,0 +1,7 @@
+# Copy to application-dev.yml (git-ignored) and run with profile "dev".
+# Values match the dev Postgres in docker-compose.yml.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/dienstplan_db
+    username: dienstplan
+    password: CHANGE_ME
