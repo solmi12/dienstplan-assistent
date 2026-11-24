@@ -22,33 +22,32 @@ Full spec: docs/project-plan.pdf
 - Dev data: fake data only (generator with 30 invented workers). Never real names.
 - Rules are data, not code: fixed catalogue of rule types; PDL sets numbers, hard/soft, weights.
 
-## Current state (Milestone 0, steps 1-3 and 5 done)
-Done:
-- Repo: github.com/solmi12/dienstplan-assistent (private), branch main. The user pushes, never Claude.
+## Current state (M0 and M1 done, next: M2 rule check)
+- Repo: github.com/solmi12/dienstplan-assistent (private), branch main.
+  The user commits and pushes; Claude says "done" and suggests a commit message.
 - docker-compose.yml:
-  - postgres:16, container dienstplan-postgres, port 5432,
-    user dienstplan / password devpassword123 / db dienstplan_db
-  - keycloak 26.0, container dienstplan-keycloak, host port 8081 -> 8080,
-    admin / admin123, start-dev, dev-file DB, imports keycloak/realm-dienstplan.json on fresh start
-    (after editing the file: docker compose up -d --force-recreate keycloak)
-- Backend (backend/): Spring Boot 4.2.0, Java 21, springdoc 3.2.1, Spring Modulith 2.2.0.
-  - Config: application.yml (env vars), local values in git-ignored application-dev.yml
-    (copy application-dev.yml.example). Run: ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
-  - auth package: JWT resource server (issuer + audience dienstplan-backend checked),
-    Keycloak realm roles -> ROLE_*, CORS for http://localhost:4200, GET /api/me.
-  - spring-modulith-starter-jpa removed for now (needs event_publication table; add in M1 with Flyway).
-- Keycloak realm `dienstplan`: roles PDL/WBL/MITARBEITER/ADMIN; clients dienstplan-backend
-  (public, password grant for dev testing) and dienstplan-frontend (public, PKCE S256,
-  localhost:4200); test users pdl.test/wbl.test/mitarbeiter.test/admin.test, password test123.
-- Frontend (frontend/): Angular 22 PWA skeleton, design system, app shell (frontend session).
+  - postgres:16, container dienstplan-postgres, port 5432, owner user dienstplan / devpassword123 / db dienstplan_db
+  - keycloak 26.0, container dienstplan-keycloak, host port 8081 -> 8080, admin / admin123, start-dev,
+    imports keycloak/realm-dienstplan.json on fresh start (after editing: docker compose up -d --force-recreate keycloak)
+- Keycloak realm `dienstplan`: roles PDL/WBL/MITARBEITER/ADMIN; clients dienstplan-backend (public, password
+  grant for dev testing) and dienstplan-frontend (public, PKCE S256, localhost:4200); test users
+  pdl.test/wbl.test/mitarbeiter.test/admin.test, password test123, fixed IDs d0000000-...-00000000000{1..4}.
+- Backend (backend/): Spring Boot 4.2.0, Java 21, springdoc 3.2.1, Spring Modulith 2.2.0 (ModularityTest).
+  Run: cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+  - Two DB users: DB_USER (owner, only Flyway) and DB_APP_USER dienstplan_app (the app; RLS applies).
+    Local values in git-ignored application-dev.yml (see application-dev.yml.example).
+  - Flyway: V1 data model (14 tables, home_id everywhere, same-home composite FKs), V2 row-level security,
+    V3 home_of_user(). Dev profile also runs db/devdata (R__ dev home + legend, fixed IDs a0000000-..., b0000000-...).
+  - Modules: auth (JWT, roles, CORS, GET /api/me incl. home), tenant (TenantFilter -> TenantContext ->
+    app.home_id on every connection), shiftcodes (GET /api/shift-codes?date=).
+  - spring-modulith-starter-jpa (event_publication table) not added yet.
+  - Fake data: ./mvnw test-compile exec:java -> target/fake-data/ (MediFox-style Excel, guessed layout,
+    clean + "mit-fehlern" with 4 known violations). Code in src/test/java/de/dienstplan/devdata.
+- Frontend (frontend/, separate session): Angular 22 PWA, design system, Keycloak login, shows current user.
 - CI: .github/workflows/backend.yml and frontend.yml (run per changed folder).
 
-In progress / not done:
-- Step 4 Angular Keycloak login (frontend session).
-- Step 6 fake-data generator.
-
 ## Next steps, in this order
-(Steps 1, 2, 3, 5 done; 4 in progress in the frontend session.)
+(All M0 steps done.)
 1. Generate the Spring Boot project directly into backend/ (Maven, Java 21,
    group de.dienstplan, artifact dienstplan-backend). Dependencies: web, security,
    oauth2-resource-server, data-jpa, flyway, postgresql, validation, springdoc-openapi,
