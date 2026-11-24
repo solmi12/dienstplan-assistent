@@ -1,6 +1,64 @@
-<header>
-  <h1>{{ title() }}</h1>
+<ng-template #logo>
+  <span class="logo" aria-hidden="true">
+    <svg viewBox="0 0 32 32" width="36" height="36">
+      <rect x="8" y="9" width="16" height="15" rx="2.5" fill="none" stroke="#fff" stroke-width="1.8" />
+      <path d="M8 13.5h16M12 7v4M20 7v4" stroke="#fff" stroke-width="1.8" stroke-linecap="round" />
+      <path d="m12.5 18.5 2.5 2.5 4.5-4.5" fill="none" stroke="#f5b066" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  </span>
+</ng-template>
+
+<!-- Desktop: sidebar -->
+<aside class="sidebar">
+  <a class="brand" routerLink="/">
+    <ng-container [ngTemplateOutlet]="logo" />
+    <span class="brand-name">{{ appName }}</span>
+  </a>
+
+  <nav class="side-nav" aria-label="Hauptnavigation">
+    @for (item of nav; track item.path) {
+      <a
+        class="side-link"
+        [routerLink]="item.path"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+        ariaCurrentWhenActive="page"
+      >
+        <span class="pill" aria-hidden="true"></span>
+        <app-icon [name]="item.icon" />
+        <span>{{ item.label }}</span>
+      </a>
+    }
+  </nav>
+
+  <p class="env-chip"><span class="dot" aria-hidden="true"></span>Entwicklungsversion</p>
+</aside>
+
+<!-- Mobile: top bar -->
+<header class="topbar">
+  <a class="brand" routerLink="/">
+    <ng-container [ngTemplateOutlet]="logo" />
+    <span class="brand-name">{{ appName }}</span>
+  </a>
 </header>
-<main>
+
+<main class="content">
   <router-outlet />
 </main>
+
+<!-- Mobile: bottom navigation -->
+<nav class="bottom-nav" aria-label="Hauptnavigation">
+  @for (item of nav; track item.path) {
+    <a
+      class="bottom-link"
+      [routerLink]="item.path"
+      routerLinkActive="active"
+      [routerLinkActiveOptions]="{ exact: true }"
+      ariaCurrentWhenActive="page"
+    >
+      <span class="pill" aria-hidden="true"></span>
+      <app-icon [name]="item.icon" [size]="22" />
+      <span class="bottom-label">{{ item.shortLabel }}</span>
+    </a>
+  }
+</nav>

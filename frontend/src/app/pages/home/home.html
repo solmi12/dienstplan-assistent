@@ -1,0 +1,27 @@
+<section class="hero rise-in">
+  <div class="blob blob-a" aria-hidden="true"></div>
+  <div class="blob blob-b" aria-hidden="true"></div>
+  <div class="hero-content">
+    <p class="date">{{ today }}</p>
+    <h1>{{ greeting }}</h1>
+    <p class="lead">Ihr Assistent für faire und regelkonforme Dienstpläne.</p>
+  </div>
+</section>
+
+<h2 class="section-title rise-in" style="--i: 1">Funktionen</h2>
+
+<div class="cards">
+  @for (f of features; track f.path; let i = $index) {
+    <a class="card rise-in" [routerLink]="'/' + f.path" [style.--i]="i + 2">
+      <span class="card-icon"><app-icon [name]="f.icon" [size]="24" /></span>
+      <span class="card-body">
+        <span class="card-head">
+          <h3>{{ f.title }}</h3>
+          <span class="badge">Geplant · {{ f.milestone }}</span>
+        </span>
+        <p>{{ f.description }}</p>
+      </span>
+      <span class="card-arrow"><app-icon name="arrow-right" /></span>
+    </a>
+  }
+</div>

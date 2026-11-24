@@ -1,1 +1,173 @@
-/* You can add global styles to this file, and also import other style files */
+/* Global styles and design tokens.
+   Components use only these variables, so the whole look can be changed here. */
+
+@use '@fontsource-variable/inter/wght.css';
+
+:root {
+  color-scheme: light dark;
+
+  /* Colors: light mode */
+  --c-bg: #f5f7f6;
+  --c-surface: #ffffff;
+  --c-surface-2: #eef3f1;
+  --c-border: #dfe6e3;
+  --c-text: #14201c;
+  --c-text-muted: #5b6b65;
+  --c-primary: #0f8a7e;
+  --c-primary-strong: #0b6e65;
+  --c-primary-soft: #dff3ef;
+  --c-on-primary: #ffffff;
+  --c-accent: #f0a04b;
+  --c-accent-soft: #fdf0e1;
+  --c-focus: #0f8a7e;
+
+  /* Spacing (4px grid) */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+  --s-7: 3rem;
+
+  /* Shape and depth */
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 22px;
+  --r-pill: 999px;
+  --shadow-sm: 0 1px 2px rgb(16 40 34 / 6%), 0 1px 3px rgb(16 40 34 / 8%);
+  --shadow-md: 0 4px 12px rgb(16 40 34 / 8%), 0 2px 4px rgb(16 40 34 / 6%);
+  --shadow-lg: 0 16px 40px rgb(16 40 34 / 14%), 0 4px 10px rgb(16 40 34 / 8%);
+
+  /* Typography */
+  --font: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --d-fast: 150ms;
+  --d-base: 280ms;
+  --d-slow: 600ms;
+
+  /* Layout */
+  --sidebar-w: 248px;
+  --bottomnav-h: 68px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-bg: #0d1513;
+    --c-surface: #141f1c;
+    --c-surface-2: #1b2925;
+    --c-border: #26362f;
+    --c-text: #e6efec;
+    --c-text-muted: #93a59e;
+    --c-primary: #2bb8a8;
+    --c-primary-strong: #4fd1c1;
+    --c-primary-soft: #133a35;
+    --c-on-primary: #04211d;
+    --c-accent: #f5b066;
+    --c-accent-soft: #3a2a17;
+    --c-focus: #4fd1c1;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+    --shadow-md: 0 4px 14px rgb(0 0 0 / 35%);
+    --shadow-lg: 0 18px 44px rgb(0 0 0 / 45%);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 3px;
+  border-radius: var(--r-sm);
+}
+
+/* Page transitions (View Transitions API, enabled in app.config.ts).
+   Only the content area (view-transition-name: page) animates; sidebar and nav stay still,
+   and the active nav highlight (side-pill / bottom-pill) slides to its new place. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-old(page) {
+  animation: page-out var(--d-fast) ease-in both;
+}
+::view-transition-new(page) {
+  animation: page-in var(--d-base) var(--ease-out) both;
+}
+::view-transition-group(side-pill),
+::view-transition-group(bottom-pill) {
+  animation-duration: var(--d-base);
+  animation-timing-function: var(--ease-out);
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* Shared entrance animation. Set --i on an element to stagger it. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+.rise-in {
+  animation: rise-in var(--d-slow) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+/* Respect the system "reduce motion" setting */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}

@@ -1,12 +1,26 @@
-import { Component, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { Component } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { FEATURES } from './features';
+import { Icon, IconName } from './shared/icon';
+
+interface NavItem {
+  path: string;
+  icon: IconName;
+  label: string;
+  shortLabel: string;
+}
 
 @Component({
-  imports: [RouterOutlet],
+  imports: [NgTemplateOutlet, RouterOutlet, RouterLink, RouterLinkActive, Icon],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
 })
 export class App {
-  protected readonly title = signal('Dienstplan-Assistent');
+  protected readonly appName = 'Dienstplan-Assistent';
+  protected readonly nav: NavItem[] = [
+    { path: '/', icon: 'home', label: 'Übersicht', shortLabel: 'Übersicht' },
+    ...FEATURES.map((f) => ({ path: '/' + f.path, icon: f.icon, label: f.title, shortLabel: f.shortTitle })),
+  ];
 }

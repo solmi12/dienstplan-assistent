@@ -1,0 +1,186 @@
+:host {
+  display: block;
+}
+
+/* Hero: gradient card with two slowly drifting light blobs */
+.hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  padding: var(--s-7) var(--s-6);
+  /* Fixed brand colors (not theme tokens) so the white text keeps strong contrast in light and dark mode */
+  background: linear-gradient(135deg, #0f8a7e 0%, #0b6e65 55%, #0a4f49 100%);
+  color: #fff;
+  box-shadow: var(--shadow-lg);
+}
+
+.hero-content {
+  position: relative;
+  z-index: 1;
+  max-width: 34rem;
+}
+
+.date {
+  margin: 0 0 var(--s-2);
+  font-size: 0.875rem;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+h1 {
+  font-size: clamp(2rem, 4vw + 1rem, 3rem);
+  font-weight: 700;
+}
+
+.lead {
+  margin: var(--s-3) 0 0;
+  font-size: 1.125rem;
+  opacity: 0.92;
+}
+
+.blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(40px);
+  opacity: 0.55;
+  animation: drift 14s ease-in-out infinite alternate;
+}
+.blob-a {
+  width: 320px;
+  height: 320px;
+  right: -60px;
+  top: -120px;
+  background: #5fe0cf;
+}
+.blob-b {
+  width: 260px;
+  height: 260px;
+  right: 140px;
+  bottom: -160px;
+  background: var(--c-accent);
+  opacity: 0.4;
+  animation-duration: 18s;
+  animation-direction: alternate-reverse;
+}
+
+@keyframes drift {
+  to {
+    transform: translate(-60px, 40px) scale(1.15);
+  }
+}
+
+/* Feature cards */
+.section-title {
+  margin: var(--s-6) 0 var(--s-4);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--c-text-muted);
+  letter-spacing: 0;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--s-4);
+}
+
+.card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-4);
+  padding: var(--s-5);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+  transition:
+    transform var(--d-base) var(--ease-out),
+    box-shadow var(--d-base) var(--ease-out),
+    border-color var(--d-base) var(--ease-out);
+
+  &:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-lg);
+    border-color: var(--c-primary);
+  }
+  &:active {
+    transform: translateY(-1px) scale(0.99);
+    transition-duration: var(--d-fast);
+  }
+  &:hover .card-icon {
+    transform: scale(1.08) rotate(-4deg);
+    background: var(--c-primary);
+    color: var(--c-on-primary);
+  }
+  &:hover .card-arrow {
+    opacity: 1;
+    transform: translateX(0);
+    color: var(--c-primary);
+  }
+}
+
+.card-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-md);
+  background: var(--c-primary-soft);
+  color: var(--c-primary-strong);
+  transition:
+    transform var(--d-base) var(--ease-spring),
+    background var(--d-base),
+    color var(--d-base);
+}
+
+.card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+h3 {
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.badge {
+  padding: 2px var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--c-accent-soft);
+  color: var(--c-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.card p {
+  margin: var(--s-2) 0 0;
+  color: var(--c-text-muted);
+  font-size: 0.9375rem;
+}
+
+.card-arrow {
+  align-self: center;
+  opacity: 0;
+  transform: translateX(-8px);
+  transition:
+    opacity var(--d-base),
+    transform var(--d-base) var(--ease-out);
+}
+
+@media (max-width: 860px) {
+  .hero {
+    padding: var(--s-6) var(--s-5);
+  }
+  .card-arrow {
+    display: none;
+  }
+}

@@ -1,5 +1,191 @@
 :host {
   display: block;
-  font-family: system-ui, sans-serif;
-  padding: 1rem;
+  min-height: 100dvh;
+}
+
+/* Brand (logo + name) */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  text-decoration: none;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.logo {
+  flex: none;
+  display: grid;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #2bb8a8, #0b6e65);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--d-base) var(--ease-spring);
+}
+.brand:hover .logo {
+  transform: rotate(-8deg) scale(1.06);
+}
+
+/* Desktop sidebar */
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--sidebar-w);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  padding: var(--s-5) var(--s-4);
+  background: var(--c-surface);
+  border-right: 1px solid var(--c-border);
+}
+
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.side-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-3);
+  border-radius: var(--r-sm);
+  color: var(--c-text-muted);
+  font-weight: 500;
+  text-decoration: none;
+  transition: color var(--d-fast);
+
+  > :not(.pill) {
+    position: relative; // above the pill
+  }
+  &:hover {
+    color: var(--c-text);
+  }
+  &:hover .pill {
+    background: var(--c-surface-2);
+  }
+  &.active {
+    color: var(--c-primary-strong);
+    font-weight: 600;
+  }
+  &.active .pill {
+    background: var(--c-primary-soft);
+    view-transition-name: side-pill; // slides to the new item on navigation
+  }
+}
+
+.pill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transition: background var(--d-fast);
+}
+
+.env-chip {
+  margin: auto 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  align-self: flex-start;
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--c-accent-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-accent);
+  animation: blink 2s ease-in-out infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* Main content area */
+.content {
+  margin-left: var(--sidebar-w);
+  padding: var(--s-6);
+  max-width: calc(1100px + var(--sidebar-w));
+  view-transition-name: page; // only this area animates on page change
+}
+
+/* Mobile parts are hidden on desktop */
+.topbar,
+.bottom-nav {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .sidebar {
+    display: none;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    padding: var(--s-3) var(--s-4);
+    background: color-mix(in srgb, var(--c-bg) 80%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--c-border);
+  }
+
+  .content {
+    margin-left: 0;
+    padding: var(--s-4) var(--s-4) calc(var(--bottomnav-h) + var(--s-5));
+  }
+
+  .bottom-nav {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 10;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    height: calc(var(--bottomnav-h) + env(safe-area-inset-bottom));
+    padding: var(--s-2) var(--s-2) calc(var(--s-2) + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--c-surface) 85%, transparent);
+    backdrop-filter: blur(16px);
+    border-top: 1px solid var(--c-border);
+  }
+
+  .bottom-link {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border-radius: var(--r-md);
+    color: var(--c-text-muted);
+    text-decoration: none;
+    font-size: 0.75rem;
+    font-weight: 500;
+    -webkit-tap-highlight-color: transparent;
+
+    > :not(.pill) {
+      position: relative;
+      transition: transform var(--d-base) var(--ease-spring);
+    }
+    &:active > app-icon {
+      transform: scale(0.88);
+    }
+    &.active {
+      color: var(--c-primary-strong);
+      font-weight: 600;
+    }
+    &.active > app-icon {
+      transform: translateY(-2px);
+    }
+    &.active .pill {
+      background: var(--c-primary-soft);
+      view-transition-name: bottom-pill;
+    }
+  }
 }

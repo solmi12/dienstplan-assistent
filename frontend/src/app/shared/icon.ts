@@ -1,0 +1,59 @@
+import { Component, input } from '@angular/core';
+
+export type IconName = 'home' | 'replace' | 'shield' | 'calendar' | 'arrow-right' | 'arrow-left';
+
+/** Small inline SVG icon set (stroke icons, inherit the text color). */
+@Component({
+  selector: 'app-icon',
+  template: `
+    <svg
+      viewBox="0 0 24 24"
+      [attr.width]="size()"
+      [attr.height]="size()"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      @switch (name()) {
+        @case ('home') {
+          <path d="M3 10.5 12 3l9 7.5" />
+          <path d="M5 9.5V20h14V9.5" />
+          <path d="M10 20v-6h4v6" />
+        }
+        @case ('replace') {
+          <circle cx="9" cy="8" r="4" />
+          <path d="M2 21c0-3.9 3.1-7 7-7s7 3.1 7 7" />
+          <path d="m16 8 2 2 4-4" />
+        }
+        @case ('shield') {
+          <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z" />
+          <path d="m9 12 2 2 4-4" />
+        }
+        @case ('calendar') {
+          <rect x="3" y="5" width="18" height="16" rx="2" />
+          <path d="M3 10h18M8 3v4M16 3v4" />
+          <path d="M8 14h2M14 14h2M8 17h2" />
+        }
+        @case ('arrow-right') {
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        }
+        @case ('arrow-left') {
+          <path d="M19 12H5M11 6l-6 6 6 6" />
+        }
+      }
+    </svg>
+  `,
+  styles: `
+    :host {
+      display: inline-flex;
+      line-height: 0;
+    }
+  `,
+})
+export class Icon {
+  readonly name = input.required<IconName>();
+  readonly size = input(20);
+}
