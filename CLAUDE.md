@@ -105,6 +105,12 @@ M7 Export + docs, M8 Pilot.
     Missing group = "Gruppe fehlt", to be set by PDL; never guessed from the title.
   - Usually PDL, stellv. PDL, WBL, Pflegefachkraft = Fachkraft; Pflegehilfskraft = Helfer.
   - A Fachkraft may fill a Helfer slot, not the reverse.
+- Staffing count (user decision 2026-11-25):
+  - Azubi counts as Helfer by default (PDL can turn it off); never as Fachkraft.
+  - The code decides how a Fachkraft counts: on a code open to Fachkräfte she counts as Fachkraft; on a
+    Helfer code (PDL set "who may work it" without FACHKRAFT, e.g. N) she counts as Helfer. Not set yet = group.
+  - Verwaltung codes (A1, ...) never count, even for a Fachkraft. But when a shift lacks a Fachkraft, the
+    violation gets a hint naming Fachkräfte in Verwaltung that day ("Als Fachkraft einsetzen?"); PDL decides.
 - Shift hours come from the MediFox legend and are never recalculated.
 - "Who may work it" (allowed qualifications) and "which building" are set by the PDL, only for codes where
   people work. Absences and marks (categories ABWESEND, MARKER) never need them (user decision 2026-11-25).
