@@ -35,6 +35,18 @@ jobs:
           java-version: '21'
           cache: maven
 
+      # The home's real legend is private (docs/shift-codes.csv is git-ignored). CI gets it from the
+      # encrypted repo secret SHIFT_CODES_CSV (Settings -> Secrets and variables -> Actions).
+      - name: Write legend from secret
+        env:
+          SHIFT_CODES_CSV: ${{ secrets.SHIFT_CODES_CSV }}
+        run: |
+          if [ -z "$SHIFT_CODES_CSV" ]; then
+            echo "::error::Secret SHIFT_CODES_CSV is missing. Add the content of docs/shift-codes.csv as a repo secret."
+            exit 1
+          fi
+          printf '%s\n' "$SHIFT_CODES_CSV" > ../docs/shift-codes.csv
+
       - name: Build and test
         run: ./mvnw -B verify
 
