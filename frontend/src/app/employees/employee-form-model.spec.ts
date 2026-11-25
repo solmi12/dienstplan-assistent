@@ -4,6 +4,7 @@ import {
   contractHint,
   formValueFrom,
   mapServerErrors,
+  otherStationOptions,
   toContractRequest,
   toRequest,
   validateContract,
@@ -72,8 +73,13 @@ describe('toRequest', () => {
       title: null,
       group: null,
       homeBuildingId: null,
+      otherBuildingIds: [],
       contract: null,
     });
+  });
+
+  it('sends the other stations without the home station', () => {
+    expect(toRequest(valid({ building: 'b1', otherBuildings: ['b1', 'b2'] }), false).otherBuildingIds).toEqual(['b2']);
   });
 
   it('sends the first contract with hours as written (only a German comma becomes a point)', () => {
@@ -145,5 +151,20 @@ describe('new contract for an existing person', () => {
       true,
     );
     expect(fields).toEqual({ contractName: 'Vertragsname fehlt', hours: 'Stunden wie geschrieben, z. B. 40.00' });
+  });
+});
+
+describe('otherStationOptions', () => {
+  const stations = [
+    { id: 'b1', active: true },
+    { id: 'b2', active: true },
+    { id: 'b3', active: false },
+  ];
+  it('offers active stations except the home station', () => {
+    expect(otherStationOptions(stations, 'b1', []).map((s) => s.id)).toEqual(['b2']);
+    expect(otherStationOptions(stations, '', []).map((s) => s.id)).toEqual(['b1', 'b2']);
+  });
+  it('keeps an inactive station that is already chosen, so it is not dropped unseen', () => {
+    expect(otherStationOptions(stations, 'b1', ['b3']).map((s) => s.id)).toEqual(['b2', 'b3']);
   });
 });

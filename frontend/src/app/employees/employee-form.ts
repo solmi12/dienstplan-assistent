@@ -1,6 +1,6 @@
 import { Component, ElementRef, OnInit, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder, FormControl, ReactiveFormsModule } from '@angular/forms';
 import { map } from 'rxjs';
 import { Icon } from '../shared/icon';
 import { errorMessage } from '../shiftcodes/shift-code-api';
@@ -12,6 +12,7 @@ import {
   FormErrors,
   contractHint,
   formValueFrom,
+  otherStationOptions,
   mapServerErrors,
   toContractRequest,
   toRequest,
@@ -41,7 +42,11 @@ export class EmployeeForm implements OnInit {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
   protected readonly groups = Object.entries(GROUP_LABELS) as [StaffGroup, string][];
-  protected readonly form = inject(FormBuilder).nonNullable.group(formValueFrom(null, todayIso()));
+  // A list value needs its own FormControl: FormBuilder would read an array as [value, validators].
+  protected readonly form = inject(FormBuilder).nonNullable.group({
+    ...formValueFrom(null, todayIso()),
+    otherBuildings: new FormControl<string[]>([], { nonNullable: true }),
+  });
   protected readonly errors = signal<FormErrors>({});
   protected readonly serverError = signal('');
   protected readonly busy = signal(false);
@@ -51,6 +56,10 @@ export class EmployeeForm implements OnInit {
     initialValue: formValueFrom(null, todayIso()),
   });
   protected readonly withContract = computed(() => this.value().withContract);
+  /** "Arbeitet auch auf": active stations except the home station, plus chosen ones that are inactive now. */
+  protected readonly otherOptions = computed(() =>
+    otherStationOptions(this.buildings(), this.value().building, this.value().otherBuildings),
+  );
   protected readonly noGroup = computed(() => !this.value().group);
   /** Active stations to choose from, plus the person's current one even if it is inactive now. */
   protected readonly stationOptions = computed(() => {
@@ -69,6 +78,21 @@ export class EmployeeForm implements OnInit {
 
   constructor() {
     afterNextRender(() => this.dialog().nativeElement.showModal());
+    // The home station is never also an "other" station (the backend drops it too).
+    this.form.controls.building.valueChanges.pipe(takeUntilDestroyed()).subscribe((home) => {
+      const others = this.form.controls.otherBuildings;
+      if (others.value.includes(home)) others.setValue(others.value.filter((id) => id !== home));
+    });
+  }
+
+  protected isOther(id: string): boolean {
+    return this.value().otherBuildings.includes(id);
+  }
+
+  protected toggleOther(id: string, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    const others = this.form.controls.otherBuildings;
+    others.setValue(checked ? [...others.value, id] : others.value.filter((x) => x !== id));
   }
 
   ngOnInit(): void {

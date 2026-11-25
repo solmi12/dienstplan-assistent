@@ -23,6 +23,8 @@ interface EmployeeView {
   group: string;
   building: string;
   buildingName: string;
+  /** Codes of the stations the person also works in, e.g. "NB" */
+  also: string;
   contract: string;
   contractDates: string;
   missing: string[];
@@ -76,6 +78,7 @@ export class EmployeesPage {
         group: groupLabel(e.group),
         building: b?.code ?? '',
         buildingName: b?.name ?? '',
+        also: (e.otherBuildingIds ?? []).map((id) => byId.get(id)?.code ?? '?').join(', '),
         contract: e.contract ? `${e.contract.name} · ${contractHours(e.contract)}` : '',
         contractDates: e.contract ? contractDates(e.contract, today) : '',
         missing: missingSetupLabels(e.missingSetup ?? []),

@@ -50,6 +50,7 @@ describe('EmployeesPage', () => {
     expect(row.querySelector('.title')?.textContent).toContain('Pflegefachkraft');
     expect(row.querySelector('.tag.group')?.textContent).toContain('Fachkraft');
     expect(row.textContent).toContain('NB');
+    expect(row.textContent).not.toContain('auch');
     expect(row.querySelector('.hours')?.textContent).toContain('Vollzeit · 40,00 Std./Woche');
     expect(el().querySelector('.setup-hint')).toBeNull();
   });
@@ -136,5 +137,10 @@ describe('EmployeesPage', () => {
     await answer([employee({})]);
     expect(el().querySelector('.row .edit')).toBeNull();
     expect(el().textContent).not.toContain('Neue Person');
+  });
+
+  it('shows the stations a person also works in', async () => {
+    await answer([employee({ homeBuildingId: 'b1', otherBuildingIds: ['b2'] })]);
+    expect(rows()[0].textContent).toContain('auch NB');
   });
 });

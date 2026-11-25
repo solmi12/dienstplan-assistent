@@ -25,6 +25,8 @@ export interface Employee {
   /** null = "Gruppe fehlt", to be set by the PDL */
   group: StaffGroup | null;
   homeBuildingId: string | null;
+  /** Stations the person also works in, besides the home station */
+  otherBuildingIds: string[];
   active: boolean;
   /** null = no contract */
   contract: Contract | null;

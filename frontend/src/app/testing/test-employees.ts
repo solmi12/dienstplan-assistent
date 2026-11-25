@@ -8,6 +8,7 @@ export function employee(overrides: Partial<Employee>): Employee {
     title: 'Pflegefachkraft',
     group: 'FACHKRAFT',
     homeBuildingId: 'b1',
+    otherBuildingIds: [],
     active: true,
     contract: {
       id: 'c1',

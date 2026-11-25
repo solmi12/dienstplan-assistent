@@ -73,7 +73,10 @@
             <span class="tag group">{{ e.group }}</span>
           }
           @if (e.building) {
-            <span class="tag" [title]="e.buildingName">{{ e.building }}</span>
+            <span class="tag" [title]="'Stammstation: ' + e.buildingName">{{ e.building }}</span>
+          }
+          @if (e.also) {
+            <span class="tag" title="Arbeitet auch auf diesen Stationen">auch {{ e.also }}</span>
           }
           @for (m of e.missing; track m) {
             <span class="tag setup" title="Noch von der PDL festzulegen">{{ m }}</span>

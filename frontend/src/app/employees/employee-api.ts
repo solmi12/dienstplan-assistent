@@ -21,6 +21,8 @@ export interface EmployeeRequest {
   /** null = "Gruppe fehlt" */
   group: StaffGroup | null;
   homeBuildingId: string | null;
+  /** Stations the person also works in (without the home station). Always sent: [] removes all. */
+  otherBuildingIds: string[];
   /** Only when creating; changes later go through "Neuer Vertrag". */
   contract: ContractRequest | null;
 }

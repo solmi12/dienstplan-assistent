@@ -44,7 +44,7 @@
       </label>
 
       <label class="field">
-        Station
+        Stammstation
         <select formControlName="building" [attr.aria-invalid]="!!errorOf('building')">
           <option value="">– noch nicht festgelegt –</option>
           @for (b of stationOptions(); track b.id) {
@@ -55,6 +55,27 @@
           <span class="error">{{ e }}</span>
         }
       </label>
+
+      <fieldset>
+        <legend>Arbeitet auch auf</legend>
+        @if (otherOptions().length > 0) {
+          <div class="checks">
+            @for (b of otherOptions(); track b.id) {
+              <label class="check">
+                <input type="checkbox" [checked]="isOther(b.id)" (change)="toggleOther(b.id, $event)" />
+                {{ b.name }} ({{ b.code }}){{ b.active ? '' : ' – inaktiv' }}
+              </label>
+            }
+          </div>
+          @if (errorOf('otherBuildings'); as e) {
+            <span class="error">{{ e }}</span>
+          } @else {
+            <span class="hint">Stationen, auf denen die Person neben ihrer Stammstation eingesetzt werden darf.</span>
+          }
+        } @else {
+          <span class="hint">Keine weitere aktive Station.</span>
+        }
+      </fieldset>
 
       <fieldset>
         <legend>Vertrag</legend>

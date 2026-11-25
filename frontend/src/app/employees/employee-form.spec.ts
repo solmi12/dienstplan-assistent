@@ -70,6 +70,7 @@ describe('EmployeeForm', () => {
       title: 'Pflegehilfskraft',
       group: 'HELFER',
       homeBuildingId: 'b2',
+      otherBuildingIds: [],
       contract: { name: 'Teilzeit', hours: '27.00', period: 'WOCHE', validFrom: '2026-12-01' },
     });
     req.flush(employee({ name: 'Beispiel, Bert' }));
@@ -89,6 +90,54 @@ describe('EmployeeForm', () => {
     await open(employee({ homeBuildingId: 'b9' }));
     const options = [...control<HTMLSelectElement>('building').options].map((o) => o.textContent?.trim());
     expect(options).toContain('Alte Station (ALT) – inaktiv');
+  });
+
+  describe('Arbeitet auch auf', () => {
+    const otherLabels = () =>
+      [...el().querySelectorAll('fieldset')]
+        .find((f) => f.querySelector('legend')?.textContent?.includes('Arbeitet auch auf'))!
+        .querySelectorAll('label.check');
+    const tickOther = async (text: string) => {
+      [...otherLabels()].find((l) => l.textContent?.includes(text))!.querySelector('input')!.click();
+      await fixture.whenStable();
+    };
+
+    it('offers the active stations except the home station, and sends the chosen ones', async () => {
+      await open(employee({ id: 'e1', homeBuildingId: 'b1', otherBuildingIds: [] }));
+      expect([...otherLabels()].map((l) => l.textContent?.trim())).toEqual(['Neubau (NB)']);
+      await tickOther('Neubau');
+      click('Speichern');
+      await settle();
+      const req = httpMock.expectOne({ method: 'PUT', url: `${url}/e1` });
+      expect(req.request.body.otherBuildingIds).toEqual(['b2']);
+      req.flush(employee({}));
+      await settle();
+    });
+
+    it('drops a station from the list when it becomes the home station', async () => {
+      await open(employee({ id: 'e1', homeBuildingId: 'b1', otherBuildingIds: ['b2'] }));
+      type('building', 'b2');
+      await fixture.whenStable();
+      expect([...otherLabels()].map((l) => l.textContent?.trim())).toEqual(['Altbau (AB)']);
+      click('Speichern');
+      await settle();
+      const req = httpMock.expectOne({ method: 'PUT', url: `${url}/e1` });
+      expect(req.request.body).toMatchObject({ homeBuildingId: 'b2', otherBuildingIds: [] });
+      req.flush(employee({}));
+      await settle();
+    });
+
+    it('sends [] when the PDL unticks all, and keeps a chosen inactive station visible', async () => {
+      await open(employee({ id: 'e1', homeBuildingId: 'b1', otherBuildingIds: ['b9'] }));
+      expect([...otherLabels()].map((l) => l.textContent?.trim())).toEqual(['Neubau (NB)', 'Alte Station (ALT) – inaktiv']);
+      await tickOther('Alte Station');
+      click('Speichern');
+      await settle();
+      const req = httpMock.expectOne({ method: 'PUT', url: `${url}/e1` });
+      expect(req.request.body.otherBuildingIds).toEqual([]);
+      req.flush(employee({}));
+      await settle();
+    });
   });
 
   it('changes name, title, group and building, but never the contract', async () => {

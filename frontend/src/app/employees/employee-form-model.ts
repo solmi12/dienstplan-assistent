@@ -7,8 +7,10 @@ export interface EmployeeFormValue {
   title: string;
   /** '' = not set yet ("Gruppe fehlt") */
   group: StaffGroup | '';
-  /** Building id, '' = not set yet */
+  /** Home station id, '' = not set yet */
   building: string;
+  /** "Arbeitet auch auf": other station ids */
+  otherBuildings: string[];
   /** New person: enter the first contract now. Existing person: the "Neuer Vertrag" fields are open. */
   withContract: boolean;
   contractName: string;
@@ -26,6 +28,7 @@ export function formValueFrom(employee: Employee | null, today: string): Employe
     title: employee?.title ?? '',
     group: employee?.group ?? '',
     building: employee?.homeBuildingId ?? '',
+    otherBuildings: [...(employee?.otherBuildingIds ?? [])],
     withContract: false,
     contractName: '',
     hours: '',
@@ -99,6 +102,7 @@ export function toRequest(v: EmployeeFormValue, isNew: boolean): EmployeeRequest
     title: v.title.trim() || null,
     group: v.group || null,
     homeBuildingId: v.building || null,
+    otherBuildingIds: v.otherBuildings.filter((id) => id !== v.building),
     contract: isNew && v.withContract ? toContractRequest(v) : null,
   };
 }
@@ -109,6 +113,7 @@ const SERVER_FIELDS: Record<string, keyof EmployeeFormValue> = {
   title: 'title',
   group: 'group',
   homeBuildingId: 'building',
+  otherBuildingIds: 'otherBuildings',
   'contract.name': 'contractName',
   'contract.hours': 'hours',
   'contract.period': 'period',
@@ -134,4 +139,16 @@ export function mapServerErrors(
     else if (!key) other.push(message);
   }
   return { fields, other };
+}
+
+/**
+ * Stations to offer under "Arbeitet auch auf": the active ones except the home station, plus any already
+ * chosen station that is inactive now (so it is not dropped without the PDL seeing it).
+ */
+export function otherStationOptions<T extends { id: string; active: boolean }>(
+  stations: T[],
+  home: string,
+  chosen: string[],
+): T[] {
+  return stations.filter((s) => s.id !== home && (s.active || chosen.includes(s.id)));
 }
