@@ -30,6 +30,11 @@ export class CurrentUser {
   readonly homeName = computed(() => this.me.value()?.home?.name ?? '');
   /** PDL may change master data such as the shift-code legend (the backend checks this again). */
   readonly isPdl = computed(() => this.me.value()?.roles.includes('PDL') ?? false);
+  /** PDL and WBL may see the staff list (contract hours are personal data; the backend checks this again). */
+  readonly canSeeEmployees = computed(() => {
+    const roles = this.me.value()?.roles ?? [];
+    return roles.includes('PDL') || roles.includes('WBL');
+  });
 
   reload(): void {
     this.me.reload();

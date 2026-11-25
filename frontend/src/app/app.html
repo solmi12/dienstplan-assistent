@@ -16,7 +16,7 @@
   </a>
 
   <nav class="side-nav" aria-label="Hauptnavigation">
-    @for (item of nav; track item.path) {
+    @for (item of nav(); track item.path) {
       <a
         class="side-link"
         [routerLink]="item.path"
@@ -51,7 +51,7 @@
 
 <!-- Mobile: bottom navigation -->
 <nav class="bottom-nav" aria-label="Hauptnavigation">
-  @for (item of nav; track item.path) {
+  @for (item of nav(); track item.path) {
     <a
       class="bottom-link"
       [routerLink]="item.path"

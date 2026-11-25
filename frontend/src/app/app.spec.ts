@@ -43,7 +43,13 @@ describe('App', () => {
   it('should link to the overview and every feature in the sidebar', async () => {
     const el = (await render()).nativeElement as HTMLElement;
     const links = [...el.querySelectorAll('.side-nav a')].map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['/', '/ersatz', '/regeln', '/dienstplan', '/schichtcodes']);
+    expect(links).toEqual(['/', '/ersatz', '/regeln', '/dienstplan', '/mitarbeitende', '/schichtcodes']);
+  });
+
+  it('should hide the staff list from a Mitarbeiter (backend answers 403 there)', async () => {
+    const el = (await render({ ...PAULA, roles: ['MITARBEITER'] })).nativeElement as HTMLElement;
+    const links = [...el.querySelectorAll('.side-nav a')].map((a) => a.getAttribute('href'));
+    expect(links).not.toContain('/mitarbeitende');
   });
 
   it('should show the logged-in user from /api/me', async () => {

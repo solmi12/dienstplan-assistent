@@ -1,0 +1,93 @@
+<header class="head rise-in">
+  <div>
+    <h1>Mitarbeitende</h1>
+    <p class="intro">
+      Alle Personen Ihres Hauses mit Gruppe und Vertrag. Stunden werden genau so angezeigt, wie sie
+      hinterlegt sind.
+    </p>
+  </div>
+  <div class="controls">
+    <label class="switch">
+      <input type="checkbox" [checked]="showInactive()" (change)="toggleInactive($event)" />
+      <span class="track" aria-hidden="true"></span>
+      Inaktive anzeigen
+    </label>
+    <label class="search-field">
+      <span>Suchen</span>
+      <input type="search" placeholder="Name oder Titel" [value]="search()" (input)="setSearch($event)" />
+    </label>
+  </div>
+</header>
+
+@if (employees.isLoading()) {
+  <section class="list" aria-label="Mitarbeitende werden geladen">
+    @for (i of [0, 1, 2, 3, 4]; track i) {
+      <div class="skeleton-row"><span class="sk avatar"></span><span class="sk text"></span><span class="sk bar"></span></div>
+    }
+  </section>
+} @else if (forbidden()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Keine Berechtigung</p>
+    <p>Die Mitarbeiterliste sehen nur PDL und Wohnbereichsleitung.</p>
+  </section>
+} @else if (employees.error()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Die Mitarbeitenden konnten nicht geladen werden.</p>
+    <p>Bitte prüfen Sie die Verbindung zum Server.</p>
+    <button type="button" (click)="employees.reload()">Erneut versuchen</button>
+  </section>
+} @else if (rows().length === 0) {
+  <section class="state rise-in">
+    @if (search()) {
+      <p class="state-title">Niemand gefunden</p>
+      <p>Keine Person passt zu „{{ search() }}“.</p>
+    } @else {
+      <p class="state-title">Noch keine Mitarbeitenden</p>
+      <p>Sie kommen später mit dem MediFox-Import oder werden von der PDL angelegt.</p>
+    }
+  </section>
+} @else {
+  @if (needSetup(); as n) {
+    <p class="setup-hint rise-in" role="note">
+      Bei <strong>{{ n }} {{ n === 1 ? 'Person' : 'Personen' }}</strong> fehlen noch Gruppe oder
+      Vertrag. Ohne Gruppe zählt die Person bei der Besetzung nicht. Das legt die PDL fest.
+    </p>
+  }
+  <p class="count" aria-live="polite">{{ rows().length }} {{ rows().length === 1 ? 'Person' : 'Personen' }}</p>
+  <ul class="list rise-in">
+    @for (e of rows(); track e.id) {
+      <li class="row" [class.inactive]="!e.active">
+        <span class="who">
+          <span class="name">{{ e.name }}</span>
+          @if (e.title) {
+            <span class="title">{{ e.title }}</span>
+          }
+        </span>
+        <span class="tags">
+          @if (e.group) {
+            <span class="tag group">{{ e.group }}</span>
+          }
+          @if (e.building) {
+            <span class="tag" [title]="e.buildingName">{{ e.building }}</span>
+          }
+          @for (m of e.missing; track m) {
+            <span class="tag setup" title="Noch von der PDL festzulegen">{{ m }}</span>
+          }
+          @if (!e.active) {
+            <span class="tag">inaktiv</span>
+          }
+        </span>
+        <span class="contract">
+          @if (e.contract) {
+            <span class="hours">{{ e.contract }}</span>
+            @if (e.contractDates) {
+              <span class="dates">{{ e.contractDates }}</span>
+            }
+          } @else {
+            <span class="hours none">–</span>
+          }
+        </span>
+      </li>
+    }
+  </ul>
+}

@@ -1,6 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { CurrentUser } from './auth/current-user';
 import { UserCard } from './auth/user-card';
 import { FEATURES } from './features';
 import { Icon, IconName } from './shared/icon';
@@ -21,9 +22,15 @@ interface NavItem {
 export class App {
   protected readonly appName = 'Dienstplan-Assistent';
 
-  protected readonly nav: NavItem[] = [
+  private readonly user = inject(CurrentUser);
+
+  /** The staff list only for PDL and WBL (others would get 403). */
+  protected readonly nav = computed<NavItem[]>(() => [
     { path: '/', icon: 'home', label: 'Übersicht', shortLabel: 'Übersicht' },
     ...FEATURES.map((f) => ({ path: '/' + f.path, icon: f.icon, label: f.title, shortLabel: f.shortTitle })),
+    ...(this.user.canSeeEmployees()
+      ? [{ path: '/mitarbeitende', icon: 'users' as const, label: 'Mitarbeitende', shortLabel: 'Team' }]
+      : []),
     { path: '/schichtcodes', icon: 'clock', label: 'Schichtcodes', shortLabel: 'Codes' },
-  ];
+  ]);
 }
