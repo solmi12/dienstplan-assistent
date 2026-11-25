@@ -82,6 +82,12 @@ final class TestPlan {
         return new Plan(from, to, List.of(AB, NB), employees, assignments);
     }
 
+    /** The same code with "who may work it" set, as the PDL would on the Dienste page (test settings). */
+    static ShiftCode allowing(ShiftCode code, QualificationGroup... groups) {
+        return new ShiftCode(code.code(), code.label(), code.category(), code.times(), code.hours(),
+                code.countsForCare(), Set.of(groups), code.locked());
+    }
+
     /** times as in the CSV: "06:15-13:45" or "06:45-10:45|15:00-20:45". */
     static ShiftCode code(String code, String label, Category category, String times, String hours,
                           boolean care, boolean locked) {

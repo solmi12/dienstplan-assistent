@@ -14,7 +14,7 @@ public final class RuleChecker {
     private final List<Rule> rules;
 
     public RuleChecker() {
-        this(List.of(new RestTimeRule(), new MaxHoursPerDayRule()));
+        this(List.of(new RestTimeRule(), new MaxHoursPerDayRule(), new StaffingRule()));
     }
 
     RuleChecker(List<Rule> rules) {
