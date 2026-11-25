@@ -1,4 +1,4 @@
-import { ShiftCategory, ShiftCode, formatTime } from './shift-code';
+import { ShiftCategory, ShiftCode, defaultBlocksDay, formatTime } from './shift-code';
 import { ShiftCodeRequest } from './shift-code-api';
 
 /** The values of the edit form (everything as text/boolean, like the inputs). */
@@ -14,6 +14,7 @@ export interface ShiftCodeFormValue {
   breakMinutes: string;
   hours: string;
   countsForCare: boolean;
+  blocksDay: boolean;
   fachkraft: boolean;
   helfer: boolean;
   azubi: boolean;
@@ -39,6 +40,7 @@ export function formValueFrom(code: ShiftCode | null, today: string): ShiftCodeF
     breakMinutes: code?.breakMinutes != null ? String(code.breakMinutes) : '',
     hours: code?.hours != null ? String(code.hours) : '',
     countsForCare: code?.countsForCare ?? false,
+    blocksDay: code?.blocksDay ?? defaultBlocksDay(code?.category ?? 'FRUEH'),
     fachkraft: quals.includes('FACHKRAFT'),
     helfer: quals.includes('HELFER'),
     azubi: quals.includes('AZUBI'),
@@ -104,6 +106,7 @@ export function toRequest(v: ShiftCodeFormValue, original: ShiftCode | null): Sh
     breakMinutes: pause ? Number(pause) : null,
     hours: hours || null,
     countsForCare: v.countsForCare,
+    blocksDay: v.blocksDay,
     allowedQualifications: quals.length > 0 ? quals : null, // nothing ticked = not set yet
     buildingId: v.building === 'KEEP' ? (original?.buildingId ?? null) : null,
     allBuildings: v.building === 'ALL',

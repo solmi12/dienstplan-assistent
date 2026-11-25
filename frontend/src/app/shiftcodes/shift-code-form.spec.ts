@@ -69,6 +69,35 @@ describe('ShiftCodeForm', () => {
     expect(saved).toEqual(['F9 gespeichert']);
   });
 
+  it('ticks "Ganzer Tag" for a new absence or school code until the PDL changes it by hand', async () => {
+    await open(null);
+    const blocks = () => el().querySelector<HTMLInputElement>('[formcontrolname="blocksDay"]')!;
+    const category = el().querySelector<HTMLSelectElement>('[formcontrolname="category"]')!;
+    const pick = async (value: string) => {
+      category.value = value;
+      category.dispatchEvent(new Event('change'));
+      await fixture.whenStable();
+    };
+    expect(blocks().checked).toBe(false); // Frühdienst
+    await pick('ABWESEND');
+    expect(blocks().checked).toBe(true);
+    await pick('SPAET');
+    expect(blocks().checked).toBe(false);
+    await pick('ABWESEND');
+    blocks().click(); // PDL: this absence may go with a shift (like FW)
+    await pick('SCHULE');
+    expect(blocks().checked).toBe(false);
+  });
+
+  it('never changes "Ganzer Tag" of an existing code by itself', async () => {
+    await open(shiftCode({ code: 'FW', category: 'ABWESEND', blocksDay: false }));
+    const category = el().querySelector<HTMLSelectElement>('[formcontrolname="category"]')!;
+    category.value = 'SCHULE';
+    category.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(el().querySelector<HTMLInputElement>('[formcontrolname="blocksDay"]')!.checked).toBe(false);
+  });
+
   it('shows field errors and sends nothing when inputs are missing', async () => {
     await open(null);
     click('Speichern');

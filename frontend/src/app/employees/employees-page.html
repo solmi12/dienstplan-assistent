@@ -7,6 +7,11 @@
     </p>
   </div>
   <div class="controls">
+    @if (user.isPdl()) {
+      <button type="button" class="btn primary" (click)="editing.set('new')">
+        <app-icon name="plus" [size]="18" /> Neue Person
+      </button>
+    }
     <label class="switch">
       <input type="checkbox" [checked]="showInactive()" (change)="toggleInactive($event)" />
       <span class="track" aria-hidden="true"></span>
@@ -87,7 +92,31 @@
             <span class="hours none">–</span>
           }
         </span>
+        @if (user.isPdl()) {
+          <button
+            type="button"
+            class="edit"
+            (click)="editing.set(e.source)"
+            [attr.aria-label]="e.name + ' bearbeiten'"
+            title="Bearbeiten"
+          >
+            <app-icon name="pencil" [size]="16" />
+          </button>
+        } @else {
+          <span aria-hidden="true"></span>
+        }
       </li>
     }
   </ul>
 }
+
+@if (editing(); as e) {
+  <app-employee-form
+    [employee]="e === 'new' ? null : e"
+    [buildings]="buildings.value() ?? []"
+    (saved)="onSaved($event)"
+    (closed)="editing.set(null)"
+  />
+}
+
+<p class="toast" role="status" aria-live="polite" [class.show]="!!notice()">{{ notice() }}</p>

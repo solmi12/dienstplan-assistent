@@ -19,6 +19,7 @@ export function shiftCode(overrides: Partial<ShiftCode>): ShiftCode {
     buildingId: null,
     allBuildings: true,
     locked: false,
+    blocksDay: false,
     active: true,
     validFrom: '2020-01-01',
     validTo: null,

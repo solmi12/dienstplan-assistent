@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { CurrentUser } from '../auth/current-user';
 import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
 import { TEST_BUILDINGS, employee } from '../testing/test-employees';
 import { EmployeesPage } from './employees-page';
@@ -12,10 +14,18 @@ describe('EmployeesPage', () => {
   const el = () => fixture.nativeElement as HTMLElement;
   const rows = () => [...el().querySelectorAll('.row')] as HTMLElement[];
 
+  const isPdl = signal(true);
+
   beforeEach(async () => {
+    isPdl.set(true);
     await TestBed.configureTestingModule({
       imports: [EmployeesPage],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideTestSettings()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideTestSettings(),
+        { provide: CurrentUser, useValue: { isPdl } },
+      ],
     }).compileComponents();
     httpMock = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(EmployeesPage);
@@ -109,5 +119,22 @@ describe('EmployeesPage', () => {
   it('says so when there is nobody yet', async () => {
     await answer([]);
     expect(el().querySelector('.state-title')?.textContent).toContain('Noch keine Mitarbeitenden');
+  });
+
+  it('lets the PDL add and edit people, and reloads the list after saving', async () => {
+    await answer([employee({ name: 'Muster, Anna' })]);
+    expect(el().textContent).toContain('Neue Person');
+    (el().querySelector('.row .edit') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    const form = el().querySelector('app-employee-form');
+    expect(form?.querySelector('h2')?.textContent).toContain('Muster, Anna bearbeiten');
+    expect(form?.querySelectorAll('[formcontrolname="building"] option').length).toBe(3); // not set + 2 buildings
+  });
+
+  it('shows no edit buttons to a WBL', async () => {
+    isPdl.set(false);
+    await answer([employee({})]);
+    expect(el().querySelector('.row .edit')).toBeNull();
+    expect(el().textContent).not.toContain('Neue Person');
   });
 });

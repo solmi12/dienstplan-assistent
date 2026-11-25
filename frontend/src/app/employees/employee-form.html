@@ -1,0 +1,116 @@
+<dialog #dialog class="drawer" aria-labelledby="form-title" (close)="closed.emit()">
+  <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <header class="top">
+      <h2 id="form-title">{{ employee() ? employee()!.name + ' bearbeiten' : 'Neue Person' }}</h2>
+      <button type="button" class="btn ghost icon" (click)="close()" aria-label="Schließen">
+        <app-icon name="close" />
+      </button>
+    </header>
+
+    <div class="body">
+      <label class="field">
+        Name
+        <input formControlName="name" maxlength="200" autocomplete="off" placeholder="Nachname, Vorname" [attr.aria-invalid]="!!errorOf('name')" />
+        @if (errorOf('name'); as e) {
+          <span class="error">{{ e }}</span>
+        }
+      </label>
+
+      <label class="field">
+        Titel
+        <input formControlName="title" maxlength="200" placeholder="z. B. Pflegefachkraft (frei)" [attr.aria-invalid]="!!errorOf('title')" />
+        @if (errorOf('title'); as e) {
+          <span class="error">{{ e }}</span>
+        } @else {
+          <span class="hint">Nur zur Anzeige. Die Regeln lesen den Titel nie.</span>
+        }
+      </label>
+
+      <label class="field">
+        Gruppe
+        <select formControlName="group" [attr.aria-invalid]="!!errorOf('group')">
+          <option value="">– noch nicht festgelegt –</option>
+          @for (g of groups; track g[0]) {
+            <option [value]="g[0]">{{ g[1] }}</option>
+          }
+        </select>
+        @if (errorOf('group'); as e) {
+          <span class="error">{{ e }}</span>
+        } @else if (noGroup()) {
+          <span class="hint">Ohne Gruppe zählt die Person bei der Besetzung nicht („Gruppe fehlt“).</span>
+        } @else {
+          <span class="hint">Danach zählt die Person bei der Besetzung.</span>
+        }
+      </label>
+
+      <label class="field">
+        Stammhaus
+        <select formControlName="building" [attr.aria-invalid]="!!errorOf('building')">
+          <option value="">– noch nicht festgelegt –</option>
+          @for (b of buildings(); track b.id) {
+            <option [value]="b.id">{{ b.name }} ({{ b.code }})</option>
+          }
+        </select>
+        @if (errorOf('building'); as e) {
+          <span class="error">{{ e }}</span>
+        }
+      </label>
+
+      @if (employee()) {
+        <p class="note">Den Vertrag ändern Sie später über „Neuer Vertrag ab …“, damit alte Monate ihre Stunden behalten.</p>
+      } @else {
+        <fieldset>
+          <legend>Vertrag</legend>
+          <label class="check"><input type="checkbox" formControlName="withContract" /> Vertrag jetzt eintragen</label>
+          @if (withContract()) {
+            <label class="field">
+              Vertragsname
+              <input formControlName="contractName" maxlength="100" placeholder="z. B. Teilzeit (frei)" [attr.aria-invalid]="!!errorOf('contractName')" />
+              @if (errorOf('contractName'); as e) {
+                <span class="error">{{ e }}</span>
+              }
+            </label>
+            <div class="row">
+              <label class="field">
+                Stunden
+                <input inputmode="decimal" formControlName="hours" placeholder="z. B. 40,00" [attr.aria-invalid]="!!errorOf('hours')" />
+                @if (errorOf('hours'); as e) {
+                  <span class="error">{{ e }}</span>
+                } @else {
+                  <span class="hint">Genau wie im Vertrag, wird nie umgerechnet.</span>
+                }
+              </label>
+              <label class="field">
+                pro
+                <select formControlName="period">
+                  <option value="WOCHE">Woche</option>
+                  <option value="JAHR">Jahr</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              Gültig ab
+              <input type="date" formControlName="validFrom" [attr.aria-invalid]="!!errorOf('validFrom')" />
+              @if (errorOf('validFrom'); as e) {
+                <span class="error">{{ e }}</span>
+              }
+            </label>
+          } @else {
+            <span class="hint">Ohne Vertrag zeigt die Liste „Vertrag fehlt“.</span>
+          }
+        </fieldset>
+      }
+
+      @if (serverError(); as e) {
+        <p class="server-error" role="alert">{{ e }}</p>
+      }
+    </div>
+
+    <footer class="bottom">
+      <button type="submit" class="btn primary" [disabled]="busy()">
+        {{ busy() ? 'Speichert …' : 'Speichern' }}
+      </button>
+      <button type="button" class="btn ghost" (click)="close()">Abbrechen</button>
+    </footer>
+  </form>
+</dialog>

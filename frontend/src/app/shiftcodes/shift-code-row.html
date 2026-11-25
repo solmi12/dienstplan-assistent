@@ -20,6 +20,9 @@
         >feste Eintragung</span
       >
     }
+    @if (code().blocksDay) {
+      <span class="tag locked" title="Wer diesen Eintrag hat, bekommt an dem Tag keinen anderen Dienst">ganzer Tag</span>
+    }
     @if (code().allBuildings) {
       <span class="tag">alle Häuser</span>
     } @else if (code().buildingId) {

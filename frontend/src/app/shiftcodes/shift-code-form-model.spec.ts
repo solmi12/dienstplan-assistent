@@ -42,6 +42,11 @@ describe('formValueFrom', () => {
     expect([v.split, v.start2, v.end2]).toEqual([true, '15:00', '20:45']);
   });
 
+  it('keeps "Ganzer Tag" as stored, e.g. FW = no although it is an absence', () => {
+    expect(formValueFrom(shiftCode({ code: 'UR', category: 'ABWESEND', blocksDay: true }), TODAY).blocksDay).toBe(true);
+    expect(formValueFrom(shiftCode({ code: 'FW', category: 'ABWESEND', blocksDay: false }), TODAY).blocksDay).toBe(false);
+  });
+
   it('starts a new code empty, valid from today', () => {
     const v = formValueFrom(null, TODAY);
     expect([v.code, v.validFrom, v.building]).toEqual(['', TODAY, 'UNSET']);
@@ -92,6 +97,11 @@ describe('validateForm', () => {
 });
 
 describe('toRequest', () => {
+  it('always sends "Ganzer Tag" explicitly', () => {
+    expect(toRequest(valid({ blocksDay: true }), null).blocksDay).toBe(true);
+    expect(toRequest(valid({ blocksDay: false }), null).blocksDay).toBe(false);
+  });
+
   it('sends hours as written (only a German comma becomes a point) and empty fields as null', () => {
     const r = toRequest(valid({ hours: '6,67', breakMinutes: '' }), null);
     expect(r.hours).toBe('6.67');

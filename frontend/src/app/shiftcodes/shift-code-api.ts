@@ -17,6 +17,8 @@ export interface ShiftCodeRequest {
   /** As written in the legend, e.g. "7.00"; null = none */
   hours: string | null;
   countsForCare: boolean;
+  /** "Ganzer Tag – kein Dienst daneben"; always sent, so the backend default never decides silently */
+  blocksDay: boolean;
   /** null = not set yet */
   allowedQualifications: string[] | null;
   buildingId: string | null;

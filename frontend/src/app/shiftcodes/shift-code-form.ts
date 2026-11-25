@@ -10,11 +10,11 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { map } from 'rxjs';
 import { Icon } from '../shared/icon';
-import { CATEGORIES, ShiftCode, todayIso } from './shift-code';
+import { CATEGORIES, ShiftCode, defaultBlocksDay, todayIso } from './shift-code';
 import { ShiftCodeApi, errorMessage } from './shift-code-api';
 import { FormErrors, ShiftCodeFormValue, formValueFrom, toRequest, validateForm, versionHint } from './shift-code-form-model';
 
@@ -26,7 +26,7 @@ import { FormErrors, ShiftCodeFormValue, formValueFrom, toRequest, validateForm,
   selector: 'app-shift-code-form',
   imports: [ReactiveFormsModule, Icon],
   templateUrl: './shift-code-form.html',
-  styleUrl: './shift-code-form.scss',
+  styleUrl: '../shared/drawer-form.scss',
 })
 export class ShiftCodeForm implements OnInit {
   readonly code = input<ShiftCode | null>(null);
@@ -54,6 +54,11 @@ export class ShiftCodeForm implements OnInit {
 
   constructor() {
     afterNextRender(() => this.dialog().nativeElement.showModal());
+    // New code: "Ganzer Tag" follows the category (Urlaub, Schule = yes) until the PDL ticks it by hand.
+    this.form.controls.category.valueChanges.pipe(takeUntilDestroyed()).subscribe((category) => {
+      const blocksDay = this.form.controls.blocksDay;
+      if (!this.code() && !blocksDay.dirty) blocksDay.setValue(defaultBlocksDay(category));
+    });
   }
 
   ngOnInit(): void {

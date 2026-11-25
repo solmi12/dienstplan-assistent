@@ -22,6 +22,8 @@ export interface ShiftCode {
   allBuildings: boolean;
   /** Fixed entry (Urlaub, Schule, ...): never changed by the planner */
   locked: boolean;
+  /** "Ganzer Tag – kein Dienst daneben": whoever has this entry gets no other shift that day. Set by the PDL. */
+  blocksDay: boolean;
   /** false = retired: hidden from selection, kept in old plans */
   active: boolean;
   validFrom: string;
@@ -55,6 +57,14 @@ export const CATEGORIES: CategoryInfo[] = [
 
 export interface CategoryGroup extends CategoryInfo {
   codes: ShiftCode[];
+}
+
+/**
+ * Suggested "Ganzer Tag" for a new code: yes for absences and school (Urlaub, Krank, Schule), else no.
+ * Same default as the backend; the PDL may change it (e.g. FW may go together with a shift).
+ */
+export function defaultBlocksDay(category: ShiftCategory): boolean {
+  return category === 'ABWESEND' || category === 'SCHULE';
 }
 
 /** Groups codes by category in legend order; empty categories are left out. Order inside a group is kept. */

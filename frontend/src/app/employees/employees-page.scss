@@ -69,10 +69,10 @@ h1 {
   color: var(--c-text-muted);
 }
 
-/* One card; rows share the columns: person | tags | contract */
+/* One card; rows share the columns: person | tags | contract | edit button */
 .list {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) max-content;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) max-content 32px;
   margin: 0;
   padding: var(--s-2);
   list-style: none;
@@ -157,6 +157,56 @@ h1 {
   color: var(--c-text-muted);
 }
 
+.edit {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--c-text-muted);
+  cursor: pointer;
+  opacity: 0.4;
+  transition:
+    opacity var(--d-fast),
+    background var(--d-fast),
+    color var(--d-fast);
+}
+.row:hover .edit,
+.edit:focus-visible {
+  opacity: 1;
+}
+.edit:hover {
+  background: var(--c-primary-soft);
+  color: var(--c-primary-strong);
+}
+
+/* Confirmation after a change, slides up from the bottom */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--s-5);
+  z-index: 20;
+  margin: 0;
+  padding: var(--s-3) var(--s-5);
+  border-radius: var(--r-pill);
+  background: var(--c-text);
+  color: var(--c-bg);
+  font-weight: 600;
+  box-shadow: var(--shadow-lg);
+  opacity: 0;
+  transform: translate(-50%, 20px);
+  pointer-events: none;
+  transition:
+    opacity var(--d-base),
+    transform var(--d-base) var(--ease-spring);
+  &.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
 /* Loading placeholder */
 .skeleton-row {
   grid-column: 1 / -1;
@@ -226,10 +276,21 @@ h1 {
     display: block;
   }
   .row {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: var(--s-2);
+  }
+  /* Phone: pencil top right, always visible (no hover on touch) */
+  .edit {
+    position: absolute;
+    top: var(--s-2);
+    right: var(--s-2);
+    opacity: 1;
+  }
+  .toast {
+    bottom: calc(var(--bottomnav-h) + var(--s-4));
   }
   .contract {
     align-items: flex-start;

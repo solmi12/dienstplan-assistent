@@ -1,5 +1,7 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
+import { CurrentUser } from '../auth/current-user';
+import { Icon } from '../shared/icon';
 import { APP_SETTINGS } from '../settings';
 import { todayIso } from '../shiftcodes/shift-code';
 import {
@@ -11,6 +13,7 @@ import {
   matchesSearch,
   missingSetupLabels,
 } from './employee';
+import { EmployeeForm } from './employee-form';
 
 /** One line of the list, with everything already turned into display text. */
 interface EmployeeView {
@@ -24,16 +27,25 @@ interface EmployeeView {
   contractDates: string;
   missing: string[];
   active: boolean;
+  /** The person as loaded, for the edit panel */
+  source: Employee;
 }
 
-/** The staff of the user's home (GET /api/employees), read-only for now. PDL and WBL only. */
+/** The staff of the user's home (GET /api/employees). PDL and WBL see it; the PDL can also add and change people. */
 @Component({
   selector: 'app-employees-page',
+  imports: [EmployeeForm, Icon],
   templateUrl: './employees-page.html',
   styleUrl: './employees-page.scss',
 })
 export class EmployeesPage {
   private readonly settings = inject(APP_SETTINGS);
+  protected readonly user = inject(CurrentUser);
+  /** The person in the edit panel: a person, 'new', or null (panel closed). */
+  protected readonly editing = signal<Employee | 'new' | null>(null);
+  /** Short confirmation after a change ("Muster, Anna gespeichert"). */
+  protected readonly notice = signal('');
+  private noticeTimer?: ReturnType<typeof setTimeout>;
 
   protected readonly showInactive = signal(false);
   protected readonly search = signal('');
@@ -64,6 +76,7 @@ export class EmployeesPage {
         contractDates: e.contract ? contractDates(e.contract, today) : '',
         missing: missingSetupLabels(e.missingSetup ?? []),
         active: e.active,
+        source: e,
       };
     });
   });
@@ -71,6 +84,13 @@ export class EmployeesPage {
   protected readonly rows = computed(() => this.all().filter((e) => matchesSearch(e, this.search())));
   /** How many people still need a group or contract from the PDL (whole list, not only the search hits). */
   protected readonly needSetup = computed(() => this.all().filter((e) => e.missing.length > 0).length);
+
+  protected onSaved(message: string): void {
+    this.employees.reload();
+    this.notice.set(message);
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => this.notice.set(''), 4000);
+  }
 
   protected setSearch(event: Event): void {
     this.search.set((event.target as HTMLInputElement).value);
