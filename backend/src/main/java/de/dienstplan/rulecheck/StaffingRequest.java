@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
@@ -13,14 +12,17 @@ record StaffingRequest(
         @NotNull(message = "Liste fehlt (leere Liste erlaubt)")
         List<@Valid @NotNull(message = "Zeile fehlt") Line> requirements) {
 
-    /** @param buildingId null = all buildings together */
+    /**
+     * @param buildingId     null = all stations together
+     * @param idealFachkraft "better", optional; not below the minimum
+     * @param idealHelfer    "better", optional; not below the minimum
+     */
     record Line(
             UUID buildingId,
-            @NotNull(message = "Wochentag fehlt")
-            @Min(value = 1, message = "Wochentag: 1 (Montag) bis 7 (Sonntag)")
-            @Max(value = 7, message = "Wochentag: 1 (Montag) bis 7 (Sonntag)") Integer weekday,
             @NotNull(message = "Dienst fehlt (FRUEH, SPAET, NACHT oder GETEILT)") StaffingDto.StaffingShift category,
-            @NotNull(message = "Mindestens Personen fehlt") @Min(value = 0, message = "Personen: 0 oder mehr") Integer minTotal,
-            @NotNull(message = "Mindestens Fachkräfte fehlt") @Min(value = 0, message = "Fachkräfte: 0 oder mehr") Integer minFachkraft) {
+            @NotNull(message = "Mindestens Fachkräfte fehlt") @Min(value = 0, message = "Fachkräfte: 0 oder mehr") Integer minFachkraft,
+            @NotNull(message = "Mindestens Helfer fehlt") @Min(value = 0, message = "Helfer: 0 oder mehr") Integer minHelfer,
+            @Min(value = 0, message = "Fachkräfte: 0 oder mehr") Integer idealFachkraft,
+            @Min(value = 0, message = "Helfer: 0 oder mehr") Integer idealHelfer) {
     }
 }

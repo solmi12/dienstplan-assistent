@@ -2,38 +2,45 @@ package de.dienstplan.rulecheck;
 
 import java.math.BigDecimal;
 
+import de.dienstplan.rules.Strength;
+
 /**
  * The fixed rule catalogue ("rules are data, not code"): the program knows these types, the PDL sets
  * numbers, on/off, hard/soft (+ weight) and a valid-from date. Without a row in table rule a type has
- * its default: on, hard, numbers as below. The ArbZG numbers are the law; the PDL may still change them
- * (user decision 2026-11-25), the settings page shows {@link #lawHours} next to them.
+ * its default: on, its default strength, numbers as below. The ArbZG numbers are the law; the PDL may
+ * still change them (user decision 2026-11-25), the settings page shows {@link #lawHours} next to them.
+ * A soft default has no weight yet: the weight is set by the PDL (not given in the project plan).
  */
 enum RuleType {
 
-    REST_TIME("Ruhezeit zwischen zwei Diensten", Kind.RULE, new BigDecimal("11"), new BigDecimal("11")),
-    MAX_HOURS_PER_DAY("Höchstens Stunden pro Tag", Kind.RULE, new BigDecimal("10"), new BigDecimal("10")),
-    MIN_STAFF("Mindestbesetzung pro Dienst (Zahlen unter Besetzung)", Kind.RULE, null, null),
-    MIN_FACHKRAFT("Mindestens Fachkräfte pro Dienst (Zahlen unter Besetzung)", Kind.RULE, null, null),
-    ALLOWED_GROUP("Dienst nur für erlaubte Gruppen", Kind.RULE, null, null),
-    ALLOWED_BUILDING("Arbeit nur in erlaubten Häusern", Kind.RULE, null, null),
-    GROUP_MISSING("Gruppe fehlt melden", Kind.RULE, null, null),
-    CAN_ONLY("Kann nur (Früh / Spät / Nacht)", Kind.RULE, null, null),
-    FIXED_ENTRY("Ganzer Tag (Urlaub, Krank, Schule): kein Dienst daneben", Kind.RULE, null, null),
-    AZUBI_COUNTS_AS_HELFER("Azubi zählt als Helfer", Kind.SWITCH, null, null);
+    REST_TIME("Ruhezeit zwischen zwei Diensten", Kind.RULE, Strength.HARD, new BigDecimal("11"), new BigDecimal("11")),
+    MAX_HOURS_PER_DAY("Höchstens Stunden pro Tag", Kind.RULE, Strength.HARD, new BigDecimal("10"), new BigDecimal("10")),
+    MIN_FACHKRAFT("Mindestens Fachkräfte pro Dienst (Zahlen unter Besetzung)", Kind.RULE, Strength.HARD, null, null),
+    MIN_STAFF("Mindestens Helfer pro Dienst (Zahlen unter Besetzung)", Kind.RULE, Strength.HARD, null, null),
+    IDEAL_STAFF("Besser-Besetzung pro Dienst (Zahlen unter Besetzung)", Kind.RULE, Strength.SOFT, null, null),
+    ALLOWED_GROUP("Dienst nur für erlaubte Gruppen", Kind.RULE, Strength.HARD, null, null),
+    ALLOWED_BUILDING("Arbeit nur auf erlaubten Stationen", Kind.RULE, Strength.HARD, null, null),
+    GROUP_MISSING("Gruppe fehlt melden", Kind.RULE, Strength.HARD, null, null),
+    CAN_ONLY("Kann nur (Früh / Spät / Nacht)", Kind.RULE, Strength.HARD, null, null),
+    FIXED_ENTRY("Ganzer Tag (Urlaub, Krank, Schule): kein Dienst daneben", Kind.RULE, Strength.HARD, null, null),
+    AZUBI_COUNTS_AS_HELFER("Azubi zählt als Helfer", Kind.SWITCH, null, null, null);
 
     /** RULE = reports violations (hard or soft). SWITCH = only on/off, changes how others count. */
     enum Kind { RULE, SWITCH }
 
     final String label;
     final Kind kind;
+    /** Strength without a saved setting; null for a SWITCH. */
+    final Strength defaultStrength;
     /** Default number in hours, or null = the rule has no number. */
     final BigDecimal defaultHours;
     /** The legal value (ArbZG), or null. */
     final BigDecimal lawHours;
 
-    RuleType(String label, Kind kind, BigDecimal defaultHours, BigDecimal lawHours) {
+    RuleType(String label, Kind kind, Strength defaultStrength, BigDecimal defaultHours, BigDecimal lawHours) {
         this.label = label;
         this.kind = kind;
+        this.defaultStrength = defaultStrength;
         this.defaultHours = defaultHours;
         this.lawHours = lawHours;
     }

@@ -1,7 +1,6 @@
 package de.dienstplan.rulecheck;
 
 import java.math.BigDecimal;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -129,9 +128,12 @@ class RuleSettingsRepository {
     }
 
     private List<Requirement> requirements(UUID home) {
-        return jdbc.query("SELECT building_id, weekday, category, min_total, min_fachkraft FROM requirement WHERE home_id = ?",
-                (rs, n) -> new Requirement(rs.getObject("building_id", UUID.class), DayOfWeek.of(rs.getInt("weekday")),
-                        Category.valueOf(rs.getString("category")), rs.getInt("min_total"), rs.getInt("min_fachkraft")),
+        return jdbc.query("""
+                        SELECT building_id, category, min_fachkraft, min_helfer, ideal_fachkraft, ideal_helfer
+                        FROM requirement WHERE home_id = ?""",
+                (rs, n) -> new Requirement(rs.getObject("building_id", UUID.class),
+                        Category.valueOf(rs.getString("category")), rs.getInt("min_fachkraft"), rs.getInt("min_helfer"),
+                        rs.getObject("ideal_fachkraft", Integer.class), rs.getObject("ideal_helfer", Integer.class)),
                 home);
     }
 }

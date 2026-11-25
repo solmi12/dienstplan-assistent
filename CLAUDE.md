@@ -41,7 +41,8 @@ Full spec: docs/project-plan.pdf
     shifts, active flag, allowed_qualifications / building / break may be "not set"),
     V5 employee title (free) + staff_group, contract free name + hours + period (WOCHE/JAHR),
     V6 preference.confirmed + "kann nur" format (value 'FRUEH,SPAET', one ONLY per person),
-    V7 shift_code.blocks_day ("Ganzer Tag – kein Dienst daneben").
+    V7 shift_code.blocks_day ("Ganzer Tag – kein Dienst daneben"),
+    V8 requirement per station and shift: min_fachkraft, min_helfer, ideal_fachkraft, ideal_helfer (no weekday).
     Dev profile also runs db/devdata: R__dev_home.sql (dev home, fixed IDs a0000000-..., b0000000-...)
     and R__dev_legend (Java, loads docs/shift-codes.csv, only confirmed rows = no "?" in any field;
     removed codes are retired; re-runs when the CSV changes). Dev ignores missing dev seeds ("*:missing").
@@ -62,8 +63,10 @@ Full spec: docs/project-plan.pdf
     RuleType with defaults (no row = default: on, hard, 11 h / 10 h, Azubi switch on). PDL sets on/off,
     hard/soft + weight 1-5, hours, validFrom (previous setting ends the day before; earlier = 409).
     GET /api/staffing-requirements (PDL+WBL), PUT (PDL, whole list replaces the old one, audit log):
-    building (null = all), weekday 1-7, FRUEH/SPAET/NACHT/GETEILT, minTotal >= minFachkraft >= 0, no duplicates.
-    No default numbers. Note: requirement has no valid_from yet, so old plans are checked with today's staffing.
+    per station (buildingId, null = all) and shift FRUEH/SPAET/NACHT/GETEILT: minFachkraft, minHelfer,
+    idealFachkraft, idealHelfer (optional, not below min). No default numbers. Rules MIN_FACHKRAFT, MIN_STAFF
+    (Helfer places) hard, IDEAL_STAFF soft (weight to be set by PDL).
+    Note: requirement has no valid_from yet, so old plans are checked with today's staffing.
     M2 hard rules all done. Later: "locked cell was changed" needs stored plans (M5/M6).
   - FakePlanRuleCheckTest: fake months through the real RuleChecker (ToRules maps them): clean months give
     nothing, "mit Fehlern" months give exactly the 4 injected errors.
@@ -139,6 +142,12 @@ M7 Export + docs, M8 Pilot.
 - Fixed entries (user decision 2026-11-25): per shift code the PDL sets "Ganzer Tag – kein Dienst daneben"
   (blocksDay; default yes for ABWESEND and SCHULE). UR/Kal + shift and Schule day + shift = hard violation;
   FW + shift is allowed (FW starts with no). The planner never changes locked cells (checked in M5/M6).
+- Stations (user decision 2026-11-26): what the code calls "building" is shown to the PDL as "Station".
+  A home has one or more stations (name + short code as in plan cells, e.g. AB), from the Excel or added by
+  the PDL. Per station and shift the PDL sets minimum and "better" numbers of Fachkräfte and Helfer, the
+  same every day. Below minimum = hard; below "better" = soft. Extra Fachkräfte fill Helfer places.
+  If the Excel has only station names, the app asks the PDL for the numbers ("Besetzung fehlt").
+  Planner (M6): share weekends fairly, everyone gets free weekends and works some.
 - Buildings (user decision 2026-11-25): working in a building the person may not work in is a hard rule
   (ALLOWED_BUILDING; allowed = home building + buildings the PDL added, table employee_building).
   Person without any building is not checked. "Stay in home building" stays a soft planner rule (M6).

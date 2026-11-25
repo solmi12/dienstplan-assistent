@@ -116,7 +116,7 @@ class RuleCheckApiTest {
 
     @Test
     void staffingComesFromTheRequirementTable() throws Exception {
-        db.update("INSERT INTO requirement (home_id, building_id, weekday, category, min_total, min_fachkraft) VALUES (?, ?, 4, 'FRUEH', 2, 1)",
+        db.update("INSERT INTO requirement (home_id, building_id, category, min_fachkraft, min_helfer) VALUES (?, ?, 'FRUEH', 1, 2)",
                 homeA, altbau);
         check("2026-12-17", "2026-12-17", entry(helfer, "2026-12-17", f6))
                 .andExpect(status().isOk())
@@ -124,7 +124,7 @@ class RuleCheckApiTest {
                 .andExpect(jsonPath("$.violations[*].rule", contains("MIN_FACHKRAFT", "MIN_STAFF")))
                 .andExpect(jsonPath("$.violations[*].message", contains(
                         "Do 17.12., Früh Altbau: keine Fachkraft, mindestens 1",
-                        "Do 17.12., Früh Altbau: 1 Person, mindestens 2")))
+                        "Do 17.12., Früh Altbau: 1 Helfer, mindestens 2")))
                 .andExpect(jsonPath("$.violations[0].buildingId").value(altbau.toString()));
     }
 
@@ -167,7 +167,7 @@ class RuleCheckApiTest {
     @Test
     void azubiSwitchFromTheRuleTable() throws Exception {
         UUID azubi = employee(homeA, "Azubi, Ali", "'AZUBI'");
-        db.update("INSERT INTO requirement (home_id, building_id, weekday, category, min_total, min_fachkraft) VALUES (?, ?, 4, 'FRUEH', 2, 0)",
+        db.update("INSERT INTO requirement (home_id, building_id, category, min_fachkraft, min_helfer) VALUES (?, ?, 'FRUEH', 0, 2)",
                 homeA, altbau);
         check("2026-12-17", "2026-12-17", entry(helfer, "2026-12-17", f6), entry(azubi, "2026-12-17", f6))
                 .andExpect(jsonPath("$.violations", hasSize(0)));

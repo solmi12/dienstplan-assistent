@@ -2,7 +2,6 @@ package de.dienstplan.devdata;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -57,13 +56,13 @@ final class ToRules {
     static RuleSettings settings() {
         List<de.dienstplan.rules.Requirement> requirements = new ArrayList<>();
         for (Requirement r : FakeStaffing.REQUIREMENTS) {
-            UUID building = r.buildings().size() == 1 ? id(r.buildings().iterator().next()) : null;
-            for (DayOfWeek weekday : DayOfWeek.values()) {
-                boolean weekend = weekday == DayOfWeek.SATURDAY || weekday == DayOfWeek.SUNDAY;
-                requirements.add(new de.dienstplan.rules.Requirement(building, weekday,
-                        Category.valueOf(r.category().name()), weekend ? r.weekendMin() : r.weekdayMin(),
-                        r.minFachkraft()));
+            // the fake home has the same numbers on weekdays and weekends
+            if (r.weekdayMin() != r.weekendMin()) {
+                throw new IllegalStateException("Staffing is the same every day: " + r.label());
             }
+            UUID building = r.buildings().size() == 1 ? id(r.buildings().iterator().next()) : null;
+            requirements.add(new de.dienstplan.rules.Requirement(building, Category.valueOf(r.category().name()),
+                    r.minFachkraft(), r.weekdayMin() - r.minFachkraft()));
         }
         return RuleSettings.defaults().withRequirements(requirements);
     }

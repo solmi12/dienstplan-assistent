@@ -88,7 +88,7 @@ class RuleSettingsService {
     private static RuleSettingDto dto(RuleType type, RuleSettingsRepository.Row row) {
         boolean rule = type.kind == RuleType.Kind.RULE;
         if (row == null) {
-            return new RuleSettingDto(type.name(), type.label, type.kind.name(), true, rule ? "HARD" : null, null,
+            return new RuleSettingDto(type.name(), type.label, type.kind.name(), true, rule ? type.defaultStrength.name() : null, null,
                     type.defaultHours, type.lawHours, null, true);
         }
         return new RuleSettingDto(type.name(), type.label, type.kind.name(), row.active(),

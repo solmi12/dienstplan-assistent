@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import de.dienstplan.AdminDb;
 import de.dienstplan.TestcontainersConfiguration;
 
-/** Staffing API on a real PostgreSQL. Homes, buildings and staffing numbers are invented TEST VALUES. */
+/** Staffing API on a real PostgreSQL. Homes, stations and staffing numbers are invented TEST VALUES. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -50,7 +50,7 @@ class StaffingApiTest {
     UUID homeB;
     UUID altbau;
     UUID neubau;
-    UUID buildingOfB;
+    UUID stationOfB;
 
     @BeforeEach
     void homes() {
@@ -61,7 +61,7 @@ class StaffingApiTest {
                 homeA, PDL_A, homeA, WBL_A, homeB, PDL_B);
         neubau = db.queryForObject("INSERT INTO building (home_id, code, name) VALUES (?, 'NB', 'Neubau') RETURNING id", UUID.class, homeA);
         altbau = db.queryForObject("INSERT INTO building (home_id, code, name) VALUES (?, 'AB', 'Altbau') RETURNING id", UUID.class, homeA);
-        buildingOfB = db.queryForObject("INSERT INTO building (home_id, code, name) VALUES (?, 'AB', 'Altbau B') RETURNING id", UUID.class, homeB);
+        stationOfB = db.queryForObject("INSERT INTO building (home_id, code, name) VALUES (?, 'AB', 'Altbau B') RETURNING id", UUID.class, homeB);
     }
 
     @AfterEach
@@ -81,95 +81,97 @@ class StaffingApiTest {
 
     @Test
     void pdlSavesTheListAndGetsItBackSorted() throws Exception {
-        save("""
-                [%s, %s, %s, %s]""".formatted(
-                line(null, 1, "NACHT", 2, 1),
-                line(neubau, 1, "FRUEH", 3, 1),
-                line(altbau, 2, "SPAET", 2, 1),
-                line(altbau, 2, "FRUEH", 4, 2)))
+        save("[%s, %s, %s, %s]".formatted(
+                line(null, "NACHT", 1, 2, null, null),
+                line(neubau, "FRUEH", 1, 2, null, null),
+                line(altbau, "SPAET", 1, 2, 1, 3),
+                line(altbau, "FRUEH", 1, 2, 2, 3)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(4)));
 
         mvc.perform(as(WBL_A, "WBL", get("/api/staffing-requirements")))
                 .andExpect(status().isOk())
-                // Altbau, Neubau, then all buildings; inside by weekday, then Früh, Spät, Nacht, Geteilt
+                // Altbau, Neubau, then all stations; inside Früh, Spät, Nacht, Geteilt
                 .andExpect(jsonPath("$[*].buildingId", contains(altbau.toString(), altbau.toString(), neubau.toString(), null)))
                 .andExpect(jsonPath("$[*].category", contains("FRUEH", "SPAET", "FRUEH", "NACHT")))
-                .andExpect(jsonPath("$[0].weekday").value(2))
-                .andExpect(jsonPath("$[0].minTotal").value(4))
-                .andExpect(jsonPath("$[0].minFachkraft").value(2))
+                .andExpect(jsonPath("$[0].minFachkraft").value(1))
+                .andExpect(jsonPath("$[0].minHelfer").value(2))
+                .andExpect(jsonPath("$[0].idealFachkraft").value(2))
+                .andExpect(jsonPath("$[0].idealHelfer").value(3))
+                .andExpect(jsonPath("$[2].idealFachkraft").doesNotExist())
                 .andExpect(jsonPath("$[0].id").isNotEmpty());
     }
 
     @Test
     void saveReplacesTheOldList() throws Exception {
-        save("[%s, %s]".formatted(line(altbau, 1, "FRUEH", 3, 1), line(altbau, 2, "FRUEH", 3, 1)));
-        save("[%s]".formatted(line(altbau, 1, "FRUEH", 5, 2)))
+        save("[%s, %s]".formatted(line(altbau, "FRUEH", 1, 2, null, null), line(altbau, "SPAET", 1, 2, null, null)));
+        save("[%s]".formatted(line(altbau, "FRUEH", 2, 3, null, null)))
                 .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].minTotal").value(5));
+                .andExpect(jsonPath("$[0].minHelfer").value(3));
         save("[]").andExpect(jsonPath("$", hasSize(0)));
         assertThat(db.queryForObject("SELECT count(*) FROM requirement WHERE home_id = ?", Integer.class, homeA)).isZero();
     }
 
     @Test
     void changeIsAuditedOnlyWhenSomethingChanged() throws Exception {
-        save("[%s]".formatted(line(altbau, 1, "FRUEH", 3, 1)));
-        save("[%s]".formatted(line(altbau, 1, "FRUEH", 3, 1)));
+        save("[%s]".formatted(line(altbau, "FRUEH", 1, 2, null, null)));
+        save("[%s]".formatted(line(altbau, "FRUEH", 1, 2, null, null)));
         assertThat(db.queryForObject("SELECT count(*) FROM audit_log WHERE home_id = ? AND entity = 'requirement'",
                 Integer.class, homeA)).isEqualTo(1);
     }
 
     @Test
-    void savedStaffingIsUsedByTheRuleCheck() throws Exception {
-        save("[%s]".formatted(line(altbau, 4, "FRUEH", 1, 1)));
-        // 2026-12-17 is a Thursday (weekday 4); nobody planned
-        mvc.perform(as(PDL_A, "PDL", post("/api/rule-check")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"from\":\"2026-12-17\",\"to\":\"2026-12-17\",\"assignments\":[]}")))
+    void savedStaffingIsUsedByTheRuleCheckEveryDay() throws Exception {
+        save("[%s]".formatted(line(altbau, "FRUEH", 1, 1, null, null)));
+        // nobody planned, Thursday and Saturday
+        mvc.perform(as(PDL_A, "PDL", post("/api/rule-check").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"from\":\"2026-12-17\",\"to\":\"2026-12-19\",\"assignments\":[]}")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.violations[*].message", contains(
-                        "Do 17.12., Früh Altbau: keine Fachkraft, mindestens 1",
-                        "Do 17.12., Früh Altbau: 0 Personen, mindestens 1")));
+                .andExpect(jsonPath("$.hardCount").value(6))
+                .andExpect(jsonPath("$.violations[0].message").value("Do 17.12., Früh Altbau: keine Fachkraft, mindestens 1"))
+                .andExpect(jsonPath("$.violations[1].message").value("Do 17.12., Früh Altbau: 0 Helfer, mindestens 1"));
     }
 
     @Test
     void otherHomeDoesNotSeeTheList() throws Exception {
-        save("[%s]".formatted(line(altbau, 1, "FRUEH", 3, 1)));
+        save("[%s]".formatted(line(altbau, "FRUEH", 1, 2, null, null)));
         mvc.perform(as(PDL_B, "PDL", get("/api/staffing-requirements"))).andExpect(jsonPath("$", hasSize(0)));
     }
 
     // ---- invalid ----
 
     @Test
-    void moreFachkraefteThanPeopleIsRejected() throws Exception {
-        save("[%s]".formatted(line(altbau, 1, "FRUEH", 1, 2)))
+    void betterBelowMinimumIsRejected() throws Exception {
+        save("[%s]".formatted(line(altbau, "FRUEH", 2, 2, 1, null)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("requirements[0].minFachkraft: mehr Fachkräfte (2) als Personen (1)"));
+                .andExpect(jsonPath("$.detail").value("requirements[0].idealFachkraft: besser (1) darf nicht unter dem Minimum (2) liegen"));
+        save("[%s]".formatted(line(altbau, "FRUEH", 1, 3, null, 2)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("requirements[0].idealHelfer: besser (2) darf nicht unter dem Minimum (3) liegen"));
     }
 
     @Test
     void sameShiftTwiceIsRejected() throws Exception {
-        save("[%s, %s]".formatted(line(altbau, 1, "FRUEH", 3, 1), line(altbau, 1, "FRUEH", 4, 1)))
+        save("[%s, %s]".formatted(line(altbau, "FRUEH", 1, 2, null, null), line(altbau, "FRUEH", 1, 3, null, null)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value(
-                        "requirements[1]: dieser Dienst steht für dieses Haus und diesen Wochentag schon in der Liste"));
-        save("[%s, %s]".formatted(line(null, 1, "NACHT", 2, 1), line(null, 1, "NACHT", 3, 1)))
+                .andExpect(jsonPath("$.detail").value("requirements[1]: dieser Dienst steht für diese Station schon in der Liste"));
+        save("[%s, %s]".formatted(line(null, "NACHT", 1, 1, null, null), line(null, "NACHT", 1, 2, null, null)))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    void buildingOfAnotherHomeIsRejected() throws Exception {
-        save("[%s]".formatted(line(buildingOfB, 1, "FRUEH", 3, 1)))
+    void stationOfAnotherHomeIsRejected() throws Exception {
+        save("[%s]".formatted(line(stationOfB, "FRUEH", 1, 2, null, null)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("requirements[0].buildingId: Haus nicht gefunden"));
+                .andExpect(jsonPath("$.detail").value("requirements[0].buildingId: Station nicht gefunden"));
     }
 
     @Test
     void badFieldsAreNamed() throws Exception {
-        save("[%s]".formatted(line(altbau, 8, "FRUEH", -1, 0)))
+        save("[%s]".formatted(line(altbau, "FRUEH", -1, 0, null, null)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[*].field", contains("requirements[0].minTotal", "requirements[0].weekday")));
-        save("[%s]".formatted(line(altbau, 1, "VERWALTUNG", 1, 0)))
+                .andExpect(jsonPath("$.errors[0].field").value("requirements[0].minFachkraft"));
+        save("[%s]".formatted(line(altbau, "VERWALTUNG", 1, 0, null, null)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("requirements[0].category"))
                 .andExpect(jsonPath("$.detail").value(
@@ -185,9 +187,9 @@ class StaffingApiTest {
 
     // ---- helpers ----
 
-    private static String line(UUID building, int weekday, String category, int minTotal, int minFachkraft) {
-        return "{\"buildingId\":%s,\"weekday\":%d,\"category\":\"%s\",\"minTotal\":%d,\"minFachkraft\":%d}".formatted(
-                building == null ? "null" : "\"" + building + "\"", weekday, category, minTotal, minFachkraft);
+    private static String line(UUID station, String category, int minFk, int minHelfer, Integer idealFk, Integer idealHelfer) {
+        return "{\"buildingId\":%s,\"category\":\"%s\",\"minFachkraft\":%d,\"minHelfer\":%d,\"idealFachkraft\":%s,\"idealHelfer\":%s}"
+                .formatted(station == null ? "null" : "\"" + station + "\"", category, minFk, minHelfer, idealFk, idealHelfer);
     }
 
     private ResultActions save(String lines) throws Exception {

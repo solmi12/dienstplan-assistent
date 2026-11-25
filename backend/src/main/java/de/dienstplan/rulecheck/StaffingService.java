@@ -16,20 +16,21 @@ import de.dienstplan.audit.AuditLog;
 import de.dienstplan.tenant.TenantContext;
 
 /**
- * The staffing page (table requirement). The PDL saves the whole list at once; it replaces the old one
- * in one transaction, with before and after in the audit log. No default numbers: the PDL sets them.
+ * The staffing page (table requirement): per station and shift the minimum and "better" numbers of
+ * Fachkräfte and Helfer. The PDL saves the whole list at once; it replaces the old one in one
+ * transaction, with before and after in the audit log. No default numbers: the PDL sets them.
  */
 @Service
 class StaffingService {
 
     static final String AUDIT_ENTITY = "requirement";
 
-    /** Buildings by code (all-buildings lines last), then weekday, then shift. */
+    /** Stations by code (all-stations lines last), then shift. */
     private static final String SELECT = """
-            SELECT r.id, r.building_id, r.weekday, r.category, r.min_total, r.min_fachkraft
+            SELECT r.id, r.building_id, r.category, r.min_fachkraft, r.min_helfer, r.ideal_fachkraft, r.ideal_helfer
             FROM requirement r LEFT JOIN building b ON b.id = r.building_id
             WHERE r.home_id = ?
-            ORDER BY b.code NULLS LAST, r.weekday,
+            ORDER BY b.code NULLS LAST,
                      array_position(ARRAY['FRUEH', 'SPAET', 'NACHT', 'GETEILT']::varchar[], r.category)""";
 
     private final JdbcTemplate jdbc;
@@ -49,24 +50,28 @@ class StaffingService {
     public List<StaffingDto> replace(StaffingRequest request) {
         UUID home = TenantContext.currentHome()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
-        Set<UUID> buildings = new HashSet<>(jdbc.queryForList("SELECT id FROM building WHERE home_id = ?", UUID.class, home));
+        Set<UUID> stations = new HashSet<>(jdbc.queryForList("SELECT id FROM building WHERE home_id = ?", UUID.class, home));
 
-        record Key(UUID building, int weekday, StaffingDto.StaffingShift category) {
+        record Key(UUID station, StaffingDto.StaffingShift category) {
         }
         Set<Key> seen = new HashSet<>();
         List<StaffingRequest.Line> lines = request.requirements();
         for (int i = 0; i < lines.size(); i++) {
             StaffingRequest.Line line = lines.get(i);
             String at = "requirements[%d]".formatted(i);
-            if (line.buildingId() != null && !buildings.contains(line.buildingId())) {
-                throw badRequest("%s.buildingId: Haus nicht gefunden".formatted(at));
+            if (line.buildingId() != null && !stations.contains(line.buildingId())) {
+                throw badRequest("%s.buildingId: Station nicht gefunden".formatted(at));
             }
-            if (line.minFachkraft() > line.minTotal()) {
-                throw badRequest("%s.minFachkraft: mehr Fachkräfte (%d) als Personen (%d)"
-                        .formatted(at, line.minFachkraft(), line.minTotal()));
+            if (line.idealFachkraft() != null && line.idealFachkraft() < line.minFachkraft()) {
+                throw badRequest("%s.idealFachkraft: besser (%d) darf nicht unter dem Minimum (%d) liegen"
+                        .formatted(at, line.idealFachkraft(), line.minFachkraft()));
             }
-            if (!seen.add(new Key(line.buildingId(), line.weekday(), line.category()))) {
-                throw badRequest("%s: dieser Dienst steht für dieses Haus und diesen Wochentag schon in der Liste".formatted(at));
+            if (line.idealHelfer() != null && line.idealHelfer() < line.minHelfer()) {
+                throw badRequest("%s.idealHelfer: besser (%d) darf nicht unter dem Minimum (%d) liegen"
+                        .formatted(at, line.idealHelfer(), line.minHelfer()));
+            }
+            if (!seen.add(new Key(line.buildingId(), line.category()))) {
+                throw badRequest("%s: dieser Dienst steht für diese Station schon in der Liste".formatted(at));
             }
         }
 
@@ -74,9 +79,11 @@ class StaffingService {
         jdbc.update("DELETE FROM requirement WHERE home_id = ?", home);
         for (StaffingRequest.Line line : lines) {
             jdbc.update("""
-                            INSERT INTO requirement (home_id, building_id, weekday, category, min_total, min_fachkraft)
-                            VALUES (?, ?, ?, ?, ?, ?)""",
-                    home, line.buildingId(), line.weekday(), line.category().name(), line.minTotal(), line.minFachkraft());
+                            INSERT INTO requirement (home_id, building_id, category, min_fachkraft, min_helfer,
+                                                     ideal_fachkraft, ideal_helfer)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    home, line.buildingId(), line.category().name(), line.minFachkraft(), line.minHelfer(),
+                    line.idealFachkraft(), line.idealHelfer());
         }
         List<StaffingDto> after = list(home);
         if (!sameLines(before, after)) {
@@ -87,19 +94,19 @@ class StaffingService {
 
     private List<StaffingDto> list(UUID home) {
         return jdbc.query(SELECT, (rs, n) -> new StaffingDto(rs.getObject("id", UUID.class),
-                rs.getObject("building_id", UUID.class), rs.getInt("weekday"),
-                StaffingDto.StaffingShift.valueOf(rs.getString("category")), rs.getInt("min_total"),
-                rs.getInt("min_fachkraft")), home);
+                rs.getObject("building_id", UUID.class), StaffingDto.StaffingShift.valueOf(rs.getString("category")),
+                rs.getInt("min_fachkraft"), rs.getInt("min_helfer"),
+                rs.getObject("ideal_fachkraft", Integer.class), rs.getObject("ideal_helfer", Integer.class)), home);
     }
 
     /** Same content (ids are new on every save). */
     private static boolean sameLines(List<StaffingDto> a, List<StaffingDto> b) {
-        return a.size() == b.size() && a.stream().map(StaffingService::content).toList()
-                .equals(b.stream().map(StaffingService::content).toList());
+        return a.stream().map(StaffingService::content).toList().equals(b.stream().map(StaffingService::content).toList());
     }
 
     private static List<Object> content(StaffingDto d) {
-        return Arrays.asList(d.buildingId(), d.weekday(), d.category(), d.minTotal(), d.minFachkraft());
+        return Arrays.asList(d.buildingId(), d.category(), d.minFachkraft(), d.minHelfer(), d.idealFachkraft(),
+                d.idealHelfer());
     }
 
     private static ResponseStatusException badRequest(String message) {
