@@ -1,0 +1,222 @@
+:host {
+  display: block;
+  max-width: 1000px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-4);
+  margin-bottom: var(--s-5);
+}
+h1 {
+  font-size: 2rem;
+}
+.intro {
+  margin: var(--s-2) 0 0;
+  max-width: 36rem;
+  color: var(--c-text-muted);
+}
+.date-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--c-text-muted);
+  input {
+    padding: var(--s-2) var(--s-3);
+    border: 1px solid var(--c-border);
+    border-radius: var(--r-sm);
+    background: var(--c-surface);
+    color: var(--c-text);
+    font: inherit;
+    font-size: 1rem;
+    &:focus {
+      outline: none;
+      border-color: var(--c-primary);
+      box-shadow: 0 0 0 3px var(--c-primary-soft);
+    }
+  }
+}
+
+h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: var(--s-5) 0 var(--s-2);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+.count {
+  font-size: 0.75rem;
+  color: var(--c-text-muted);
+}
+
+/* Columns: rule | tags | since | edit button */
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content max-content 32px;
+  margin: 0;
+  padding: var(--s-2);
+  list-style: none;
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  box-shadow: var(--shadow-sm);
+}
+.row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-sm);
+  &:hover {
+    background: var(--c-surface-2);
+  }
+  & + & {
+    border-top: 1px solid var(--c-border);
+  }
+  &.off .what,
+  &.off .since {
+    opacity: 0.55;
+  }
+}
+.what {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.name {
+  font-weight: 600;
+}
+.sub {
+  font-size: 0.8125rem;
+  color: var(--c-text-muted);
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-1) var(--s-2);
+}
+.tag {
+  padding: 0 var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-border);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  &.hard,
+  &.on {
+    background: var(--c-primary-soft);
+    border-color: transparent;
+    color: var(--c-primary-strong);
+    font-weight: 600;
+  }
+  &.num {
+    font-variant-numeric: tabular-nums;
+  }
+  &.differs {
+    border-style: dashed;
+    border-color: var(--c-accent);
+  }
+}
+.since {
+  font-size: 0.8125rem;
+  color: var(--c-text-muted);
+  &.changed {
+    color: var(--c-text);
+    font-weight: 600;
+  }
+}
+.edit {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--c-text-muted);
+  cursor: pointer;
+  &:hover,
+  &:focus-visible {
+    background: var(--c-primary-soft);
+    color: var(--c-primary-strong);
+  }
+}
+
+.skeleton-row {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--s-4);
+  padding: var(--s-4);
+}
+.sk {
+  height: 14px;
+  border-radius: var(--r-pill);
+  background: var(--c-border);
+  &.text {
+    flex: 1;
+    max-width: 18rem;
+  }
+  &.bar {
+    width: 7rem;
+    margin-left: auto;
+  }
+}
+
+.state {
+  display: grid;
+  justify-items: center;
+  gap: var(--s-2);
+  padding: var(--s-7) var(--s-4);
+  border-radius: var(--r-md);
+  border: 1px dashed var(--c-border);
+  text-align: center;
+  color: var(--c-text-muted);
+  p {
+    margin: 0;
+  }
+  button {
+    padding: var(--s-2) var(--s-5);
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--c-primary);
+    color: var(--c-on-primary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
+.state-title {
+  color: var(--c-text);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .list {
+    display: block;
+  }
+  .row {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--s-2);
+    padding-right: var(--s-7);
+  }
+  .tags {
+    justify-content: flex-start;
+  }
+  .edit {
+    position: absolute;
+    top: var(--s-2);
+    right: var(--s-2);
+  }
+}

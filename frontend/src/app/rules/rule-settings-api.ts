@@ -1,0 +1,29 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { APP_SETTINGS } from '../settings';
+import { RuleSetting, Strength } from './rule-setting';
+
+/** A change of one rule from a date on (backend RuleSettingRequest). */
+export interface RuleSettingRequest {
+  active: boolean;
+  /** Needed for a RULE, ignored for a SWITCH */
+  strength: Strength | null;
+  /** 1–5, needed when SOFT */
+  weight: number | null;
+  /** Needed for rules with a number, else ignored */
+  hours: number | null;
+  /** "YYYY-MM-DD"; the setting before ends the day before */
+  validFrom: string;
+}
+
+/** Changes to the rule catalogue. Only role PDL; the backend refuses everyone else. */
+@Injectable({ providedIn: 'root' })
+export class RuleSettingsApi {
+  private readonly http = inject(HttpClient);
+  private readonly url = `${inject(APP_SETTINGS).apiUrl}/rule-settings`;
+
+  change(type: string, request: RuleSettingRequest): Promise<RuleSetting> {
+    return firstValueFrom(this.http.put<RuleSetting>(`${this.url}/${encodeURIComponent(type)}`, request));
+  }
+}

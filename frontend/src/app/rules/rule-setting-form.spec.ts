@@ -1,0 +1,104 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
+import { azubiSwitch, ruleSetting } from '../testing/test-rule-settings';
+import { RuleSetting } from './rule-setting';
+import { RuleSettingForm } from './rule-setting-form';
+
+describe('RuleSettingForm', () => {
+  let fixture: ComponentFixture<RuleSettingForm>;
+  let httpMock: HttpTestingController;
+  const url = `${TEST_SETTINGS.apiUrl}/rule-settings`;
+  const el = () => fixture.nativeElement as HTMLElement;
+  const saved: string[] = [];
+
+  async function open(setting: RuleSetting) {
+    await TestBed.configureTestingModule({
+      imports: [RuleSettingForm],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideTestSettings()],
+    }).compileComponents();
+    httpMock = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(RuleSettingForm);
+    fixture.componentRef.setInput('setting', setting);
+    fixture.componentRef.setInput('from', '2026-12-01');
+    fixture.componentInstance.saved.subscribe((m) => saved.push(m));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  const control = <T extends HTMLElement>(name: string, value?: string) =>
+    el().querySelector<T>(`[formcontrolname="${name}"]${value ? `[value="${value}"]` : ''}`);
+
+  function type(name: string, value: string) {
+    const input = control<HTMLInputElement | HTMLSelectElement>(name)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
+  }
+
+  function click(text: string) {
+    [...el().querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!.click();
+  }
+
+  const settle = () => new Promise((r) => setTimeout(r));
+
+  beforeEach(() => (saved.length = 0));
+  afterEach(() => httpMock.verify());
+
+  it('changes a rule to soft with a weight and other hours, from a date', async () => {
+    await open(ruleSetting({}));
+    expect(el().textContent).toContain('Gesetz (ArbZG): 11 h');
+    control<HTMLInputElement>('strength', 'SOFT')!.click();
+    await fixture.whenStable();
+    type('weight', '4');
+    type('hours', '12');
+    fixture.detectChanges();
+    expect(el().textContent).toContain('Weicht vom Gesetz ab (ArbZG: 11 h)');
+    click('Speichern');
+    await settle();
+
+    const req = httpMock.expectOne({ method: 'PUT', url: `${url}/REST_TIME` });
+    expect(req.request.body).toEqual({ active: true, strength: 'SOFT', weight: 4, hours: 12, validFrom: '2026-12-01' });
+    req.flush(ruleSetting({}));
+    await settle();
+    expect(saved).toEqual(['„Ruhezeit zwischen zwei Diensten“ gespeichert']);
+  });
+
+  it('asks for a weight before saving a soft rule', async () => {
+    await open(ruleSetting({}));
+    control<HTMLInputElement>('strength', 'SOFT')!.click();
+    await fixture.whenStable();
+    click('Speichern');
+    await settle();
+    fixture.detectChanges();
+    expect(el().querySelector('.error')?.textContent).toContain('braucht ein Gewicht');
+    httpMock.expectNone(`${url}/REST_TIME`);
+  });
+
+  it('shows only on/off for a switch', async () => {
+    await open(azubiSwitch());
+    expect(control('strength')).toBeNull();
+    expect(control('hours')).toBeNull();
+    control<HTMLInputElement>('active')!.click();
+    click('Speichern');
+    await settle();
+    const req = httpMock.expectOne({ method: 'PUT', url: `${url}/AZUBI_COUNTS_AS_HELFER` });
+    expect(req.request.body).toMatchObject({ active: false, strength: null, hours: null });
+    req.flush(azubiSwitch({ active: false }));
+    await settle();
+  });
+
+  it('shows the backend message when it refuses (e.g. a later setting exists)', async () => {
+    await open(ruleSetting({}));
+    click('Speichern');
+    await settle();
+    httpMock
+      .expectOne(`${url}/REST_TIME`)
+      .flush({ detail: 'Es gibt schon eine Einstellung ab 2027-01-01. Gültig ab darf nicht davor liegen.' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    fixture.detectChanges();
+    expect(el().querySelector('.server-error')?.textContent).toContain('Es gibt schon eine Einstellung ab 2027-01-01');
+    expect(saved).toEqual([]);
+  });
+});

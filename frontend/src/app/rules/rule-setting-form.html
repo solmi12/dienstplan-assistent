@@ -1,0 +1,77 @@
+<dialog #dialog class="drawer" aria-labelledby="form-title" (close)="closed.emit()">
+  <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <header class="top">
+      <h2 id="form-title">{{ setting().label }}</h2>
+      <button type="button" class="btn ghost icon" (click)="close()" aria-label="Schließen">
+        <app-icon name="close" />
+      </button>
+    </header>
+
+    <div class="body">
+      <label class="check">
+        <input type="checkbox" formControlName="active" />
+        {{ isRule() ? 'Regel ist an (wird geprüft)' : 'Eingeschaltet' }}
+      </label>
+
+      @if (isRule()) {
+        <fieldset>
+          <legend>Hart oder weich?</legend>
+          <div class="checks">
+            <label class="check"><input type="radio" formControlName="strength" value="HARD" /> Hart</label>
+            <label class="check"><input type="radio" formControlName="strength" value="SOFT" /> Weich</label>
+          </div>
+          <span class="hint">Hart: ein Plan mit Verstoß wird nie vorgeschlagen. Weich: erlaubt, zählt aber nach Gewicht.</span>
+          @if (soft()) {
+            <label class="field">
+              Gewicht
+              <select formControlName="weight" [attr.aria-invalid]="!!errorOf('weight')">
+                <option value="">– bitte wählen –</option>
+                @for (w of weights; track w) {
+                  <option [value]="w">{{ w }}</option>
+                }
+              </select>
+              @if (errorOf('weight'); as e) {
+                <span class="error">{{ e }}</span>
+              } @else {
+                <span class="hint">1 = wenig wichtig, 5 = sehr wichtig.</span>
+              }
+            </label>
+          }
+        </fieldset>
+      }
+
+      @if (hasHours()) {
+        <label class="field">
+          Stunden
+          <input inputmode="decimal" formControlName="hours" [attr.aria-invalid]="!!errorOf('hours')" />
+          @if (errorOf('hours'); as e) {
+            <span class="error">{{ e }}</span>
+          } @else if (differs()) {
+            <span class="hint warn">Weicht vom Gesetz ab (ArbZG: {{ lawText() }}).</span>
+          } @else if (lawText()) {
+            <span class="hint">Gesetz (ArbZG): {{ lawText() }}</span>
+          }
+        </label>
+      }
+
+      <label class="field">
+        Gültig ab
+        <input type="date" formControlName="validFrom" [attr.aria-invalid]="!!errorOf('validFrom')" />
+        @if (errorOf('validFrom'); as e) {
+          <span class="error">{{ e }}</span>
+        } @else if (hint(); as h) {
+          <span class="hint">{{ h }}</span>
+        }
+      </label>
+
+      @if (serverError(); as e) {
+        <p class="server-error" role="alert">{{ e }}</p>
+      }
+    </div>
+
+    <footer class="bottom">
+      <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? 'Speichert …' : 'Speichern' }}</button>
+      <button type="button" class="btn ghost" (click)="close()">Abbrechen</button>
+    </footer>
+  </form>
+</dialog>

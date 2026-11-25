@@ -1,0 +1,98 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { CurrentUser } from '../auth/current-user';
+import { todayIso } from '../shiftcodes/shift-code';
+import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
+import { azubiSwitch, groupRule, ruleSetting } from '../testing/test-rule-settings';
+import { RuleSettingsPage } from './rule-settings-page';
+
+describe('RuleSettingsPage', () => {
+  let fixture: ComponentFixture<RuleSettingsPage>;
+  let httpMock: HttpTestingController;
+  const url = `${TEST_SETTINGS.apiUrl}/rule-settings`;
+  const el = () => fixture.nativeElement as HTMLElement;
+  const rows = () => [...el().querySelectorAll('.row')] as HTMLElement[];
+  const isPdl = signal(true);
+
+  beforeEach(async () => {
+    isPdl.set(true);
+    await TestBed.configureTestingModule({
+      imports: [RuleSettingsPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideTestSettings(),
+        { provide: CurrentUser, useValue: { isPdl } },
+      ],
+    }).compileComponents();
+    httpMock = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(RuleSettingsPage);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => httpMock.verify());
+
+  async function answer(settings: object[]) {
+    const req = httpMock.expectOne((r) => r.url === url);
+    expect(req.request.params.get('date')).toBe(todayIso());
+    req.flush(settings);
+    await fixture.whenStable();
+  }
+
+  it('lists the rules with strength, hours and whether they were changed, switches apart', async () => {
+    await answer([
+      ruleSetting({}),
+      ruleSetting({ type: 'MAX_HOURS_PER_DAY', label: 'Höchstens Stunden pro Tag', strength: 'SOFT', weight: 3, hours: 9, lawHours: 10, validFrom: '2026-12-01', isDefault: false }),
+      groupRule({ active: false }),
+      azubiSwitch(),
+    ]);
+    const [rest, max, group, azubi] = rows();
+    expect(rest.textContent).toContain('Hart');
+    expect(rest.textContent).toContain('11 h');
+    expect(rest.textContent).toContain('Standard');
+    expect(max.textContent).toContain('Weich · Gewicht 3');
+    expect(max.querySelector('.tag.differs')?.textContent).toContain('9 h · Gesetz 10 h');
+    expect(max.textContent).toContain('geändert ab 01.12.2026');
+    expect(group.classList).toContain('off');
+    expect(group.textContent).toContain('aus');
+    expect(azubi.closest('ul')).not.toBe(rest.closest('ul'));
+    expect(azubi.textContent).toContain('an');
+  });
+
+  it('points the staffing rules to "Besetzung"', async () => {
+    await answer([ruleSetting({ type: 'MIN_STAFF', label: 'Mindestbesetzung pro Dienst', hours: null, lawHours: null })]);
+    expect(rows()[0].querySelector('.sub')?.textContent).toContain('unter „Besetzung“');
+  });
+
+  it('opens the edit panel for the PDL', async () => {
+    await answer([ruleSetting({})]);
+    (el().querySelector('.row .edit') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(el().querySelector('app-rule-setting-form h2')?.textContent).toContain('Ruhezeit');
+  });
+
+  it('shows no edit buttons to a WBL', async () => {
+    isPdl.set(false);
+    await answer([ruleSetting({})]);
+    expect(el().querySelector('.row .edit')).toBeNull();
+  });
+
+  it('loads the rules for another day', async () => {
+    await answer([ruleSetting({})]);
+    const input = el().querySelector('input[type=date]') as HTMLInputElement;
+    input.value = '2027-01-01';
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const req = httpMock.expectOne((r) => r.url === url);
+    expect(req.request.params.get('date')).toBe('2027-01-01');
+    req.flush([]);
+  });
+
+  it('explains a missing permission (403)', async () => {
+    httpMock.expectOne((r) => r.url === url).flush('no', { status: 403, statusText: 'Forbidden' });
+    await fixture.whenStable();
+    expect(el().querySelector('.state-title')?.textContent).toContain('Keine Berechtigung');
+  });
+});
