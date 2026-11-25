@@ -15,7 +15,8 @@ public final class RuleChecker {
 
     public RuleChecker() {
         this(List.of(new RestTimeRule(), new MaxHoursPerDayRule(), new StaffingRule(),
-                new AllowedGroupRule(), new CanOnlyRule(), new FixedEntryRule()));
+                new AllowedGroupRule(), new CanOnlyRule(), new FixedEntryRule(),
+                new AllowedBuildingRule()));
     }
 
     RuleChecker(List<Rule> rules) {

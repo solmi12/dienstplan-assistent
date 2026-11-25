@@ -15,6 +15,7 @@ enum RuleType {
     MIN_STAFF("Mindestbesetzung pro Dienst (Zahlen unter Besetzung)", Kind.RULE, null, null),
     MIN_FACHKRAFT("Mindestens Fachkräfte pro Dienst (Zahlen unter Besetzung)", Kind.RULE, null, null),
     ALLOWED_GROUP("Dienst nur für erlaubte Gruppen", Kind.RULE, null, null),
+    ALLOWED_BUILDING("Arbeit nur in erlaubten Häusern", Kind.RULE, null, null),
     GROUP_MISSING("Gruppe fehlt melden", Kind.RULE, null, null),
     CAN_ONLY("Kann nur (Früh / Spät / Nacht)", Kind.RULE, null, null),
     FIXED_ENTRY("Ganzer Tag (Urlaub, Krank, Schule): kein Dienst daneben", Kind.RULE, null, null),

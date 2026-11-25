@@ -54,7 +54,7 @@ Full spec: docs/project-plan.pdf
   - spring-modulith-starter-jpa (event_publication table) not added yet.
   - rules module (pure Java): plan model, RuleChecker; REST_TIME (between working days; split shifts and
     several entries per day are one block), MAX_HOURS_PER_DAY, MIN_STAFF, MIN_FACHKRAFT, ALLOWED_GROUP,
-    GROUP_MISSING, CAN_ONLY, FIXED_ENTRY. Working time = code with paid hours. Violations may carry a hint (question
+    GROUP_MISSING, CAN_ONLY, FIXED_ENTRY, ALLOWED_BUILDING. Working time = code with paid hours. Violations may carry a hint (question
     for the PDL). RuleSettings.inactiveRules = rules the PDL turned off.
   - buildings (GET /api/buildings, PDL+WBL). rulecheck (POST /api/rule-check, PDL+WBL): loads employees,
     codes, rule table (row valid on plan start) and requirement table.
@@ -65,6 +65,8 @@ Full spec: docs/project-plan.pdf
     building (null = all), weekday 1-7, FRUEH/SPAET/NACHT/GETEILT, minTotal >= minFachkraft >= 0, no duplicates.
     No default numbers. Note: requirement has no valid_from yet, so old plans are checked with today's staffing.
     M2 hard rules all done. Later: "locked cell was changed" needs stored plans (M5/M6).
+  - FakePlanRuleCheckTest: fake months through the real RuleChecker (ToRules maps them): clean months give
+    nothing, "mit Fehlern" months give exactly the 4 injected errors.
   - Fake data: ./mvnw test-compile exec:java -> target/fake-data/ (MediFox-style Excel, guessed layout,
     clean + "mit-fehlern" with 4 known violations). Uses the real legend from the CSV; its staffing
     numbers are TEST VALUES, not real. Code in src/test/java/de/dienstplan/devdata.
@@ -137,6 +139,9 @@ M7 Export + docs, M8 Pilot.
 - Fixed entries (user decision 2026-11-25): per shift code the PDL sets "Ganzer Tag – kein Dienst daneben"
   (blocksDay; default yes for ABWESEND and SCHULE). UR/Kal + shift and Schule day + shift = hard violation;
   FW + shift is allowed (FW starts with no). The planner never changes locked cells (checked in M5/M6).
+- Buildings (user decision 2026-11-25): working in a building the person may not work in is a hard rule
+  (ALLOWED_BUILDING; allowed = home building + buildings the PDL added, table employee_building).
+  Person without any building is not checked. "Stay in home building" stays a soft planner rule (M6).
 - Shift hours come from the MediFox legend and are never recalculated.
 - "Who may work it" (allowed qualifications) and "which building" are set by the PDL, only for codes where
   people work. Absences and marks (categories ABWESEND, MARKER) never need them (user decision 2026-11-25).

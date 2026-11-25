@@ -26,10 +26,7 @@ class FakePlanRuleCheckTest {
                 .extracting(Violation::message).isEmpty();
     }
 
-    /**
-     * Every injected error is found on its day, and nothing else. BUILDING ("may not work in that
-     * building") is not a rule of the catalogue yet: open question to the user, until then not found.
-     */
+    /** Every injected error is found on its day, and nothing else. BUILDING = rule ALLOWED_BUILDING. */
     @ParameterizedTest(name = "{0}, seed {1}")
     @CsvSource({"2026-12, 42", "2027-01, 7", "2027-03, 2027"})
     void planWithErrorsGivesExactlyTheKnownViolations(String month, long seed) {
@@ -39,7 +36,7 @@ class FakePlanRuleCheckTest {
 
         assertThat(found).extracting(v -> v.rule() + " " + v.date())
                 .containsExactlyElementsOf(injected.expected().stream()
-                        .filter(v -> v.type() != de.dienstplan.devdata.Violation.Type.BUILDING)
-                        .map(v -> v.type() + " " + v.date()).toList());
+                        .map(v -> (v.type() == de.dienstplan.devdata.Violation.Type.BUILDING ? "ALLOWED_BUILDING"
+                                : v.type().name()) + " " + v.date()).toList());
     }
 }
