@@ -53,14 +53,6 @@ h1 {
   gap: var(--s-4);
 }
 
-.setup-hint {
-  margin: 0 0 var(--s-4);
-  padding: var(--s-3) var(--s-4);
-  border-radius: var(--r-md);
-  border: 1px dashed var(--c-accent);
-  background: var(--c-accent-soft);
-  font-size: 0.9375rem;
-}
 
 /* The whole legend is one grid: code | name | 24-hour bar | hours. Groups and rows share these
    columns (subgrid), so every column lines up and the code column fits the longest code. */
@@ -201,30 +193,6 @@ h2 {
   font-weight: 600;
 }
 
-/* Confirmation after a change, slides up from the bottom */
-.toast {
-  position: fixed;
-  left: 50%;
-  bottom: var(--s-5);
-  z-index: 20;
-  margin: 0;
-  padding: var(--s-3) var(--s-5);
-  border-radius: var(--r-pill);
-  background: var(--c-text);
-  color: var(--c-bg);
-  font-weight: 600;
-  box-shadow: var(--shadow-lg);
-  opacity: 0;
-  transform: translate(-50%, 20px);
-  pointer-events: none;
-  transition:
-    opacity var(--d-base),
-    transform var(--d-base) var(--ease-spring);
-  &.show {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
-}
 
 @media (max-width: 640px) {
   .scale {
@@ -234,9 +202,6 @@ h2 {
   .legend,
   .group {
     display: block;
-  }
-  .toast {
-    bottom: calc(var(--bottomnav-h) + var(--s-4));
   }
   .head {
     align-items: stretch;

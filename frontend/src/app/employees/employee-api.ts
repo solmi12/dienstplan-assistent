@@ -39,6 +39,20 @@ export class EmployeeApi {
   update(id: string, request: EmployeeRequest): Promise<Employee> {
     return firstValueFrom(this.http.put<Employee>(`${this.url}/${id}`, request));
   }
+
+  /** A new contract from a date; the previous one ends the day before (old months keep their hours). */
+  addContract(id: string, request: ContractRequest): Promise<Employee> {
+    return firstValueFrom(this.http.post<Employee>(`${this.url}/${id}/contracts`, request));
+  }
+
+  /** Hidden from planning, kept in old plans. There is no delete. */
+  deactivate(id: string): Promise<Employee> {
+    return firstValueFrom(this.http.post<Employee>(`${this.url}/${id}/deactivate`, null));
+  }
+
+  activate(id: string): Promise<Employee> {
+    return firstValueFrom(this.http.post<Employee>(`${this.url}/${id}/activate`, null));
+  }
 }
 
 /** One message per field from a 400 answer: [{ field: "contract.hours", message: "..." }]. */

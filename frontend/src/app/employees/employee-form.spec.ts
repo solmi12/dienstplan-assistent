@@ -136,4 +136,97 @@ describe('EmployeeForm', () => {
     fixture.detectChanges();
     expect(el().querySelector('.server-error')?.textContent).toContain('Berechtigung');
   });
+
+  describe('existing person', () => {
+    const anna = () =>
+      employee({
+        id: 'e1',
+        name: 'Muster, Anna',
+        contract: { id: 'c1', name: 'Vollzeit', hours: '40.00', period: 'WOCHE', validFrom: '2024-01-01', validTo: null },
+      });
+
+    it('shows the current contract and adds a new one from a date', async () => {
+      await open(anna());
+      expect(el().querySelector('.current')?.textContent).toContain('Vollzeit · 40,00 Std./Woche (seit 01.01.2024)');
+      click('Neuer Vertrag ab …');
+      await fixture.whenStable();
+      type('contractName', 'Teilzeit');
+      type('hours', '30,00');
+      type('validFrom', '2027-01-01');
+      fixture.detectChanges();
+      expect(el().textContent).toContain('„Vollzeit“ endet am 31.12.2026');
+      click('Vertrag speichern');
+      await settle();
+
+      const req = httpMock.expectOne({ method: 'POST', url: `${url}/e1/contracts` });
+      expect(req.request.body).toEqual({ name: 'Teilzeit', hours: '30.00', period: 'WOCHE', validFrom: '2027-01-01' });
+      req.flush(anna());
+      await settle();
+      expect(saved).toEqual(['Neuer Vertrag für Muster, Anna ab 01.01.2027 gespeichert']);
+    });
+
+    it('refuses a start before the current contract, without calling the backend', async () => {
+      await open(anna());
+      click('Neuer Vertrag ab …');
+      await fixture.whenStable();
+      type('contractName', 'Teilzeit');
+      type('hours', '30');
+      type('validFrom', '2023-06-01');
+      click('Vertrag speichern');
+      await settle();
+      fixture.detectChanges();
+      expect(errorText()).toEqual(['Muss nach dem 01.01.2024 liegen (Beginn des bisherigen Vertrags)']);
+      httpMock.expectNone(`${url}/e1/contracts`);
+    });
+
+    it('shows the backend message when it refuses the contract', async () => {
+      await open(anna());
+      click('Neuer Vertrag ab …');
+      await fixture.whenStable();
+      type('contractName', 'Teilzeit');
+      type('hours', '30');
+      type('validFrom', '2027-01-01');
+      click('Vertrag speichern');
+      await settle();
+      httpMock
+        .expectOne(`${url}/e1/contracts`)
+        .flush({ detail: 'Gültig ab muss nach 2027-02-01 liegen (Beginn des bisherigen Vertrags)' }, { status: 400, statusText: 'Bad Request' });
+      await settle();
+      fixture.detectChanges();
+      expect(el().querySelector('.server-error')?.textContent).toContain('Gültig ab muss nach 2027-02-01');
+      expect(saved).toEqual([]);
+    });
+
+    it('does not drop an open new contract when the person is saved', async () => {
+      await open(anna());
+      click('Neuer Vertrag ab …');
+      await fixture.whenStable();
+      click('Speichern');
+      await settle();
+      fixture.detectChanges();
+      expect(el().querySelector('.server-error')?.textContent).toContain('neuen Vertrag zuerst speichern oder verwerfen');
+      httpMock.expectNone(`${url}/e1`);
+    });
+
+    it('asks once more before deactivating', async () => {
+      await open(anna());
+      click('Deaktivieren');
+      await fixture.whenStable();
+      httpMock.expectNone(`${url}/e1/deactivate`);
+      click('Wirklich deaktivieren?');
+      await settle();
+      httpMock.expectOne({ method: 'POST', url: `${url}/e1/deactivate` }).flush(anna());
+      await settle();
+      expect(saved).toEqual(['Muster, Anna deaktiviert']);
+    });
+
+    it('activates an inactive person right away', async () => {
+      await open(employee({ id: 'e2', name: 'Beispiel, Bert', active: false }));
+      click('Wieder aktivieren');
+      await settle();
+      httpMock.expectOne({ method: 'POST', url: `${url}/e2/activate` }).flush(employee({}));
+      await settle();
+      expect(saved).toEqual(['Beispiel, Bert wieder aktiv']);
+    });
+  });
 });

@@ -1,5 +1,5 @@
-import { ContractPeriod, Employee, StaffGroup } from './employee';
-import { EmployeeRequest } from './employee-api';
+import { Contract, ContractPeriod, Employee, StaffGroup, formatDate } from './employee';
+import { ContractRequest, EmployeeRequest } from './employee-api';
 
 /** The values of the form, as the inputs hold them. */
 export interface EmployeeFormValue {
@@ -9,7 +9,7 @@ export interface EmployeeFormValue {
   group: StaffGroup | '';
   /** Building id, '' = not set yet */
   building: string;
-  /** Only for a new person: enter the first contract now */
+  /** New person: enter the first contract now. Existing person: the "Neuer Vertrag" fields are open. */
   withContract: boolean;
   contractName: string;
   hours: string;
@@ -37,25 +37,59 @@ export function formValueFrom(employee: Employee | null, today: string): Employe
 /** Hours as written: up to 4 digits, optional 1–2 decimals, point or German comma ("27,00"). */
 const HOURS_PATTERN = /^\d{1,4}([.,]\d{1,2})?$/;
 
-/** Same checks as the backend (EmployeeRequest, ContractRequest), German message next to the field. */
-export function validateForm(v: EmployeeFormValue): FormErrors {
+/** Same checks as the backend (EmployeeRequest), German message next to the field. Empty = fine. */
+export function validatePerson(v: EmployeeFormValue): FormErrors {
   const e: FormErrors = {};
   const name = v.name.trim();
   if (!name) e.name = 'Name fehlt';
   else if (name.length > 200) e.name = 'Höchstens 200 Zeichen';
   if (v.title.trim().length > 200) e.title = 'Höchstens 200 Zeichen';
+  return e;
+}
 
-  if (v.withContract) {
-    const contractName = v.contractName.trim();
-    if (!contractName) e.contractName = 'Vertragsname fehlt';
-    else if (contractName.length > 100) e.contractName = 'Höchstens 100 Zeichen';
-    const hours = v.hours.trim();
-    if (!hours) e.hours = 'Stunden fehlen';
-    else if (!HOURS_PATTERN.test(hours)) e.hours = 'Wie im Vertrag, z. B. 40,00';
-    else if (Number(hours.replace(',', '.')) <= 0) e.hours = 'Stunden müssen größer als 0 sein';
-    if (!v.validFrom) e.validFrom = 'Gültig ab fehlt';
+/**
+ * Same checks as the backend (ContractRequest). `previous` = the contract shown now: a new one must start
+ * after it starts (the backend checks this again against the latest contract).
+ */
+export function validateContract(v: EmployeeFormValue, previous: Contract | null = null): FormErrors {
+  const e: FormErrors = {};
+  const contractName = v.contractName.trim();
+  if (!contractName) e.contractName = 'Vertragsname fehlt';
+  else if (contractName.length > 100) e.contractName = 'Höchstens 100 Zeichen';
+  const hours = v.hours.trim();
+  if (!hours) e.hours = 'Stunden fehlen';
+  else if (!HOURS_PATTERN.test(hours)) e.hours = 'Wie im Vertrag, z. B. 40,00';
+  else if (Number(hours.replace(',', '.')) <= 0) e.hours = 'Stunden müssen größer als 0 sein';
+  if (!v.validFrom) e.validFrom = 'Gültig ab fehlt';
+  else if (previous && v.validFrom <= previous.validFrom) {
+    e.validFrom = `Muss nach dem ${formatDate(previous.validFrom)} liegen (Beginn des bisherigen Vertrags)`;
   }
   return e;
+}
+
+/** A new person: name and title, plus the first contract when it is entered now. */
+export function validateForm(v: EmployeeFormValue): FormErrors {
+  return { ...validatePerson(v), ...(v.withContract ? validateContract(v) : {}) };
+}
+
+/** The contract part of the form, hours as written (only a German comma becomes a point). */
+export function toContractRequest(v: EmployeeFormValue): ContractRequest {
+  return {
+    name: v.contractName.trim(),
+    hours: v.hours.trim().replace(',', '.'),
+    period: v.period,
+    validFrom: v.validFrom,
+  };
+}
+
+/** What happens to the current contract, shown under "Gültig ab". */
+export function contractHint(v: Pick<EmployeeFormValue, 'validFrom'>, previous: Contract | null): string {
+  if (!previous || !v.validFrom || v.validFrom <= previous.validFrom) return '';
+  const [y, m, d] = v.validFrom.split('-').map(Number);
+  const dayBefore = new Date(y, m - 1, d - 1);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const iso = `${dayBefore.getFullYear()}-${pad(dayBefore.getMonth() + 1)}-${pad(dayBefore.getDate())}`;
+  return `„${previous.name}“ endet am ${formatDate(iso)}. Alte Monate behalten ihre Stunden.`;
 }
 
 /** Builds what the backend expects. Hours stay as written (only a German comma becomes a point). */
@@ -65,15 +99,7 @@ export function toRequest(v: EmployeeFormValue, isNew: boolean): EmployeeRequest
     title: v.title.trim() || null,
     group: v.group || null,
     homeBuildingId: v.building || null,
-    contract:
-      isNew && v.withContract
-        ? {
-            name: v.contractName.trim(),
-            hours: v.hours.trim().replace(',', '.'),
-            period: v.period,
-            validFrom: v.validFrom,
-          }
-        : null,
+    contract: isNew && v.withContract ? toContractRequest(v) : null,
   };
 }
 
@@ -89,15 +115,21 @@ const SERVER_FIELDS: Record<string, keyof EmployeeFormValue> = {
   'contract.validFrom': 'validFrom',
 };
 
-/** Splits the backend's field errors into form fields and the rest (shown above the buttons). */
-export function mapServerErrors(errors: { field: string; message: string }[]): {
+/**
+ * Splits the backend's field errors into form fields and the rest (shown above the buttons).
+ * `contractOnly`: the answer of POST /employees/{id}/contracts, whose fields have no "contract." prefix.
+ */
+export function mapServerErrors(
+  errors: { field: string; message: string }[],
+  contractOnly = false,
+): {
   fields: FormErrors;
   other: string[];
 } {
   const fields: FormErrors = {};
   const other: string[] = [];
   for (const { field, message } of errors) {
-    const key = SERVER_FIELDS[field];
+    const key = SERVER_FIELDS[contractOnly ? `contract.${field}` : field];
     if (key && !fields[key]) fields[key] = message;
     else if (!key) other.push(message);
   }

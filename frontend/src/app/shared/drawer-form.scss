@@ -117,6 +117,19 @@ legend {
   color: var(--c-danger);
 }
 
+/* Current value above a change, e.g. the contract valid today */
+.current {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* Buttons inside a section (e.g. "Vertrag speichern") */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
 .note,
 .server-error {
   margin: 0;

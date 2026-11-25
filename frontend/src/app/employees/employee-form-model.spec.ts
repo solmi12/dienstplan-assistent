@@ -1,5 +1,14 @@
 import { employee } from '../testing/test-employees';
-import { EmployeeFormValue, formValueFrom, mapServerErrors, toRequest, validateForm } from './employee-form-model';
+import {
+  EmployeeFormValue,
+  contractHint,
+  formValueFrom,
+  mapServerErrors,
+  toContractRequest,
+  toRequest,
+  validateContract,
+  validateForm,
+} from './employee-form-model';
 
 const TODAY = '2026-11-25';
 const valid = (o: Partial<EmployeeFormValue> = {}): EmployeeFormValue => ({
@@ -95,5 +104,46 @@ describe('mapServerErrors', () => {
       building: 'Gebäude nicht gefunden',
     });
     expect(other).toEqual(['Unbekannt']);
+  });
+});
+
+describe('new contract for an existing person', () => {
+  const current = { id: 'c1', name: 'Vollzeit', hours: '40.00', period: 'WOCHE' as const, validFrom: '2024-01-01', validTo: null };
+
+  it('must start after the current contract starts', () => {
+    expect(validateContract(withContract({ validFrom: '2024-01-01' }), current).validFrom).toBe(
+      'Muss nach dem 01.01.2024 liegen (Beginn des bisherigen Vertrags)',
+    );
+    expect(validateContract(withContract({ validFrom: '2027-01-01' }), current)).toEqual({});
+    expect(validateContract(withContract({ validFrom: '2020-01-01' }), null)).toEqual({}); // no contract yet
+  });
+
+  it('says when the current contract ends (the day before), also across months', () => {
+    expect(contractHint({ validFrom: '2027-01-01' }, current)).toBe(
+      '„Vollzeit“ endet am 31.12.2026. Alte Monate behalten ihre Stunden.',
+    );
+    expect(contractHint({ validFrom: '2028-03-01' }, current)).toContain('29.02.2028'); // leap year
+    expect(contractHint({ validFrom: '2023-01-01' }, current)).toBe('');
+    expect(contractHint({ validFrom: '2027-01-01' }, null)).toBe('');
+  });
+
+  it('sends hours as written', () => {
+    expect(toContractRequest(withContract({ hours: '30,5', validFrom: '2027-01-01' }))).toEqual({
+      name: 'Teilzeit',
+      hours: '30.5',
+      period: 'WOCHE',
+      validFrom: '2027-01-01',
+    });
+  });
+
+  it('maps the contract endpoint errors (no "contract." prefix) to the contract fields', () => {
+    const { fields } = mapServerErrors(
+      [
+        { field: 'name', message: 'Vertragsname fehlt' },
+        { field: 'hours', message: 'Stunden wie geschrieben, z. B. 40.00' },
+      ],
+      true,
+    );
+    expect(fields).toEqual({ contractName: 'Vertragsname fehlt', hours: 'Stunden wie geschrieben, z. B. 40.00' });
   });
 });

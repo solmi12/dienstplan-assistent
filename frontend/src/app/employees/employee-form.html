@@ -56,50 +56,68 @@
         }
       </label>
 
-      @if (employee()) {
-        <p class="note">Den Vertrag ändern Sie später über „Neuer Vertrag ab …“, damit alte Monate ihre Stunden behalten.</p>
-      } @else {
-        <fieldset>
-          <legend>Vertrag</legend>
-          <label class="check"><input type="checkbox" formControlName="withContract" /> Vertrag jetzt eintragen</label>
-          @if (withContract()) {
-            <label class="field">
-              Vertragsname
-              <input formControlName="contractName" maxlength="100" placeholder="z. B. Teilzeit (frei)" [attr.aria-invalid]="!!errorOf('contractName')" />
-              @if (errorOf('contractName'); as e) {
-                <span class="error">{{ e }}</span>
-              }
-            </label>
-            <div class="row">
-              <label class="field">
-                Stunden
-                <input inputmode="decimal" formControlName="hours" placeholder="z. B. 40,00" [attr.aria-invalid]="!!errorOf('hours')" />
-                @if (errorOf('hours'); as e) {
-                  <span class="error">{{ e }}</span>
-                } @else {
-                  <span class="hint">Genau wie im Vertrag, wird nie umgerechnet.</span>
-                }
-              </label>
-              <label class="field">
-                pro
-                <select formControlName="period">
-                  <option value="WOCHE">Woche</option>
-                  <option value="JAHR">Jahr</option>
-                </select>
-              </label>
-            </div>
-            <label class="field">
-              Gültig ab
-              <input type="date" formControlName="validFrom" [attr.aria-invalid]="!!errorOf('validFrom')" />
-              @if (errorOf('validFrom'); as e) {
-                <span class="error">{{ e }}</span>
-              }
-            </label>
+      <fieldset>
+        <legend>Vertrag</legend>
+        @if (employee()) {
+          @if (contractText(); as c) {
+            <p class="current">{{ c }}</p>
           } @else {
-            <span class="hint">Ohne Vertrag zeigt die Liste „Vertrag fehlt“.</span>
+            <span class="hint">Noch kein Vertrag („Vertrag fehlt“).</span>
           }
-        </fieldset>
-      }
+          @if (!withContract()) {
+            <button type="button" class="btn" (click)="openContract(true)">
+              <app-icon name="plus" [size]="16" /> Neuer Vertrag ab …
+            </button>
+          }
+        } @else {
+          <label class="check"><input type="checkbox" formControlName="withContract" /> Vertrag jetzt eintragen</label>
+        }
+
+        @if (withContract()) {
+          <label class="field">
+            Vertragsname
+            <input formControlName="contractName" maxlength="100" placeholder="z. B. Teilzeit (frei)" [attr.aria-invalid]="!!errorOf('contractName')" />
+            @if (errorOf('contractName'); as e) {
+              <span class="error">{{ e }}</span>
+            }
+          </label>
+          <div class="row">
+            <label class="field">
+              Stunden
+              <input inputmode="decimal" formControlName="hours" placeholder="z. B. 40,00" [attr.aria-invalid]="!!errorOf('hours')" />
+              @if (errorOf('hours'); as e) {
+                <span class="error">{{ e }}</span>
+              } @else {
+                <span class="hint">Genau wie im Vertrag, wird nie umgerechnet.</span>
+              }
+            </label>
+            <label class="field">
+              pro
+              <select formControlName="period">
+                <option value="WOCHE">Woche</option>
+                <option value="JAHR">Jahr</option>
+              </select>
+            </label>
+          </div>
+          <label class="field">
+            Gültig ab
+            <input type="date" formControlName="validFrom" [attr.aria-invalid]="!!errorOf('validFrom')" />
+            @if (errorOf('validFrom'); as e) {
+              <span class="error">{{ e }}</span>
+            } @else if (hint(); as h) {
+              <span class="hint">{{ h }}</span>
+            }
+          </label>
+          @if (employee()) {
+            <div class="actions">
+              <button type="button" class="btn primary" [disabled]="busy()" (click)="saveContract()">Vertrag speichern</button>
+              <button type="button" class="btn ghost" [disabled]="busy()" (click)="openContract(false)">Verwerfen</button>
+            </div>
+          }
+        } @else if (!employee()) {
+          <span class="hint">Ohne Vertrag zeigt die Liste „Vertrag fehlt“.</span>
+        }
+      </fieldset>
 
       @if (serverError(); as e) {
         <p class="server-error" role="alert">{{ e }}</p>
@@ -110,6 +128,19 @@
       <button type="submit" class="btn primary" [disabled]="busy()">
         {{ busy() ? 'Speichert …' : 'Speichern' }}
       </button>
+      @if (employee(); as e) {
+        <button
+          type="button"
+          class="btn"
+          [class.danger]="e.active"
+          [class.armed]="confirmDeactivate()"
+          [disabled]="busy()"
+          (click)="toggleActive()"
+          [title]="e.active ? 'Nicht mehr in der Planung, bleibt in alten Plänen' : ''"
+        >
+          {{ e.active ? (confirmDeactivate() ? 'Wirklich deaktivieren?' : 'Deaktivieren') : 'Wieder aktivieren' }}
+        </button>
+      }
       <button type="button" class="btn ghost" (click)="close()">Abbrechen</button>
     </footer>
   </form>
