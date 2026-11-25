@@ -83,7 +83,9 @@ class StationService {
         Integer people = jdbc.queryForObject(
                 "SELECT count(*) FROM employee WHERE home_id = ? AND home_building_id = ? AND active", Integer.class, home, id);
         if (people != null && people > 0) {
-            throw conflict("%d aktive Mitarbeiter haben %s als Stammstation. Bitte zuerst ihre Stammstation ändern."
+            throw conflict((people == 1
+                    ? "1 aktive Person hat %2$s als Stammstation. Bitte zuerst die Stammstation ändern."
+                    : "%1$d aktive Personen haben %2$s als Stammstation. Bitte zuerst ihre Stammstation ändern.")
                     .formatted(people, before.name()));
         }
         return setActive(home, before, false);

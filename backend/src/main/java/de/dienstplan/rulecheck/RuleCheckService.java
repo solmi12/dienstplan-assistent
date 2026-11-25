@@ -3,6 +3,7 @@ package de.dienstplan.rulecheck;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,6 +35,7 @@ import de.dienstplan.rules.Strength;
 import de.dienstplan.rules.TimeRange;
 import de.dienstplan.rules.Violation;
 import de.dienstplan.tenant.TenantContext;
+import de.dienstplan.web.FieldProblemException;
 
 /**
  * Loads what the rules need for the current home (plain SQL, row-level security applies) and runs
@@ -56,7 +58,7 @@ class RuleCheckService {
         UUID home = TenantContext.currentHome()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
         if (request.to().isBefore(request.from())) {
-            throw badRequest("Bis (%s) liegt vor Von (%s)".formatted(request.to(), request.from()));
+            throw new FieldProblemException("to", "Bis (%s) liegt vor Von (%s)".formatted(german(request.to()), german(request.from())));
         }
 
         List<Building> buildings = buildings(home);
@@ -68,20 +70,20 @@ class RuleCheckService {
         Map<UUID, Employee> planned = new HashMap<>();
         for (int i = 0; i < request.assignments().size(); i++) {
             RuleCheckRequest.Entry e = request.assignments().get(i);
-            String at = "assignments[%d]".formatted(i);
             if (e.date().isBefore(request.from()) || e.date().isAfter(request.to())) {
-                throw badRequest("%s.date: %s liegt nicht zwischen %s und %s".formatted(at, e.date(), request.from(), request.to()));
+                throw entry(i, "date", "%s liegt nicht zwischen %s und %s".formatted(
+                        german(e.date()), german(request.from()), german(request.to())));
             }
             Employee employee = employees.get(e.employeeId());
             if (employee == null) {
-                throw badRequest("%s.employeeId: Mitarbeiter nicht gefunden".formatted(at));
+                throw entry(i, "employeeId", "Mitarbeiter nicht gefunden");
             }
             ShiftCode code = codes.get(e.shiftCodeId());
             if (code == null) {
-                throw badRequest("%s.shiftCodeId: Dienst nicht gefunden".formatted(at));
+                throw entry(i, "shiftCodeId", "Dienst nicht gefunden");
             }
             if (e.buildingId() != null && !buildingIds.contains(e.buildingId())) {
-                throw badRequest("%s.buildingId: Station nicht gefunden".formatted(at));
+                throw entry(i, "buildingId", "Station nicht gefunden");
             }
             planned.put(employee.id(), employee);
             assignments.add(new Assignment(employee, e.date(), code, e.buildingId()));
@@ -167,7 +169,12 @@ class RuleCheckService {
                 .collect(Collectors.toCollection(() -> EnumSet.noneOf(QualificationGroup.class)));
     }
 
-    private static ResponseStatusException badRequest(String message) {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    private static FieldProblemException entry(int index, String property, String message) {
+        return FieldProblemException.inRow("Eintrag", "assignments", index, property, message);
+    }
+
+    /** 17.12.2026 */
+    private static String german(LocalDate date) {
+        return "%02d.%02d.%d".formatted(date.getDayOfMonth(), date.getMonthValue(), date.getYear());
     }
 }

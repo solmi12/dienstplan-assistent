@@ -190,6 +190,20 @@ class RuleCheckApiTest {
     }
 
     @Test
+    void otherStationIsAllowedOnlyWhenAdded() throws Exception {
+        UUID neubau = db.queryForObject("INSERT INTO building (home_id, code, name) VALUES (?, 'NB', 'Neubau') RETURNING id",
+                UUID.class, homeA);
+        String inNeubau = "{\"employeeId\":\"%s\",\"date\":\"2026-12-17\",\"shiftCodeId\":\"%s\",\"buildingId\":\"%s\"}"
+                .formatted(helfer, f6, neubau);
+        check("2026-12-17", "2026-12-17", inNeubau)
+                .andExpect(jsonPath("$.violations[*].rule", contains("ALLOWED_BUILDING")))
+                .andExpect(jsonPath("$.violations[0].message").value(
+                        "Helfer, Hans: F6 im Neubau am Do 17.12., darf nur im Altbau arbeiten"));
+        db.update("INSERT INTO employee_building (home_id, employee_id, building_id) VALUES (?, ?, ?)", homeA, helfer, neubau);
+        check("2026-12-17", "2026-12-17", inNeubau).andExpect(jsonPath("$.violations", hasSize(0)));
+    }
+
+    @Test
     void whoMayWorkItAndMissingGroup() throws Exception {
         check("2026-12-17", "2026-12-17", entry(helfer, "2026-12-17", nfk), entry(ohneGruppe, "2026-12-17", f6))
                 .andExpect(jsonPath("$.violations[*].rule", contains("ALLOWED_GROUP", "GROUP_MISSING")))
@@ -222,21 +236,25 @@ class RuleCheckApiTest {
     void personOfAnotherHomeIsRejected() throws Exception {
         check("2026-12-17", "2026-12-17", entry(fremd, "2026-12-17", f6))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("assignments[0].employeeId: Mitarbeiter nicht gefunden"));
+                .andExpect(jsonPath("$.detail").value("Eintrag 1: Mitarbeiter nicht gefunden"))
+                .andExpect(jsonPath("$.errors[0].field").value("assignments[0].employeeId"))
+                .andExpect(jsonPath("$.errors[0].message").value("Mitarbeiter nicht gefunden"));
     }
 
     @Test
     void entryOutsideThePlanIsRejected() throws Exception {
         check("2026-12-17", "2026-12-17", entry(helfer, "2026-12-20", f6))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("assignments[0].date: 2026-12-20 liegt nicht zwischen 2026-12-17 und 2026-12-17"));
+                .andExpect(jsonPath("$.detail").value("Eintrag 1: 20.12.2026 liegt nicht zwischen 17.12.2026 und 17.12.2026"))
+                .andExpect(jsonPath("$.errors[0].field").value("assignments[0].date"));
     }
 
     @Test
     void planEndingBeforeItStartsIsRejected() throws Exception {
         check("2026-12-18", "2026-12-17")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("Bis (2026-12-17) liegt vor Von (2026-12-18)"));
+                .andExpect(jsonPath("$.detail").value("Bis (17.12.2026) liegt vor Von (18.12.2026)"))
+                .andExpect(jsonPath("$.errors[0].field").value("to"));
     }
 
     @Test

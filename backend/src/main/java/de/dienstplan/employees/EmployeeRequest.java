@@ -1,5 +1,6 @@
 package de.dienstplan.employees;
 
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -13,13 +14,16 @@ import de.dienstplan.rules.QualificationGroup;
  *
  * @param title          free text ("Krankenschwester/Krankenpfleger"), display only; may be empty
  * @param group          what the person counts as for the rules; null = "Gruppe fehlt", to be set by PDL
- * @param homeBuildingId the person's home building, or null (not set yet)
- * @param contract       only when creating: the first contract, optional. Later changes go to /contracts.
+ * @param homeBuildingId   the person's home station, or null (not set yet)
+ * @param otherBuildingIds other stations the person also works in. On update, null = keep as it is;
+ *                         an empty list removes them. The home station in this list is ignored.
+ * @param contract         only when creating: the first contract, optional. Later changes go to /contracts.
  */
 public record EmployeeRequest(
         @NotBlank(message = "Name fehlt") @Size(max = 200, message = "Name: höchstens 200 Zeichen") String name,
         @Size(max = 200, message = "Titel: höchstens 200 Zeichen") String title,
         QualificationGroup group,
         UUID homeBuildingId,
+        List<UUID> otherBuildingIds,
         @Valid ContractRequest contract) {
 }

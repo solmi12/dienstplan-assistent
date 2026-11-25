@@ -82,7 +82,7 @@ class EmployeeApiTest {
 
     @AfterEach
     void cleanUp() {
-        for (String table : new String[] {"audit_log", "contract", "employee", "building", "app_user"}) {
+        for (String table : new String[] {"audit_log", "contract", "employee_building", "employee", "building", "app_user"}) {
             db.update("DELETE FROM " + table + " WHERE home_id IN (?, ?)", homeA, homeB);
         }
         db.update("DELETE FROM home WHERE id IN (?, ?)", homeA, homeB);
@@ -197,6 +197,55 @@ class EmployeeApiTest {
                 .andExpect(jsonPath("$.title").value("Verwaltung"))
                 .andExpect(jsonPath("$.group").value("VERWALTUNG"))
                 .andExpect(jsonPath("$.contract.hours").value("40.00"));
+    }
+
+    // ---- other stations ("also works in") ----
+
+    @Test
+    void pdlSetsOtherStationsAndTheHomeStationIsNotRepeated() throws Exception {
+        UUID neubau = db.queryForObject("INSERT INTO building (home_id, code, name) VALUES (?, 'NB', 'Neubau') RETURNING id",
+                UUID.class, homeA);
+        mvc.perform(as(PDL_A, "PDL", put("/api/employees/" + anna).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Anders, Anna\",\"homeBuildingId\":\"%s\",\"otherBuildingIds\":[\"%s\",\"%s\"]}"
+                                .formatted(buildingA, neubau, buildingA))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.homeBuildingId").value(buildingA.toString()))
+                .andExpect(jsonPath("$.otherBuildingIds", contains(neubau.toString())));
+        mvc.perform(as(PDL_A, "PDL", get("/api/employees")))
+                .andExpect(jsonPath("$[0].otherBuildingIds", contains(neubau.toString())));
+    }
+
+    @Test
+    void editWithoutOtherStationsKeepsThemAndEmptyListRemovesThem() throws Exception {
+        UUID neubau = db.queryForObject("INSERT INTO building (home_id, code, name) VALUES (?, 'NB', 'Neubau') RETURNING id",
+                UUID.class, homeA);
+        db.update("INSERT INTO employee_building (home_id, employee_id, building_id) VALUES (?, ?, ?)", homeA, anna, neubau);
+        mvc.perform(as(PDL_A, "PDL", put("/api/employees/" + anna).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Anders, Anna\",\"group\":\"FACHKRAFT\"}")))
+                .andExpect(jsonPath("$.otherBuildingIds", contains(neubau.toString())));
+        mvc.perform(as(PDL_A, "PDL", put("/api/employees/" + anna).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Anders, Anna\",\"otherBuildingIds\":[]}")))
+                .andExpect(jsonPath("$.otherBuildingIds", hasSize(0)));
+    }
+
+    @Test
+    void newPersonWithOtherStations() throws Exception {
+        UUID neubau = db.queryForObject("INSERT INTO building (home_id, code, name) VALUES (?, 'NB', 'Neubau') RETURNING id",
+                UUID.class, homeA);
+        mvc.perform(as(PDL_A, "PDL", post("/api/employees").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Beide, Berta\",\"group\":\"HELFER\",\"homeBuildingId\":\"%s\",\"otherBuildingIds\":[\"%s\"]}"
+                                .formatted(buildingA, neubau))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.otherBuildingIds", contains(neubau.toString())));
+    }
+
+    @Test
+    void otherStationOfAnotherHomeIsRejected() throws Exception {
+        mvc.perform(as(PDL_A, "PDL", put("/api/employees/" + anna).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Anders, Anna\",\"otherBuildingIds\":[\"%s\"]}".formatted(buildingB))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Station nicht gefunden"))
+                .andExpect(jsonPath("$.errors[0].field").value("otherBuildingIds[0]"));
     }
 
     @Test

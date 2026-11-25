@@ -168,7 +168,7 @@ class BuildingApiTest {
         mvc.perform(as(PDL_A, "PDL", post("/api/buildings/" + neubauA + "/deactivate")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value(
-                        "1 aktive Mitarbeiter haben Neubau A als Stammstation. Bitte zuerst ihre Stammstation ändern."));
+                        "1 aktive Person hat Neubau A als Stammstation. Bitte zuerst die Stammstation ändern."));
     }
 
     @Test

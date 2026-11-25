@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,6 +23,7 @@ import de.dienstplan.employees.ContractRequest.Period;
 import de.dienstplan.employees.EmployeeDto.ContractDto;
 import de.dienstplan.rules.QualificationGroup;
 import de.dienstplan.tenant.TenantContext;
+import de.dienstplan.web.FieldProblemException;
 
 /**
  * Public API of the module: the current home's employees and their contracts, and the PDL's changes.
@@ -48,9 +51,10 @@ public class EmployeeService {
     public List<EmployeeDto> list(boolean includeInactive) {
         return TenantContext.currentHome().map(home -> {
             Map<UUID, ContractDto> contracts = currentContracts(home, null);
+            Map<UUID, List<UUID>> others = otherBuildings(home, null);
             return jdbc.query("SELECT " + EMPLOYEE_COLUMNS + " FROM employee WHERE home_id = ?"
                                     + (includeInactive ? "" : " AND active") + " ORDER BY name",
-                            (rs, n) -> employee(rs, contracts::get), home);
+                            (rs, n) -> employee(rs, contracts::get, others), home);
         }).orElse(List.of());
     }
 
@@ -58,6 +62,7 @@ public class EmployeeService {
     public EmployeeDto create(EmployeeRequest request) {
         UUID home = home();
         checkBuilding(home, request.homeBuildingId());
+        checkOtherBuildings(home, request.otherBuildingIds());
         if (request.contract() != null) {
             checkHours(request.contract());
         }
@@ -69,12 +74,18 @@ public class EmployeeService {
         if (request.contract() != null) {
             insertContract(home, id, request.contract());
         }
+        if (request.otherBuildingIds() != null) {
+            saveOtherBuildings(home, id, request.homeBuildingId(), request.otherBuildingIds());
+        }
         EmployeeDto after = find(id);
         audit.record("CREATE", AUDIT_ENTITY, id, null, after);
         return after;
     }
 
-    /** Name, title, group and home building. The contract is changed with {@link #addContract}. */
+    /**
+     * Name, title, group, home station and (if given) the other stations. The contract is changed with
+     * {@link #addContract}.
+     */
     @Transactional
     public EmployeeDto update(UUID id, EmployeeRequest request) {
         UUID home = home();
@@ -83,9 +94,12 @@ public class EmployeeService {
             throw badRequest("Vertrag bitte über \"Neuer Vertrag\" ändern (ab einem Datum)");
         }
         checkBuilding(home, request.homeBuildingId());
+        checkOtherBuildings(home, request.otherBuildingIds());
         jdbc.update("UPDATE employee SET name = ?, title = ?, staff_group = ?, home_building_id = ? WHERE id = ?",
                 request.name().strip(), blankToNull(request.title()), groupName(request.group()),
                 request.homeBuildingId(), id);
+        List<UUID> others = request.otherBuildingIds() != null ? request.otherBuildingIds() : before.otherBuildingIds();
+        saveOtherBuildings(home, id, request.homeBuildingId(), others);
         EmployeeDto after = find(id);
         audit.record("UPDATE", AUDIT_ENTITY, id, before, after);
         return after;
@@ -160,8 +174,9 @@ public class EmployeeService {
     private EmployeeDto find(UUID id) {
         UUID home = home();
         Map<UUID, ContractDto> contracts = currentContracts(home, id);
+        Map<UUID, List<UUID>> others = otherBuildings(home, id);
         return jdbc.query("SELECT " + EMPLOYEE_COLUMNS + " FROM employee WHERE home_id = ? AND id = ?",
-                        (rs, n) -> employee(rs, contracts::get), home, id)
+                        (rs, n) -> employee(rs, contracts::get, others), home, id)
                 .stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Mitarbeiter nicht gefunden"));
     }
@@ -183,12 +198,52 @@ public class EmployeeService {
                 .stream().collect(Collectors.toMap(ContractRow::employeeId, ContractRow::dto));
     }
 
-    private static EmployeeDto employee(ResultSet rs, Function<UUID, ContractDto> contractOf) throws SQLException {
+    private static EmployeeDto employee(ResultSet rs, Function<UUID, ContractDto> contractOf,
+                                        Map<UUID, List<UUID>> otherBuildings) throws SQLException {
         UUID id = rs.getObject("id", UUID.class);
         String group = rs.getString("staff_group");
         return EmployeeDto.of(id, rs.getString("name"), rs.getString("title"),
                 group == null ? null : QualificationGroup.valueOf(group),
-                rs.getObject("home_building_id", UUID.class), rs.getBoolean("active"), contractOf.apply(id));
+                rs.getObject("home_building_id", UUID.class), otherBuildings.getOrDefault(id, List.of()),
+                rs.getBoolean("active"), contractOf.apply(id));
+    }
+
+    /**
+     * Per employee: the stations they also work in (table employee_building), sorted by station code.
+     *
+     * @param onlyEmployee one employee, or null for all of the home
+     */
+    private Map<UUID, List<UUID>> otherBuildings(UUID home, UUID onlyEmployee) {
+        Map<UUID, List<UUID>> result = new HashMap<>();
+        jdbc.query("""
+                        SELECT eb.employee_id, eb.building_id FROM employee_building eb
+                        JOIN building b ON b.id = eb.building_id
+                        WHERE eb.home_id = ? AND (?::uuid IS NULL OR eb.employee_id = ?::uuid)
+                        ORDER BY b.code""", rs -> {
+            result.computeIfAbsent(rs.getObject("employee_id", UUID.class), e -> new ArrayList<>())
+                    .add(rs.getObject("building_id", UUID.class));
+        }, home, onlyEmployee, onlyEmployee);
+        return result;
+    }
+
+    /** Replaces the other stations; the home station is not stored twice. */
+    private void saveOtherBuildings(UUID home, UUID employeeId, UUID homeBuildingId, List<UUID> others) {
+        jdbc.update("DELETE FROM employee_building WHERE employee_id = ?", employeeId);
+        others.stream().distinct().filter(b -> !b.equals(homeBuildingId)).forEach(b -> jdbc.update(
+                "INSERT INTO employee_building (home_id, employee_id, building_id) VALUES (?, ?, ?)", home, employeeId, b));
+    }
+
+    private void checkOtherBuildings(UUID home, List<UUID> others) {
+        if (others == null) {
+            return;
+        }
+        for (int i = 0; i < others.size(); i++) {
+            UUID b = others.get(i);
+            if (b == null || !Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT EXISTS (SELECT 1 FROM building WHERE home_id = ? AND id = ?)", Boolean.class, home, b))) {
+                throw new FieldProblemException("otherBuildingIds[%d]".formatted(i), "Station nicht gefunden");
+            }
+        }
     }
 
     private static ContractRow contract(ResultSet rs, int rowNum) throws SQLException {
@@ -201,7 +256,7 @@ public class EmployeeService {
     private void checkBuilding(UUID home, UUID buildingId) {
         if (buildingId != null && !Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT EXISTS (SELECT 1 FROM building WHERE home_id = ? AND id = ?)", Boolean.class, home, buildingId))) {
-            throw badRequest("Station nicht gefunden");
+            throw new FieldProblemException("homeBuildingId", "Station nicht gefunden");
         }
     }
 

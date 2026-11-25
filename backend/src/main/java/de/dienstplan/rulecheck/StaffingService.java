@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import de.dienstplan.audit.AuditLog;
 import de.dienstplan.tenant.TenantContext;
+import de.dienstplan.web.FieldProblemException;
 
 /**
  * The staffing page (table requirement): per station and shift the minimum and "better" numbers of
@@ -58,20 +59,19 @@ class StaffingService {
         List<StaffingRequest.Line> lines = request.requirements();
         for (int i = 0; i < lines.size(); i++) {
             StaffingRequest.Line line = lines.get(i);
-            String at = "requirements[%d]".formatted(i);
             if (line.buildingId() != null && !stations.contains(line.buildingId())) {
-                throw badRequest("%s.buildingId: Station nicht gefunden".formatted(at));
+                throw row(i, "buildingId", "Station nicht gefunden");
             }
             if (line.idealFachkraft() != null && line.idealFachkraft() < line.minFachkraft()) {
-                throw badRequest("%s.idealFachkraft: besser (%d) darf nicht unter dem Minimum (%d) liegen"
-                        .formatted(at, line.idealFachkraft(), line.minFachkraft()));
+                throw row(i, "idealFachkraft", "Besser Fachkräfte (%d) darf nicht unter dem Minimum (%d) liegen"
+                        .formatted(line.idealFachkraft(), line.minFachkraft()));
             }
             if (line.idealHelfer() != null && line.idealHelfer() < line.minHelfer()) {
-                throw badRequest("%s.idealHelfer: besser (%d) darf nicht unter dem Minimum (%d) liegen"
-                        .formatted(at, line.idealHelfer(), line.minHelfer()));
+                throw row(i, "idealHelfer", "Besser Helfer (%d) darf nicht unter dem Minimum (%d) liegen"
+                        .formatted(line.idealHelfer(), line.minHelfer()));
             }
             if (!seen.add(new Key(line.buildingId(), line.category()))) {
-                throw badRequest("%s: dieser Dienst steht für diese Station schon in der Liste".formatted(at));
+                throw row(i, null, "Dieser Dienst steht für diese Station schon in der Liste");
             }
         }
 
@@ -109,7 +109,7 @@ class StaffingService {
                 d.idealHelfer());
     }
 
-    private static ResponseStatusException badRequest(String message) {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    private static FieldProblemException row(int index, String property, String message) {
+        return FieldProblemException.inRow("Zeile", "requirements", index, property, message);
     }
 }

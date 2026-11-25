@@ -144,17 +144,21 @@ class StaffingApiTest {
     void betterBelowMinimumIsRejected() throws Exception {
         save("[%s]".formatted(line(altbau, "FRUEH", 2, 2, 1, null)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("requirements[0].idealFachkraft: besser (1) darf nicht unter dem Minimum (2) liegen"));
+                .andExpect(jsonPath("$.detail").value("Zeile 1: Besser Fachkräfte (1) darf nicht unter dem Minimum (2) liegen"))
+                .andExpect(jsonPath("$.errors[0].field").value("requirements[0].idealFachkraft"))
+                .andExpect(jsonPath("$.errors[0].message").value("Besser Fachkräfte (1) darf nicht unter dem Minimum (2) liegen"));
         save("[%s]".formatted(line(altbau, "FRUEH", 1, 3, null, 2)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("requirements[0].idealHelfer: besser (2) darf nicht unter dem Minimum (3) liegen"));
+                .andExpect(jsonPath("$.detail").value("Zeile 1: Besser Helfer (2) darf nicht unter dem Minimum (3) liegen"))
+                .andExpect(jsonPath("$.errors[0].field").value("requirements[0].idealHelfer"));
     }
 
     @Test
     void sameShiftTwiceIsRejected() throws Exception {
         save("[%s, %s]".formatted(line(altbau, "FRUEH", 1, 2, null, null), line(altbau, "FRUEH", 1, 3, null, null)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("requirements[1]: dieser Dienst steht für diese Station schon in der Liste"));
+                .andExpect(jsonPath("$.detail").value("Zeile 2: Dieser Dienst steht für diese Station schon in der Liste"))
+                .andExpect(jsonPath("$.errors[0].field").value("requirements[1]"));
         save("[%s, %s]".formatted(line(null, "NACHT", 1, 1, null, null), line(null, "NACHT", 1, 2, null, null)))
                 .andExpect(status().isBadRequest());
     }
@@ -163,7 +167,8 @@ class StaffingApiTest {
     void stationOfAnotherHomeIsRejected() throws Exception {
         save("[%s]".formatted(line(stationOfB, "FRUEH", 1, 2, null, null)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("requirements[0].buildingId: Station nicht gefunden"));
+                .andExpect(jsonPath("$.detail").value("Zeile 1: Station nicht gefunden"))
+                .andExpect(jsonPath("$.errors[0].field").value("requirements[0].buildingId"));
     }
 
     @Test

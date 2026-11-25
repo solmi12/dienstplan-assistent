@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -28,6 +29,8 @@ import tools.jackson.databind.exc.MismatchedInputException;
  *       {@code errors: [{field, message}]} so a form can show each message next to its input.</li>
  *   <li>Unreadable values (unknown group, bad date, ...): detail names the field and, for a fixed
  *       list, the allowed values.</li>
+ *   <li>{@link FieldProblemException} (checks only a service can do, e.g. "Station nicht gefunden"):
+ *       the same shape, the technical path only in errors[].field.</li>
  * </ul>
  * Replaces Spring Boot's default handler (which only says "Invalid request content.").
  */
@@ -49,6 +52,12 @@ class ApiErrorHandler extends ResponseEntityExceptionHandler {
                 ? errors.stream().map(FieldProblem::message).distinct().collect(Collectors.joining("; "))
                 : "Ungültige Anfrage";
         return badRequest(detail, errors);
+    }
+
+    /** A field only the service could check: clean detail, path only in errors[].field. */
+    @ExceptionHandler(FieldProblemException.class)
+    ResponseEntity<Object> handleFieldProblem(FieldProblemException ex) {
+        return badRequest(ex.getMessage(), List.of(new FieldProblem(ex.field(), ex.fieldMessage())));
     }
 
     @Override

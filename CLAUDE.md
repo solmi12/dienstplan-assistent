@@ -50,9 +50,12 @@ Full spec: docs/project-plan.pdf
   - Modules: auth (JWT, roles, CORS, GET /api/me incl. home), tenant (TenantFilter -> TenantContext ->
     app.home_id on every connection), shiftcodes (GET /api/shift-codes?date=),
     employees (/api/employees: list for PDL+WBL; create, edit, new contract from a date, deactivate/activate
-    for PDL only; plain SQL; missingSetup GROUP/CONTRACT; no hard delete).
+    for PDL only; plain SQL; missingSetup GROUP/CONTRACT; no hard delete; homeBuildingId + otherBuildingIds
+    = "also works in" stations, table employee_building, null on edit = keep).
   - web (ApiErrorHandler): every 400 has a readable German "detail" plus "errors": [{field, message}]
     (field = JSON path, e.g. contract.hours) so forms can show each message next to its input.
+    Checks only a service can do: throw web.FieldProblemException (inRow for list rows: detail "Zeile 1: ...",
+    path only in errors[].field). Never put a technical path into a German text.
   - spring-modulith-starter-jpa (event_publication table) not added yet.
   - rules module (pure Java): plan model, RuleChecker; REST_TIME (between working days; split shifts and
     several entries per day are one block), MAX_HOURS_PER_DAY, MIN_STAFF, MIN_FACHKRAFT, ALLOWED_GROUP,
