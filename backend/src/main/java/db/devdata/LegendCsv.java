@@ -129,8 +129,12 @@ public final class LegendCsv {
 
     /** "Ganzer Tag – kein Dienst daneben": Urlaub, Krank, Schule yes; FW no; the PDL may change it. */
     static boolean blocksDay(Row row) {
-        return ("ABWESEND".equals(row.category()) || "SCHULE".equals(row.category()))
-                && !ALLOWED_WITH_SHIFT.contains(row.code());
+        return blocksDay(row.code(), row.category());
+    }
+
+    /** Same, for a code and its category as in the CSV (also used by the fake-data rule check). */
+    public static boolean blocksDay(String code, String category) {
+        return ("ABWESEND".equals(category) || "SCHULE".equals(category)) && !ALLOWED_WITH_SHIFT.contains(code);
     }
 
     private static Time time(String value) {
