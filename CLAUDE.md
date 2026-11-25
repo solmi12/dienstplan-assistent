@@ -101,7 +101,8 @@ M7 Export + docs, M8 Pilot.
   - Title is free text ("Krankenschwester/Krankenpfleger", anything), set by the PDL or read from the
     export. Display only; the rules never read it.
   - Group is one fixed choice the PDL picks per person: FACHKRAFT, HELFER, AZUBI, VERWALTUNG, SONSTIGE.
-    The rules use only the group. SONSTIGE is never counted for care shifts.
+    The rules use only the group. SONSTIGE (people who run events and activities) and VERWALTUNG are
+    never counted for care shifts, and need no extra message.
     Missing group = "Gruppe fehlt", to be set by PDL; never guessed from the title.
   - Usually PDL, stellv. PDL, WBL, Pflegefachkraft = Fachkraft; Pflegehilfskraft = Helfer.
   - A Fachkraft may fill a Helfer slot, not the reverse.
@@ -109,8 +110,16 @@ M7 Export + docs, M8 Pilot.
   - Azubi counts as Helfer by default (PDL can turn it off); never as Fachkraft.
   - The code decides how a Fachkraft counts: on a code open to Fachkräfte she counts as Fachkraft; on a
     Helfer code (PDL set "who may work it" without FACHKRAFT, e.g. N) she counts as Helfer. Not set yet = group.
+  - Azubi may work every code open to Helfer (Azubi = Helfer). Missing group on a care shift is reported
+    ("Gruppe fehlt – bitte festlegen"), because the person counts for nothing.
+  - Planned (own step, needs DB change): per Azubi the PDL sets hours and the days they work; on those
+    days the Azubi counts as Helfer. Azubi mark comes from the Excel or the PDL.
   - Verwaltung codes (A1, ...) never count, even for a Fachkraft. But when a shift lacks a Fachkraft, the
     violation gets a hint naming Fachkräfte in Verwaltung that day ("Als Fachkraft einsetzen?"); PDL decides.
+- "Kann nur" (user decision 2026-11-25): which shifts a person can work (Früh/Spät/Nacht/Geteilt).
+  Learned from the imported month (only Früh -> "kann nur Früh", both -> both; Nacht the same) as a
+  suggestion; the PDL always confirms. Unconfirmed -> rule check asks "Bitte bestätigen"; confirmed -> hard.
+  Can change, but only via the PDL. (Replaces the plan's example "not before 08:00".)
 - Shift hours come from the MediFox legend and are never recalculated.
 - "Who may work it" (allowed qualifications) and "which building" are set by the PDL, only for codes where
   people work. Absences and marks (categories ABWESEND, MARKER) never need them (user decision 2026-11-25).
