@@ -99,11 +99,11 @@
       </fieldset>
 
       <fieldset>
-        <legend>Haus</legend>
+        <legend>Station</legend>
         <div class="checks">
-          <label class="check"><input type="radio" formControlName="building" value="ALL" /> Alle Häuser</label>
+          <label class="check"><input type="radio" formControlName="building" value="ALL" /> Alle Stationen</label>
           @if (code()?.buildingId) {
-            <label class="check"><input type="radio" formControlName="building" value="KEEP" /> Bisheriges Haus</label>
+            <label class="check"><input type="radio" formControlName="building" value="KEEP" /> Bisherige Station</label>
           }
           <label class="check"><input type="radio" formControlName="building" value="UNSET" /> Noch nicht festgelegt</label>
         </div>

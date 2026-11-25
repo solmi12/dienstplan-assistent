@@ -21,7 +21,7 @@
         class="side-link"
         [routerLink]="item.path"
         routerLinkActive="active"
-        [routerLinkActiveOptions]="{ exact: true }"
+        [routerLinkActiveOptions]="{ exact: item.path === '/' }"
         ariaCurrentWhenActive="page"
       >
         <span class="pill" aria-hidden="true"></span>
@@ -56,7 +56,7 @@
       class="bottom-link"
       [routerLink]="item.path"
       routerLinkActive="active"
-      [routerLinkActiveOptions]="{ exact: true }"
+      [routerLinkActiveOptions]="{ exact: item.path === '/' }"
       ariaCurrentWhenActive="page"
     >
       <span class="pill" aria-hidden="true"></span>

@@ -44,7 +44,7 @@ export function differsFromLaw(s: Pick<RuleSetting, 'hours' | 'lawHours'>): bool
   return s.hours != null && s.lawHours != null && Number(s.hours) !== Number(s.lawHours);
 }
 
-/** Rules whose numbers are set per building, weekday and shift under "Besetzung". */
+/** Rules whose numbers are set per station and shift under "Besetzung". */
 export function usesStaffingNumbers(type: string): boolean {
-  return type === 'MIN_STAFF' || type === 'MIN_FACHKRAFT';
+  return type === 'MIN_STAFF' || type === 'MIN_FACHKRAFT' || type === 'IDEAL_STAFF';
 }

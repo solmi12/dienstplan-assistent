@@ -24,9 +24,9 @@
       <span class="tag locked" title="Wer diesen Eintrag hat, bekommt an dem Tag keinen anderen Dienst">ganzer Tag</span>
     }
     @if (code().allBuildings) {
-      <span class="tag">alle Häuser</span>
+      <span class="tag">alle Stationen</span>
     } @else if (code().buildingId) {
-      <span class="tag">ein Haus</span>
+      <span class="tag">eine Station</span>
     }
     @if (code().needsSetup) {
       <span class="tag setup" [title]="'Noch von der PDL festzulegen: ' + missing()"

@@ -100,10 +100,10 @@ export function qualificationLabel(q: string): string {
 
 const SETUP_LABELS: Record<string, string> = {
   ALLOWED_QUALIFICATIONS: 'Qualifikationen',
-  BUILDING: 'Haus',
+  BUILDING: 'Station',
 };
 
-/** ["ALLOWED_QUALIFICATIONS", "BUILDING"] -> "Qualifikationen, Haus" */
+/** ["ALLOWED_QUALIFICATIONS", "BUILDING"] -> "Qualifikationen, Station" */
 export function missingSetupLabel(missing: string[]): string {
   return missing.map((m) => SETUP_LABELS[m] ?? m).join(', ');
 }

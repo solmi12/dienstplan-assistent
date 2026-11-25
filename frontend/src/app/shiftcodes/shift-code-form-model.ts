@@ -18,7 +18,7 @@ export interface ShiftCodeFormValue {
   fachkraft: boolean;
   helfer: boolean;
   azubi: boolean;
-  /** 'ALL' = all houses, 'KEEP' = keep the house it has, 'UNSET' = not set yet */
+  /** 'ALL' = all stations, 'KEEP' = keep the station it has, 'UNSET' = not set yet */
   building: 'ALL' | 'KEEP' | 'UNSET';
   validFrom: string;
 }

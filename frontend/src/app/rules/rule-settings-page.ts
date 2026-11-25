@@ -7,6 +7,8 @@ import { APP_SETTINGS } from '../settings';
 import { todayIso } from '../shiftcodes/shift-code';
 import { RuleSetting, differsFromLaw, hoursText, strengthText, usesStaffingNumbers } from './rule-setting';
 import { RuleSettingForm } from './rule-setting-form';
+import { RulesTabs } from './rules-tabs';
+import { RouterLink } from '@angular/router';
 import { germanDate } from './rule-setting-form-model';
 
 /** One card, with everything already turned into display text. */
@@ -26,7 +28,7 @@ interface RuleView {
  */
 @Component({
   selector: 'app-rule-settings-page',
-  imports: [NgTemplateOutlet, RuleSettingForm, Icon],
+  imports: [NgTemplateOutlet, RouterLink, RuleSettingForm, RulesTabs, Icon],
   templateUrl: './rule-settings-page.html',
   styleUrl: './rule-settings-page.scss',
 })

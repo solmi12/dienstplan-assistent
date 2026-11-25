@@ -1,3 +1,5 @@
+<app-rules-tabs />
+
 <header class="head rise-in">
   <div>
     <h1>Regeln</h1>
@@ -35,7 +37,7 @@
       <span class="what">
         <span class="name">{{ v.setting.label }}</span>
         @if (v.staffing) {
-          <span class="sub">Zahlen pro Haus, Wochentag und Dienst unter „Besetzung“.</span>
+          <span class="sub">Zahlen pro Station und Dienst unter <a routerLink="/regeln/besetzung">„Besetzung“</a>.</span>
         }
       </span>
       <span class="tags">

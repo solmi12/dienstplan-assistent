@@ -104,7 +104,7 @@ describe('ShiftCodesPage', () => {
     expect(ur.querySelector('.time')).toBeNull(); // MediFox 08:00–08:00 = no time range: not shown
     expect(ur.querySelectorAll('.seg').length).toBe(0);
     expect(ur.querySelector('.hours')?.textContent?.trim()).toBe('–'); // no hours in the legend
-    expect(ur.querySelector('.setup')?.textContent).toContain('Qualifikationen, Haus');
+    expect(ur.querySelector('.setup')?.textContent).toContain('Qualifikationen, Station');
     expect(el().querySelector('.setup-hint')?.textContent).toContain('1 Code');
   });
 

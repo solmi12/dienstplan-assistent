@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { CurrentUser } from '../auth/current-user';
 import { todayIso } from '../shiftcodes/shift-code';
 import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
@@ -21,6 +22,7 @@ describe('RuleSettingsPage', () => {
     await TestBed.configureTestingModule({
       imports: [RuleSettingsPage],
       providers: [
+        provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
         provideTestSettings(),

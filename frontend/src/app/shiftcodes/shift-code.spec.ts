@@ -40,7 +40,7 @@ describe('formatting', () => {
   });
 
   it('names what the PDL still has to set', () => {
-    expect(missingSetupLabel(['ALLOWED_QUALIFICATIONS', 'BUILDING'])).toBe('Qualifikationen, Haus');
+    expect(missingSetupLabel(['ALLOWED_QUALIFICATIONS', 'BUILDING'])).toBe('Qualifikationen, Station');
     expect(missingSetupLabel([])).toBe('');
   });
 

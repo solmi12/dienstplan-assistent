@@ -1,0 +1,91 @@
+<app-rules-tabs />
+
+<header class="head rise-in">
+  <h1>Besetzung</h1>
+  <p class="intro">
+    Wie viele Fachkräfte und Helfer jeder Dienst pro Station braucht, jeden Tag gleich. Unter dem
+    <strong>Minimum</strong> ist ein harter Verstoß, unter <strong>Besser</strong> ein weicher. Eine
+    zusätzliche Fachkraft darf einen Helferplatz füllen.
+  </p>
+</header>
+
+@if (lines.isLoading() || buildings.isLoading()) {
+  <p class="state" aria-busy="true">Besetzung wird geladen …</p>
+} @else if (forbidden()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Keine Berechtigung</p>
+    <p>Die Besetzung sehen nur PDL und Wohnbereichsleitung.</p>
+  </section>
+} @else if (lines.error() || buildings.error()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Die Besetzung konnte nicht geladen werden.</p>
+    <p>Bitte prüfen Sie die Verbindung zum Server.</p>
+    <button type="button" (click)="lines.reload(); buildings.reload()">Erneut versuchen</button>
+  </section>
+} @else {
+  <p class="legend-note">Leere Zeile = für diesen Dienst noch nicht festgelegt (wird nicht geprüft).</p>
+
+  @for (t of tables(); track t.id ?? 'all'; let i = $index) {
+    <section class="station rise-in" [style.--i]="i + 1">
+      <h2>{{ t.name }}</h2>
+      @if (t.id === null) {
+        <p class="sub">Für Dienste, die beide Stationen gemeinsam besetzen (z. B. eine Nacht für beide).</p>
+      }
+      <table>
+        <thead>
+          <tr>
+            <th rowspan="2" scope="col">Dienst</th>
+            <th colspan="2" scope="colgroup">Minimum</th>
+            <th colspan="2" scope="colgroup" class="ideal">Besser</th>
+          </tr>
+          <tr>
+            <th scope="col">Fachkraft</th>
+            <th scope="col">Helfer</th>
+            <th scope="col" class="ideal">Fachkraft</th>
+            <th scope="col" class="ideal">Helfer</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of shifts; track s.key) {
+            @let k = key(t.id, s.key);
+            <tr>
+              <th scope="row">{{ s.label }}</th>
+              @for (c of columns; track c.field) {
+                <td [class.ideal]="c.ideal">
+                  @if (user.isPdl()) {
+                    <input
+                      inputmode="numeric"
+                      [value]="cell(k, c.field)"
+                      (input)="setCell(k, c.field, $event)"
+                      [attr.aria-label]="t.name + ', ' + s.label + ', ' + c.label"
+                      [attr.aria-invalid]="!!errorOf(k, c.field)"
+                    />
+                    @if (errorOf(k, c.field); as e) {
+                      <span class="error">{{ e }}</span>
+                    }
+                  } @else {
+                    <span class="value" [class.none]="!cell(k, c.field)">{{ cell(k, c.field) || '–' }}</span>
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+
+  @if (user.isPdl()) {
+    <footer class="actions">
+      @if (serverError(); as e) {
+        <p class="server-error" role="alert">{{ e }}</p>
+      }
+      <button type="button" class="btn primary" [disabled]="busy() || !dirty()" (click)="save()">
+        {{ busy() ? 'Speichert …' : 'Besetzung speichern' }}
+      </button>
+      <button type="button" class="btn ghost" [disabled]="busy() || !dirty()" (click)="discard()">Änderungen verwerfen</button>
+    </footer>
+  }
+}
+
+<p class="toast" role="status" aria-live="polite" [class.show]="!!notice()">{{ notice() }}</p>

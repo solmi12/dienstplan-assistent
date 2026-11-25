@@ -44,7 +44,7 @@
       </label>
 
       <label class="field">
-        Stammhaus
+        Station
         <select formControlName="building" [attr.aria-invalid]="!!errorOf('building')">
           <option value="">– noch nicht festgelegt –</option>
           @for (b of buildings(); track b.id) {
