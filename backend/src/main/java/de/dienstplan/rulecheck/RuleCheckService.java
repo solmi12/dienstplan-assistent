@@ -1,0 +1,173 @@
+package de.dienstplan.rulecheck;
+
+import java.sql.Array;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import de.dienstplan.rules.Assignment;
+import de.dienstplan.rules.Building;
+import de.dienstplan.rules.CanOnly;
+import de.dienstplan.rules.Category;
+import de.dienstplan.rules.Employee;
+import de.dienstplan.rules.Plan;
+import de.dienstplan.rules.QualificationGroup;
+import de.dienstplan.rules.RuleChecker;
+import de.dienstplan.rules.ShiftCode;
+import de.dienstplan.rules.Strength;
+import de.dienstplan.rules.TimeRange;
+import de.dienstplan.rules.Violation;
+import de.dienstplan.tenant.TenantContext;
+
+/**
+ * Loads what the rules need for the current home (plain SQL, row-level security applies) and runs
+ * {@link RuleChecker}. A home has a few dozen people and codes, so everything is loaded at once.
+ */
+@Service
+class RuleCheckService {
+
+    private final JdbcTemplate jdbc;
+    private final RuleSettingsRepository settings;
+    private final RuleChecker checker = new RuleChecker();
+
+    RuleCheckService(JdbcTemplate jdbc, RuleSettingsRepository settings) {
+        this.jdbc = jdbc;
+        this.settings = settings;
+    }
+
+    @Transactional(readOnly = true)
+    public RuleCheckResponse check(RuleCheckRequest request) {
+        UUID home = TenantContext.currentHome()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
+        if (request.to().isBefore(request.from())) {
+            throw badRequest("Bis (%s) liegt vor Von (%s)".formatted(request.to(), request.from()));
+        }
+
+        List<Building> buildings = buildings(home);
+        Set<UUID> buildingIds = buildings.stream().map(Building::id).collect(Collectors.toSet());
+        Map<UUID, Employee> employees = employees(home);
+        Map<UUID, ShiftCode> codes = shiftCodes(home);
+
+        List<Assignment> assignments = new ArrayList<>();
+        Map<UUID, Employee> planned = new HashMap<>();
+        for (int i = 0; i < request.assignments().size(); i++) {
+            RuleCheckRequest.Entry e = request.assignments().get(i);
+            String at = "assignments[%d]".formatted(i);
+            if (e.date().isBefore(request.from()) || e.date().isAfter(request.to())) {
+                throw badRequest("%s.date: %s liegt nicht zwischen %s und %s".formatted(at, e.date(), request.from(), request.to()));
+            }
+            Employee employee = employees.get(e.employeeId());
+            if (employee == null) {
+                throw badRequest("%s.employeeId: Mitarbeiter nicht gefunden".formatted(at));
+            }
+            ShiftCode code = codes.get(e.shiftCodeId());
+            if (code == null) {
+                throw badRequest("%s.shiftCodeId: Dienst nicht gefunden".formatted(at));
+            }
+            if (e.buildingId() != null && !buildingIds.contains(e.buildingId())) {
+                throw badRequest("%s.buildingId: Haus nicht gefunden".formatted(at));
+            }
+            planned.put(employee.id(), employee);
+            assignments.add(new Assignment(employee, e.date(), code, e.buildingId()));
+        }
+
+        Plan plan = new Plan(request.from(), request.to(), buildings, List.copyOf(planned.values()), assignments);
+        List<Violation> violations = checker.check(plan, settings.validOn(home, request.from()));
+        return new RuleCheckResponse(
+                (int) violations.stream().filter(v -> v.strength() == Strength.HARD).count(),
+                (int) violations.stream().filter(v -> v.strength() == Strength.SOFT).count(),
+                violations.stream().map(v -> new RuleCheckResponse.ViolationDto(v.rule(), v.strength().name(),
+                        v.date(), v.employeeId(), v.buildingId(), v.message(), v.hint())).toList());
+    }
+
+    private List<Building> buildings(UUID home) {
+        return jdbc.query("SELECT id, code, name FROM building WHERE home_id = ? ORDER BY code",
+                (rs, n) -> new Building(rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("name")), home);
+    }
+
+    /** All employees of the home (inactive too: an old plan may still name them). */
+    private Map<UUID, Employee> employees(UUID home) {
+        Map<UUID, Set<UUID>> buildingsOf = new HashMap<>();
+        jdbc.query("SELECT employee_id, building_id FROM employee_building WHERE home_id = ?", rs -> {
+            buildingsOf.computeIfAbsent(rs.getObject("employee_id", UUID.class), id -> new HashSet<>())
+                    .add(rs.getObject("building_id", UUID.class));
+        }, home);
+        Map<UUID, CanOnly> canOnly = new HashMap<>();
+        jdbc.query("SELECT employee_id, value, confirmed FROM preference WHERE home_id = ? AND type = 'ONLY'", rs -> {
+            Set<Category> shifts = Arrays.stream(rs.getString("value").split(","))
+                    .map(Category::valueOf).collect(Collectors.toCollection(() -> EnumSet.noneOf(Category.class)));
+            canOnly.put(rs.getObject("employee_id", UUID.class), new CanOnly(shifts, rs.getBoolean("confirmed")));
+        }, home);
+
+        Map<UUID, Employee> result = new HashMap<>();
+        jdbc.query("SELECT id, name, staff_group, home_building_id FROM employee WHERE home_id = ?", rs -> {
+            UUID id = rs.getObject("id", UUID.class);
+            UUID homeBuilding = rs.getObject("home_building_id", UUID.class);
+            Set<UUID> mayWorkIn = new HashSet<>(buildingsOf.getOrDefault(id, Set.of()));
+            if (homeBuilding != null) {
+                mayWorkIn.add(homeBuilding);
+            }
+            String group = rs.getString("staff_group");
+            result.put(id, new Employee(id, rs.getString("name"),
+                    group == null ? null : QualificationGroup.valueOf(group), homeBuilding, mayWorkIn, canOnly.get(id)));
+        }, home);
+        return result;
+    }
+
+    /** Every version of every code (also retired ones): the plan names the exact version by id. */
+    private Map<UUID, ShiftCode> shiftCodes(UUID home) {
+        Map<UUID, ShiftCode> result = new HashMap<>();
+        jdbc.query("""
+                SELECT id, code, label, category, start_time, end_time, start_time_2, end_time_2, hours,
+                       counts_for_care, allowed_qualifications, locked
+                FROM shift_code WHERE home_id = ?""", rs -> {
+            result.put(rs.getObject("id", UUID.class), new ShiftCode(rs.getString("code"), rs.getString("label"),
+                    Category.valueOf(rs.getString("category")), times(rs), rs.getBigDecimal("hours"),
+                    rs.getBoolean("counts_for_care"), groups(rs.getArray("allowed_qualifications")),
+                    rs.getBoolean("locked")));
+        }, home);
+        return result;
+    }
+
+    private static List<TimeRange> times(ResultSet rs) throws SQLException {
+        List<TimeRange> times = new ArrayList<>();
+        LocalTime start = rs.getObject("start_time", LocalTime.class);
+        if (start != null) {
+            times.add(new TimeRange(start, rs.getObject("end_time", LocalTime.class)));
+        }
+        LocalTime start2 = rs.getObject("start_time_2", LocalTime.class);
+        if (start2 != null) {
+            times.add(new TimeRange(start2, rs.getObject("end_time_2", LocalTime.class)));
+        }
+        return times;
+    }
+
+    /** null = "who may work it" not set yet. */
+    private static Set<QualificationGroup> groups(Array array) throws SQLException {
+        if (array == null) {
+            return null;
+        }
+        return Arrays.stream((String[]) array.getArray()).map(QualificationGroup::valueOf)
+                .collect(Collectors.toCollection(() -> EnumSet.noneOf(QualificationGroup.class)));
+    }
+
+    private static ResponseStatusException badRequest(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+}

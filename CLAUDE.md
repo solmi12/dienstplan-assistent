@@ -39,7 +39,8 @@ Full spec: docs/project-plan.pdf
   - Flyway: V1 data model (14 tables, home_id everywhere, same-home composite FKs), V2 row-level security,
     V3 home_of_user(), V4 shift_code for the real legend (code 20 chars, second time range for split
     shifts, active flag, allowed_qualifications / building / break may be "not set"),
-    V5 employee title (free) + staff_group, contract free name + hours + period (WOCHE/JAHR).
+    V5 employee title (free) + staff_group, contract free name + hours + period (WOCHE/JAHR),
+    V6 preference.confirmed + "kann nur" format (value 'FRUEH,SPAET', one ONLY per person).
     Dev profile also runs db/devdata: R__dev_home.sql (dev home, fixed IDs a0000000-..., b0000000-...)
     and R__dev_legend (Java, loads docs/shift-codes.csv, only confirmed rows = no "?" in any field;
     removed codes are retired; re-runs when the CSV changes). Dev ignores missing dev seeds ("*:missing").
@@ -51,7 +52,15 @@ Full spec: docs/project-plan.pdf
     (field = JSON path, e.g. contract.hours) so forms can show each message next to its input.
   - spring-modulith-starter-jpa (event_publication table) not added yet.
   - rules module (pure Java): plan model, RuleChecker; REST_TIME (between working days; split shifts and
-    several entries per day are one block) and MAX_HOURS_PER_DAY. Working time = code with paid hours.
+    several entries per day are one block), MAX_HOURS_PER_DAY, MIN_STAFF, MIN_FACHKRAFT, ALLOWED_GROUP,
+    GROUP_MISSING, CAN_ONLY. Working time = code with paid hours. Violations may carry a hint (question
+    for the PDL). RuleSettings.inactiveRules = rules the PDL turned off.
+  - buildings (GET /api/buildings, PDL+WBL). rulecheck (POST /api/rule-check, PDL+WBL): loads employees,
+    codes, rule table (row valid on plan start) and requirement table.
+    GET /api/rule-settings?date= (PDL+WBL), PUT /api/rule-settings/{type} (PDL, audit log): fixed catalogue
+    RuleType with defaults (no row = default: on, hard, 11 h / 10 h, Azubi switch on). PDL sets on/off,
+    hard/soft + weight 1-5, hours, validFrom (previous setting ends the day before; earlier = 409).
+    Next: GET/PUT /api/staffing-requirements, then fixed entries rule.
   - Fake data: ./mvnw test-compile exec:java -> target/fake-data/ (MediFox-style Excel, guessed layout,
     clean + "mit-fehlern" with 4 known violations). Uses the real legend from the CSV; its staffing
     numbers are TEST VALUES, not real. Code in src/test/java/de/dienstplan/devdata.
@@ -96,7 +105,8 @@ M7 Export + docs, M8 Pilot.
 - GDPR: employee data only, no health data. Absences stored as "abwesend", never with a reason.
   Exception (user decision 2026-11-25): the legend code Kal "Krank außerhalb Lfz" is loaded as in MediFox;
   the PDL assigns it when a colleague is sick.
-- ArbZG: 11 h rest and 10 h per day are hard rules.
+- ArbZG: 11 h rest and 10 h per day are hard rules, on by default. The PDL may change the numbers and
+  turn them off (user decision 2026-11-25); the settings page shows the legal value next to them.
 - Employee title vs. group (user decision 2026-11-25):
   - Title is free text ("Krankenschwester/Krankenpfleger", anything), set by the PDL or read from the
     export. Display only; the rules never read it.

@@ -22,11 +22,21 @@ public final class RuleChecker {
         this.rules = List.copyOf(rules);
     }
 
-    /** Every violation, sorted by date, then rule type. Empty list = the plan keeps all rules. */
+    /**
+     * Every violation of the active rules, sorted by date, then rule type.
+     * Empty list = the plan keeps all active rules.
+     */
     public List<Violation> check(Plan plan, RuleSettings settings) {
         return rules.stream()
                 .flatMap(rule -> rule.check(plan, settings).stream())
+                .filter(v -> settings.isActive(v.rule()))
+                .map(v -> withStrength(v, settings.strengthOf(v.rule(), v.strength())))
                 .sorted(ORDER)
                 .toList();
+    }
+
+    private static Violation withStrength(Violation v, Strength strength) {
+        return strength == v.strength() ? v
+                : new Violation(v.rule(), strength, v.date(), v.employeeId(), v.buildingId(), v.message(), v.hint());
     }
 }
