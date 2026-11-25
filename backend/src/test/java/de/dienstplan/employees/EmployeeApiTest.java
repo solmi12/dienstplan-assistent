@@ -175,7 +175,7 @@ class EmployeeApiTest {
 
     @Test
     void rejectsBuildingOfAnotherHome() throws Exception {
-        post400("{\"name\":\"X, Y\",\"homeBuildingId\":\"%s\"}".formatted(buildingB), "Gebäude nicht gefunden");
+        post400("{\"name\":\"X, Y\",\"homeBuildingId\":\"%s\"}".formatted(buildingB), "Station nicht gefunden");
     }
 
     @Test

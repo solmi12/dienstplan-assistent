@@ -42,7 +42,8 @@ Full spec: docs/project-plan.pdf
     V5 employee title (free) + staff_group, contract free name + hours + period (WOCHE/JAHR),
     V6 preference.confirmed + "kann nur" format (value 'FRUEH,SPAET', one ONLY per person),
     V7 shift_code.blocks_day ("Ganzer Tag – kein Dienst daneben"),
-    V8 requirement per station and shift: min_fachkraft, min_helfer, ideal_fachkraft, ideal_helfer (no weekday).
+    V8 requirement per station and shift: min_fachkraft, min_helfer, ideal_fachkraft, ideal_helfer (no weekday),
+    V9 building.active (stations are deactivated, never deleted).
     Dev profile also runs db/devdata: R__dev_home.sql (dev home, fixed IDs a0000000-..., b0000000-...)
     and R__dev_legend (Java, loads docs/shift-codes.csv, only confirmed rows = no "?" in any field;
     removed codes are retired; re-runs when the CSV changes). Dev ignores missing dev seeds ("*:missing").
@@ -57,7 +58,9 @@ Full spec: docs/project-plan.pdf
     several entries per day are one block), MAX_HOURS_PER_DAY, MIN_STAFF, MIN_FACHKRAFT, ALLOWED_GROUP,
     GROUP_MISSING, CAN_ONLY, FIXED_ENTRY, ALLOWED_BUILDING. Working time = code with paid hours. Violations may carry a hint (question
     for the PDL). RuleSettings.inactiveRules = rules the PDL turned off.
-  - buildings (GET /api/buildings, PDL+WBL). rulecheck (POST /api/rule-check, PDL+WBL): loads employees,
+  - buildings = stations (/api/buildings: list for PDL+WBL with staffingMissing, ?includeInactive; create,
+    rename, deactivate/activate for PDL; unique code per home; last active station and home station of
+    active employees cannot be deactivated; audit log). rulecheck (POST /api/rule-check, PDL+WBL): loads employees,
     codes, rule table (row valid on plan start) and requirement table.
     GET /api/rule-settings?date= (PDL+WBL), PUT /api/rule-settings/{type} (PDL, audit log): fixed catalogue
     RuleType with defaults (no row = default: on, hard, 11 h / 10 h, Azubi switch on). PDL sets on/off,

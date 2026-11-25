@@ -51,7 +51,7 @@ public record ShiftCodeRequest(
             problems.add("Zweiter Zeitraum nur zusammen mit dem ersten");
         }
         if (buildingId != null && isAllBuildings()) {
-            problems.add("Entweder ein Haus oder alle Häuser");
+            problems.add("Entweder eine Station oder alle Stationen");
         }
         if (allowedQualifications != null && allowedQualifications.isEmpty()) {
             problems.add("Wer darf den Dienst machen: mindestens eine Auswahl, oder leer lassen (noch nicht festgelegt)");

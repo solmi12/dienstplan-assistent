@@ -81,7 +81,7 @@ class RuleCheckService {
                 throw badRequest("%s.shiftCodeId: Dienst nicht gefunden".formatted(at));
             }
             if (e.buildingId() != null && !buildingIds.contains(e.buildingId())) {
-                throw badRequest("%s.buildingId: Haus nicht gefunden".formatted(at));
+                throw badRequest("%s.buildingId: Station nicht gefunden".formatted(at));
             }
             planned.put(employee.id(), employee);
             assignments.add(new Assignment(employee, e.date(), code, e.buildingId()));

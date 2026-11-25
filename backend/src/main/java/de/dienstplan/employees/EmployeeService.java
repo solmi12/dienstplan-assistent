@@ -201,7 +201,7 @@ public class EmployeeService {
     private void checkBuilding(UUID home, UUID buildingId) {
         if (buildingId != null && !Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT EXISTS (SELECT 1 FROM building WHERE home_id = ? AND id = ?)", Boolean.class, home, buildingId))) {
-            throw badRequest("Gebäude nicht gefunden");
+            throw badRequest("Station nicht gefunden");
         }
     }
 
