@@ -1,30 +1,38 @@
 package de.dienstplan.rules;
 
-import static de.dienstplan.rules.QualificationGroup.*;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** Small builder for rule tests: a mini legend, two buildings, and readable plans. */
+/**
+ * Builder for rule tests. The codes are copied from the real legend (docs/shift-codes.csv), values as
+ * written there. "Allowed qualifications" are not set (null), as in the legend ("to be set by PDL");
+ * locked follows the project plan (Urlaub, Schule, FW are fixed entries).
+ */
 final class TestPlan {
 
     static final Building AB = new Building(UUID.randomUUID(), "AB", "Altbau");
     static final Building NB = new Building(UUID.randomUUID(), "NB", "Neubau");
 
-    static final Set<QualificationGroup> ALL = Set.of(FACHKRAFT, HELFER, AZUBI);
-    static final ShiftCode F6 = code("F6", "Frühdienst", Category.FRUEH, "06:15", "13:45", "7.00", true, ALL, false);
-    static final ShiftCode S = code("S", "Spätdienst", Category.SPAET, "13:45", "21:15", "7.00", true, ALL, false);
-    static final ShiftCode SLA = code("SLa", "Spätdienst lang", Category.SPAET, "13:00", "21:30", "8.00", true, ALL, false);
-    static final ShiftCode N = code("N", "Nachtdienst", Category.NACHT, "20:45", "06:45", "10.00", true, Set.of(FACHKRAFT, HELFER), false);
-    static final ShiftCode NFK = code("NFK", "Nachtdienst Fachkraft", Category.NACHT, "20:45", "06:45", "10.00", true, Set.of(FACHKRAFT), false);
-    static final ShiftCode A1 = code("A1", "Verwaltung PDL", Category.VERWALTUNG, "08:00", "16:30", "8.00", false, Set.of(FACHKRAFT), false);
-    static final ShiftCode UR = code("UR", "Urlaub", Category.ABWESEND, null, null, null, false, ALL, true);
-    static final ShiftCode X = code("X", "Frei", Category.MARKER, null, null, "0.00", false, ALL, false);
+    //                                    code   name                      category              times                       hours   care   locked
+    static final ShiftCode F6  = code("F6",  "Frühdienst",             Category.FRUEH,      "06:15-13:45",               "7.00",  true,  false);
+    static final ShiftCode F1  = code("F1",  "Frühdienst",             Category.FRUEH,      "07:00-12:00",               "5.00",  true,  false);
+    static final ShiftCode S   = code("S",   "Spätdienst",             Category.SPAET,      "13:35-20:45",               "6.67",  true,  false);
+    static final ShiftCode S2  = code("S2",  "Spätdienst",             Category.SPAET,      "17:45-20:45",               "3.00",  true,  false);
+    static final ShiftCode S13 = code("S13", "Spätdienst ohne Pause",  Category.SPAET,      "17:00-21:15",               "4.25",  true,  false);
+    static final ShiftCode SLA = code("SLa", "Spät Lang",              Category.SPAET,      "13:00-21:30",               "8.00",  true,  false);
+    static final ShiftCode N   = code("N",   "Nachtdienst Hilfskraft", Category.NACHT,      "20:00-06:45",               "10.00", true,  false);
+    static final ShiftCode NFK = code("NFK", "Nacht Fachkraft",        Category.NACHT,      "20:45-06:45",               "10.00", true,  false);
+    static final ShiftCode GD  = code("GD",  "Geteilter Dienst",       Category.GETEILT,    "06:45-10:45|15:00-20:45",   "9.75",  true,  false);
+    static final ShiftCode A1  = code("A1",  "Administration Früh",    Category.VERWALTUNG, "06:15-14:00",               "7.25",  false, false);
+    static final ShiftCode A3  = code("A3",  "Administration Normal",  Category.VERWALTUNG, "08:00-16:30",               "8.00",  false, false);
+    static final ShiftCode UR  = code("UR",  "Urlaub (GW)",            Category.ABWESEND,   "08:00-08:00",               null,    false, true);
+    static final ShiftCode X   = code("X",   "Frei",                   Category.MARKER,     "12:00-12:00",               null,    false, false);
 
     private final LocalDate from;
     private final LocalDate to;
@@ -41,8 +49,9 @@ final class TestPlan {
         return new TestPlan(LocalDate.parse(from), LocalDate.parse(to));
     }
 
+    /** An invented test person (never a real name). */
     static Employee employee(String name, QualificationGroup qualification, Building home, Building... alsoIn) {
-        Set<UUID> buildings = new java.util.HashSet<>();
+        Set<UUID> buildings = new HashSet<>();
         buildings.add(home.id());
         for (Building b : alsoIn) {
             buildings.add(b.id());
@@ -73,10 +82,15 @@ final class TestPlan {
         return new Plan(from, to, List.of(AB, NB), employees, assignments);
     }
 
-    static ShiftCode code(String code, String label, Category category, String start, String end, String hours,
-                          boolean care, Set<QualificationGroup> allowed, boolean locked) {
-        return new ShiftCode(code, label, category, start == null ? null : LocalTime.parse(start),
-                end == null ? null : LocalTime.parse(end), hours == null ? null : new BigDecimal(hours),
-                care, allowed, locked);
+    /** times as in the CSV: "06:15-13:45" or "06:45-10:45|15:00-20:45". */
+    static ShiftCode code(String code, String label, Category category, String times, String hours,
+                          boolean care, boolean locked) {
+        List<TimeRange> ranges = new ArrayList<>();
+        for (String range : times.split("\\|")) {
+            String[] t = range.split("-");
+            ranges.add(new TimeRange(LocalTime.parse(t[0]), LocalTime.parse(t[1])));
+        }
+        return new ShiftCode(code, label, category, ranges, hours == null ? null : new BigDecimal(hours),
+                care, null, locked);
     }
 }

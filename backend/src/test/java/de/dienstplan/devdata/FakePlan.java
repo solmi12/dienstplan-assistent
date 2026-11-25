@@ -62,7 +62,7 @@ final class FakePlan {
         return days().stream()
                 .map(d -> get(worker, d))
                 .filter(e -> e != null)
-                .mapToDouble(e -> e.code().paidHours(worker))
+                .mapToDouble(e -> e.code().paidHours())
                 .sum();
     }
 

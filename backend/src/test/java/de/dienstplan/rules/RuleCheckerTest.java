@@ -25,11 +25,9 @@ class RuleCheckerTest {
     @Test
     void runsAllRulesAndSortsByDate() {
         Employee tom = employee("Tom Test", HELFER, AB);
-        ShiftCode longDay = TestPlan.code("LD", "Langer Dienst", Category.GETEILT, "06:00", "17:30", "10.50", true, ALL, false);
-
         List<Violation> violations = checker.check(plan("2026-12-01", "2026-12-07")
-                .assign(tom, "2026-12-05", longDay)                       // too long (Sat)
-                .assign(tom, "2026-12-02", S).assign(tom, "2026-12-03", F6) // rest too short (Thu)
+                .assign(tom, "2026-12-05", F6).assign(tom, "2026-12-05", S13) // 11,25 h on Sat: too long
+                .assign(tom, "2026-12-02", S).assign(tom, "2026-12-03", F6)   // rest too short (Thu)
                 .build(), RuleSettings.defaults());
 
         assertThat(violations).extracting(Violation::rule).containsExactly("REST_TIME", "MAX_HOURS_PER_DAY");
@@ -39,14 +37,5 @@ class RuleCheckerTest {
     void planMustNotEndBeforeItStarts() {
         assertThatThrownBy(() -> plan("2026-12-07", "2026-12-01").build())
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void qualificationsFromTheDatabaseAreMapped() {
-        assertThat(QualificationGroup.of("WBL")).isEqualTo(QualificationGroup.FACHKRAFT);
-        assertThat(QualificationGroup.of("STELLV_PDL")).isEqualTo(QualificationGroup.FACHKRAFT);
-        assertThat(QualificationGroup.of("PFLEGEHILFSKRAFT")).isEqualTo(QualificationGroup.HELFER);
-        assertThat(QualificationGroup.of("AZUBI")).isEqualTo(QualificationGroup.AZUBI);
-        assertThatThrownBy(() -> QualificationGroup.of("ARZT")).isInstanceOf(IllegalArgumentException.class);
     }
 }

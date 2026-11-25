@@ -7,7 +7,10 @@ import static de.dienstplan.devdata.ShiftCategory.*;
 import java.util.EnumSet;
 import java.util.List;
 
-/** Staffing rules of the fake home. Night is one rule for both buildings, as the plan allows. */
+/**
+ * Staffing rules of the fake home. TEST VALUES, NOT REAL staffing numbers: they only make the fake
+ * plan plausible. Real numbers are set by the PDL. Night is one rule for both buildings, as the plan allows.
+ */
 final class FakeStaffing {
 
     //                                                    category  buildings            Mo-Fr Sa/So  min FK

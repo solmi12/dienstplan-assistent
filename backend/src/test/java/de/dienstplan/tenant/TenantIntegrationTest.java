@@ -55,7 +55,7 @@ class TenantIntegrationTest {
         homeB = jdbc.queryForObject("INSERT INTO home (name) VALUES ('Tenant Haus B') RETURNING id", UUID.class);
         jdbc.update("INSERT INTO app_user (home_id, keycloak_id, role) VALUES (?, ?, 'PDL'), (?, ?, 'PDL')",
                 homeA, USER_A, homeB, USER_B);
-        jdbc.update("INSERT INTO employee (home_id, name, qualification) VALUES (?, 'Anders, Anna', 'WBL'), (?, 'Berger, Ben', 'WBL')",
+        jdbc.update("INSERT INTO employee (home_id, name, staff_group) VALUES (?, 'Anders, Anna', 'FACHKRAFT'), (?, 'Berger, Ben', 'FACHKRAFT')",
                 homeA, homeB);
     }
 

@@ -5,23 +5,26 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 /**
- * One line of the plan legend. Hours are taken as written, never recalculated.
+ * One row of the real legend (docs/shift-codes.csv), as the generator uses it. The *Text fields keep
+ * the CSV values exactly as written (for the Excel legend); hours are never recalculated.
  *
- * @param hours          paid hours; {@code null} means "the worker's daily target" (Urlaub)
- * @param countsForCare  counts towards a shift's staffing (administration codes do not)
- * @param fachkraftOnly  only a Fachkraft may work it (NFK)
- * @param fixedEntry     locked entry the planner may never change (Urlaub, Schule, Fortbildung)
+ * @param start         first start time, or null for split shifts (GD) which the generator never plans
+ * @param hours         paid hours as written; null = no hours in the legend (X, WF, UR, FW, ...)
+ * @param countsForCare counts towards a shift's staffing
+ * @param fixedEntry    locked entry the planner may never change (project plan: Urlaub, Schule, FW)
  */
 record ShiftCode(String code, String label, ShiftCategory category, LocalTime start, LocalTime end,
-                 int breakMinutes, Double hours, boolean countsForCare, boolean fachkraftOnly,
-                 boolean fixedEntry) {
+                 String startText, String endText, String breakText, Double hours, String hoursText,
+                 boolean countsForCare, boolean fixedEntry) {
 
-    boolean hasTimes() {
-        return start != null;
+    /** Working time = a code with times AND paid hours. Day entries like X (12:00-12:00) are not. */
+    boolean isWorkingTime() {
+        return start != null && hours != null;
     }
 
-    double paidHours(Worker worker) {
-        return hours != null ? hours : worker.dailyTargetHours();
+    /** Hours as written in the legend; codes without hours count 0 (e.g. Urlaub: credit not in the CSV). */
+    double paidHours() {
+        return hours != null ? hours : 0.0;
     }
 
     LocalDateTime startOn(LocalDate day) {

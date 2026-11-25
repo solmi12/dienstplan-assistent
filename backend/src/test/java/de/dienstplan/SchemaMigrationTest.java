@@ -66,8 +66,8 @@ class SchemaMigrationTest {
             UUID buildingOfA = insertBuilding(jdbc, homeA, "AB");
 
             assertThatThrownBy(() -> jdbc.update(
-                    "INSERT INTO employee (home_id, name, qualification, home_building_id) VALUES (?, ?, ?, ?)",
-                    homeB, "Test, Person", "PFLEGEHILFSKRAFT", buildingOfA))
+                    "INSERT INTO employee (home_id, name, staff_group, home_building_id) VALUES (?, ?, ?, ?)",
+                    homeB, "Test, Person", "HELFER", buildingOfA))
                     .isInstanceOf(DataIntegrityViolationException.class);
         });
     }
@@ -77,7 +77,7 @@ class SchemaMigrationTest {
         admin.inRollback(jdbc -> {
             UUID home = insertHome(jdbc, "Haus A");
             UUID employee = jdbc.queryForObject(
-                    "INSERT INTO employee (home_id, name, qualification) VALUES (?, 'Test, Person', 'AZUBI') RETURNING id",
+                    "INSERT INTO employee (home_id, name, staff_group) VALUES (?, 'Test, Person', 'AZUBI') RETURNING id",
                     UUID.class, home);
             UUID code = jdbc.queryForObject("""
                     INSERT INTO shift_code (home_id, code, label, category, kind, valid_from)
@@ -99,13 +99,70 @@ class SchemaMigrationTest {
     // in the same transaction.
 
     @Test
-    void rejectsUnknownQualification() {
+    void titleIsFreeTextAndGroupMayBeMissing() {
+        admin.inRollback(jdbc -> {
+            UUID home = insertHome(jdbc, "Haus A");
+            UUID employee = jdbc.queryForObject("""
+                    INSERT INTO employee (home_id, name, title)
+                    VALUES (?, 'Test, Person', 'Krankenschwester/Krankenpfleger') RETURNING id""", UUID.class, home);
+
+            var row = jdbc.queryForMap("SELECT title, staff_group FROM employee WHERE id = ?", employee);
+            assertThat(row.get("title")).isEqualTo("Krankenschwester/Krankenpfleger");
+            assertThat(row.get("staff_group")).as("Gruppe fehlt, to be set by PDL").isNull();
+        });
+    }
+
+    @Test
+    void rejectsUnknownGroup() {
         admin.inRollback(jdbc -> {
             UUID home = insertHome(jdbc, "Haus A");
 
             assertThatThrownBy(() -> jdbc.update(
-                    "INSERT INTO employee (home_id, name, qualification) VALUES (?, 'Test, Person', 'ARZT')", home))
+                    "INSERT INTO employee (home_id, name, staff_group) VALUES (?, 'Test, Person', 'ARZT')", home))
                     .isInstanceOf(DataIntegrityViolationException.class);
+        });
+    }
+
+    @Test
+    void contractHasFreeNameAndHoursPerWeekOrYearAsWritten() {
+        admin.inRollback(jdbc -> {
+            UUID home = insertHome(jdbc, "Haus A");
+            UUID employee = jdbc.queryForObject(
+                    "INSERT INTO employee (home_id, name, staff_group) VALUES (?, 'Test, Person', 'SONSTIGE') RETURNING id",
+                    UUID.class, home);
+            jdbc.update("""
+                    INSERT INTO contract (home_id, employee_id, name, hours, period, valid_from)
+                    VALUES (?, ?, 'Minijob', 104.00, 'JAHR', DATE '2026-12-01')""", home, employee);
+
+            var row = jdbc.queryForMap("SELECT name, hours::text AS hours, period FROM contract WHERE employee_id = ?", employee);
+            assertThat(row).containsEntry("name", "Minijob").containsEntry("hours", "104.00").containsEntry("period", "JAHR");
+        });
+    }
+
+    @Test
+    void rejectsUnknownContractPeriod() {
+        admin.inRollback(jdbc -> {
+            UUID home = insertHome(jdbc, "Haus A");
+            UUID employee = jdbc.queryForObject(
+                    "INSERT INTO employee (home_id, name) VALUES (?, 'Test, Person') RETURNING id", UUID.class, home);
+
+            assertThatThrownBy(() -> jdbc.update("""
+                    INSERT INTO contract (home_id, employee_id, name, hours, period, valid_from)
+                    VALUES (?, ?, 'Vollzeit', 40.00, 'MONAT', DATE '2026-12-01')""", home, employee))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        });
+    }
+
+    @Test
+    void shiftCodeMayAllowEveryGroup() {
+        admin.inRollback(jdbc -> {
+            UUID home = insertHome(jdbc, "Haus A");
+            jdbc.update("""
+                    INSERT INTO shift_code (home_id, code, label, category, kind, valid_from, allowed_qualifications)
+                    VALUES (?, 'VW', 'Verwaltung', 'MARKER', 'MARKER', DATE '2026-01-01', '{VERWALTUNG,SONSTIGE}')""", home);
+
+            assertThat(jdbc.queryForObject("SELECT allowed_qualifications::text FROM shift_code WHERE home_id = ?",
+                    String.class, home)).isEqualTo("{VERWALTUNG,SONSTIGE}");
         });
     }
 
@@ -128,6 +185,51 @@ class SchemaMigrationTest {
             assertThatThrownBy(() -> jdbc.update("""
                     INSERT INTO rule (home_id, type, strength, valid_from)
                     VALUES (?, 'MAX_DAYS_IN_ROW', 'SOFT', DATE '2026-01-01')""", home))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        });
+    }
+
+    @Test
+    void splitShiftNeedsBothTimesOfTheSecondRange() {
+        admin.inRollback(jdbc -> {
+            UUID home = insertHome(jdbc, "Haus A");
+            String insert = """
+                    INSERT INTO shift_code (home_id, code, label, category, kind, start_time, end_time,
+                                            start_time_2, end_time_2, hours, valid_from)
+                    VALUES (?, ?, 'Geteilter Dienst', 'GETEILT', 'MAIN', '06:45', '10:45', ?::time, ?::time, 9.75, DATE '2020-01-01')""";
+            jdbc.update(insert, home, "GD", "15:00", "20:45");   // as in the legend: accepted
+
+            assertThatThrownBy(() -> jdbc.update(insert, home, "GD2", "15:00", null))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        });
+    }
+
+    @Test
+    void newCodeIsActiveAndQualificationsAndBuildingAreNotSet() {
+        admin.inRollback(jdbc -> {
+            UUID home = insertHome(jdbc, "Haus A");
+            jdbc.update("""
+                    INSERT INTO shift_code (home_id, code, label, category, kind, valid_from)
+                    VALUES (?, 'Besprechung', 'Besprechung', 'MARKER', 'MARKER', DATE '2020-01-01')""", home);
+
+            var row = jdbc.queryForMap("SELECT active, allowed_qualifications, building_id, all_buildings, break_min "
+                    + "FROM shift_code WHERE home_id = ?", home);
+            assertThat(row).containsEntry("active", true).containsEntry("all_buildings", false);
+            assertThat(row.get("allowed_qualifications")).as("to be set by PDL").isNull();
+            assertThat(row.get("building_id")).as("to be set by PDL").isNull();
+            assertThat(row.get("break_min")).as("no pause in the legend").isNull();
+        });
+    }
+
+    @Test
+    void codeCannotBeForOneAndAllBuildingsAtOnce() {
+        admin.inRollback(jdbc -> {
+            UUID home = insertHome(jdbc, "Haus A");
+            UUID building = insertBuilding(jdbc, home, "AB");
+
+            assertThatThrownBy(() -> jdbc.update("""
+                    INSERT INTO shift_code (home_id, code, label, category, kind, valid_from, building_id, all_buildings)
+                    VALUES (?, 'F6', 'Frühdienst', 'FRUEH', 'MAIN', DATE '2020-01-01', ?, true)""", home, building))
                     .isInstanceOf(DataIntegrityViolationException.class);
         });
     }

@@ -128,17 +128,14 @@ final class MediFoxExcelWriter {
             text(sheet, r, 1 + c, legendHeaders[c], header);
         }
         r++;
-        for (ShiftCode code : FakeLegend.ALL) {
+        for (ShiftCode code : CsvLegend.ALL) {
             text(sheet, r, 1, code.code(), plainCell);
             text(sheet, r, 2, code.label(), plainCell);
-            text(sheet, r, 3, code.hasTimes() ? code.start().toString() : "", plainCell);
-            text(sheet, r, 4, code.hasTimes() ? code.end().toString() : "", plainCell);
-            numberCell(sheet, r, 5, code.breakMinutes(), plainCell);
-            if (code.hours() != null) {
-                numberCell(sheet, r, 6, code.hours(), number);
-            } else {
-                text(sheet, r, 6, "Tagessoll", plainCell);
-            }
+            // Legend values exactly as written in docs/shift-codes.csv (GD has two time ranges).
+            text(sheet, r, 3, code.startText(), plainCell);
+            text(sheet, r, 4, code.endText(), plainCell);
+            text(sheet, r, 5, code.breakText(), plainCell);
+            text(sheet, r, 6, code.hoursText(), plainCell);
             r++;
         }
         text(sheet, r + 1, 1, "Ort: AB = Altbau, NB = Neubau", null);
@@ -152,7 +149,7 @@ final class MediFoxExcelWriter {
     }
 
     private CellStyle styleFor(Entry e) {
-        if (e.code() == FakeLegend.WF) {
+        if (e.code() == CsvLegend.WF) {
             return wishStyle;
         }
         return categoryStyles.getOrDefault(e.code().category(), plainCell);

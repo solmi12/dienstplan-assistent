@@ -5,11 +5,11 @@ import static de.dienstplan.rules.TestPlan.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+/** Codes and times from the real legend (see TestPlan). */
 class RestTimeRuleTest {
 
     private final RestTimeRule rule = new RestTimeRule();
@@ -21,7 +21,7 @@ class RestTimeRuleTest {
 
     @Test
     void spaetThenFruehNextMorningIsTooShort() {
-        // S ends Wed 21:15, F6 starts Thu 06:15 -> 9 h
+        // S ends Wed 20:45, F6 starts Thu 06:15 -> 9.5 h
         List<Violation> violations = check(plan("2026-12-01", "2026-12-07")
                 .assign(tom, "2026-12-02", S).assign(tom, "2026-12-03", F6));
 
@@ -31,7 +31,7 @@ class RestTimeRuleTest {
             assertThat(v.date()).isEqualTo(LocalDate.parse("2026-12-03"));
             assertThat(v.employeeId()).isEqualTo(tom.id());
             assertThat(v.message()).isEqualTo(
-                    "Tom Test: nur 9 h Ruhezeit zwischen S (Mi 02.12.) und F6 (Do 03.12.), mindestens 11 h");
+                    "Tom Test: nur 9,5 h Ruhezeit zwischen S (Mi 02.12.) und F6 (Do 03.12.), mindestens 11 h");
         });
     }
 
@@ -45,10 +45,9 @@ class RestTimeRuleTest {
 
     @Test
     void exactlyElevenHoursIsAllowed() {
-        ShiftCode early = TestPlan.code("F", "Früh", Category.FRUEH, "08:15", "14:00", "5.25", true, ALL, false);
-        // S ends 21:15, next start 08:15 -> exactly 11 h
+        // NFK Wed ends Thu 06:45, S2 starts Thu 17:45 -> exactly 11 h
         assertThat(check(plan("2026-12-01", "2026-12-07")
-                .assign(tom, "2026-12-02", S).assign(tom, "2026-12-03", early))).isEmpty();
+                .assign(tom, "2026-12-02", NFK).assign(tom, "2026-12-03", S2))).isEmpty();
     }
 
     @Test
@@ -59,7 +58,7 @@ class RestTimeRuleTest {
 
     @Test
     void nightsInARowAreFine() {
-        // N ends 06:45, next N starts 20:45 -> 14 h
+        // N ends 06:45, next N starts 20:00 -> 13.25 h
         assertThat(check(plan("2026-12-01", "2026-12-07")
                 .assign(tom, "2026-12-02", N).assign(tom, "2026-12-03", N).assign(tom, "2026-12-04", N))).isEmpty();
     }
@@ -73,24 +72,58 @@ class RestTimeRuleTest {
     }
 
     @Test
-    void administrationAndSchoolCountAsWorkingTime() {
-        // SLa ends 21:30, A1 starts 08:00 -> 10.5 h
+    void administrationCountsAsWorkingTime() {
+        // SLa ends 21:30, A3 starts 08:00 -> 10.5 h
         assertThat(check(plan("2026-12-01", "2026-12-07")
-                .assign(tom, "2026-12-02", SLA).assign(tom, "2026-12-03", A1))).hasSize(1);
+                .assign(tom, "2026-12-02", SLA).assign(tom, "2026-12-03", A3))).hasSize(1);
     }
 
     @Test
-    void daysWithoutTimesAreIgnored() {
-        // S, then Urlaub and Frei, then F6 two days later: no rest problem
+    void entriesWithoutPaidHoursAreNotWorkingTime() {
+        // UR has times 08:00-08:00 in the legend but no hours: a night before it is no rest problem
         assertThat(check(plan("2026-12-01", "2026-12-07")
-                .assign(tom, "2026-12-02", S).assign(tom, "2026-12-03", UR)
-                .assign(tom, "2026-12-04", X).assign(tom, "2026-12-05", F6))).isEmpty();
+                .assign(tom, "2026-12-02", N).assign(tom, "2026-12-03", UR))).isEmpty();
+        // X (12:00-12:00, no hours) between two shifts does not count either
+        assertThat(check(plan("2026-12-01", "2026-12-07")
+                .assign(tom, "2026-12-02", S).assign(tom, "2026-12-03", X).assign(tom, "2026-12-04", F6))).isEmpty();
+    }
+
+    @Test
+    void gapInsideASplitShiftIsNotRestTime() {
+        // GD 06:45-10:45 | 15:00-20:45: the 4 h 15 min in between are a break, not rest time
+        assertThat(check(plan("2026-12-01", "2026-12-07").assign(tom, "2026-12-02", GD))).isEmpty();
+    }
+
+    @Test
+    void splitShiftEndsWithItsSecondRange() {
+        // GD ends Wed 20:45, F6 starts Thu 06:15 -> 9.5 h
+        assertThat(check(plan("2026-12-01", "2026-12-07")
+                .assign(tom, "2026-12-02", GD).assign(tom, "2026-12-03", F6)))
+                .singleElement().extracting(Violation::message).asString()
+                .isEqualTo("Tom Test: nur 9,5 h Ruhezeit zwischen GD (Mi 02.12.) und F6 (Do 03.12.), mindestens 11 h");
+    }
+
+    @Test
+    void splitShiftStartsWithItsFirstRange() {
+        // S ends Tue 20:45, GD starts Wed 06:45 -> 10 h
+        assertThat(check(plan("2026-12-01", "2026-12-07")
+                .assign(tom, "2026-12-01", S).assign(tom, "2026-12-02", GD)))
+                .singleElement().extracting(Violation::message).asString().contains("nur 10 h Ruhezeit");
+    }
+
+    @Test
+    void twoEntriesOnOneDayAreOneWorkingDay() {
+        // F6 and S13 on the same day: the afternoon gap is not rest; the next day is measured from S13's end
+        // S13 ends Wed 21:15, F6 Thu 06:15 -> 9 h
+        assertThat(check(plan("2026-12-01", "2026-12-07")
+                .assign(tom, "2026-12-02", F6).assign(tom, "2026-12-02", S13).assign(tom, "2026-12-03", F6)))
+                .singleElement().extracting(Violation::message).asString()
+                .contains("nur 9 h Ruhezeit zwischen S13 (Mi 02.12.) und F6 (Do 03.12.)");
     }
 
     @Test
     void eachPersonIsCheckedSeparately() {
         Employee anna = employee("Anna Test", HELFER, AB);
-        // Tom works S, Anna works F6 next morning: different people, no problem
         assertThat(check(plan("2026-12-01", "2026-12-07")
                 .assign(tom, "2026-12-02", S).assign(anna, "2026-12-03", F6))).isEmpty();
     }
@@ -102,11 +135,5 @@ class RestTimeRuleTest {
         assertThat(rule.check(plan.build(), RuleSettings.defaults())).isEmpty();
         assertThat(rule.check(plan.build(), RuleSettings.defaults().withRestTimeHours(17)))
                 .singleElement().extracting(Violation::message).asString().endsWith("mindestens 17 h");
-    }
-
-    @Test
-    void shiftCodeEndingAfterMidnightEndsNextDay() {
-        assertThat(N.endOn(LocalDate.parse("2026-12-02"))).isEqualTo(LocalDate.parse("2026-12-03").atTime(LocalTime.of(6, 45)));
-        assertThat(S.endOn(LocalDate.parse("2026-12-02"))).isEqualTo(LocalDate.parse("2026-12-02").atTime(LocalTime.of(21, 15)));
     }
 }

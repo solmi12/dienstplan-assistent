@@ -66,7 +66,7 @@ class FakeDataGeneratorTest {
         }
         assertThat(fixed).isNotEmpty().allMatch(Entry::locked);
         assertThat(fixed).extracting(Entry::code)
-                .contains(FakeLegend.UR, FakeLegend.SCH, FakeLegend.FW);
+                .contains(CsvLegend.UR, CsvLegend.ABS, CsvLegend.FW);
     }
 
     @Test
@@ -90,7 +90,7 @@ class FakeDataGeneratorTest {
 
         assertThat(result.expected()).extracting(Violation::type).containsExactlyInAnyOrder(
                 Violation.Type.REST_TIME, Violation.Type.MIN_FACHKRAFT,
-                Violation.Type.MIN_STAFF, Violation.Type.QUALIFICATION);
+                Violation.Type.MIN_STAFF, Violation.Type.BUILDING);
         assertThat(PlanCheck.check(result.plan())).containsExactlyInAnyOrderElementsOf(result.expected());
         assertThat(PlanCheck.check(clean)).as("clean plan stays untouched").isEmpty();
     }
@@ -127,7 +127,10 @@ class FakeDataGeneratorTest {
                     legendCodes.add(b);
                 }
             }
-            assertThat(legendCodes).contains("F6", "SLa", "NFK", "N", "UR", "WF", "X");
+            assertThat(legendCodes).containsAll(CsvLegend.ALL.stream().map(ShiftCode::code).toList());
+            assertThat(legendCodes).contains("GD");
+            // only confirmed codes appear
+            assertThat(legendCodes).containsAll(db.devdata.LegendCsv.confirmedRows().stream().map(db.devdata.LegendCsv.Row::code).toList());
         }
     }
 }

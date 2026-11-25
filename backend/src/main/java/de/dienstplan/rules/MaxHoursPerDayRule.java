@@ -9,7 +9,7 @@ import java.util.TreeMap;
 
 /**
  * ArbZG: at most {@link RuleSettings#maxHoursPerDay()} working hours per person and day, using the
- * hours from the legend. A night shift counts on the day it starts. Urlaub (no hours) is not work.
+ * hours from the legend. A night shift counts on the day it starts. Codes without hours are not work.
  */
 final class MaxHoursPerDayRule implements Rule {
 
@@ -21,7 +21,7 @@ final class MaxHoursPerDayRule implements Rule {
         for (Employee employee : plan.employees()) {
             Map<LocalDate, BigDecimal> hoursPerDay = new TreeMap<>();
             for (Assignment a : plan.assignmentsOf(employee)) {
-                if (a.code().hasTimes() && a.code().hours() != null) {
+                if (a.code().isWorkingTime()) {
                     hoursPerDay.merge(a.date(), a.code().hours(), BigDecimal::add);
                 }
             }

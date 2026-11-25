@@ -5,6 +5,7 @@ enum ShiftCategory {
     FRUEH("Früh"),
     SPAET("Spät"),
     NACHT("Nacht"),
+    GETEILT("Geteilt"),
     VERWALTUNG("Verwaltung"),
     SCHULE("Schule"),
     ABWESEND("Abwesend"),

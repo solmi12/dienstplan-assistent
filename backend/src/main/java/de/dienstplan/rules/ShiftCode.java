@@ -3,38 +3,54 @@ package de.dienstplan.rules;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
+import java.util.List;
 import java.util.Set;
 
 /**
  * One legend entry as the rules see it. Hours are taken from the legend, never recalculated.
  *
- * @param hours         paid hours; null = the worker's daily target (Urlaub), not working time
- * @param countsForCare counts towards a shift's staffing (A1, AD, QB ... do not)
- * @param allowed       who may work it
+ * @param times         one range, two for split shifts (GD 06:45-10:45 | 15:00-20:45), or none
+ * @param hours         paid hours as written; null = the legend shows no hours (X, WF, UR, FW, ...)
+ * @param countsForCare counts towards a shift's staffing (administration codes do not)
+ * @param allowed       who may work it; null = not set yet ("to be set by PDL")
  * @param locked        fixed entry (Urlaub, Schule, Fortbildung)
  */
-public record ShiftCode(String code, String label, Category category, LocalTime start, LocalTime end,
-                        BigDecimal hours, boolean countsForCare, Set<QualificationGroup> allowed, boolean locked) {
+public record ShiftCode(String code, String label, Category category, List<TimeRange> times, BigDecimal hours,
+                        boolean countsForCare, Set<QualificationGroup> allowed, boolean locked) {
 
     public ShiftCode {
-        if ((start == null) != (end == null)) {
-            throw new IllegalArgumentException(code + ": start and end must both be set or both be empty");
-        }
-        allowed = Set.copyOf(allowed);
+        times = List.copyOf(times);
+        allowed = allowed == null ? null : Set.copyOf(allowed);
     }
 
-    /** A code with times is working time (shifts, administration, school); UR, X, WF have none. */
-    public boolean hasTimes() {
-        return start != null;
+    /**
+     * Working time = a code with times AND paid hours. Day entries like X or WF (12:00-12:00) or
+     * UR (08:00-08:00) have times in the legend but no hours, so they are not working time.
+     */
+    public boolean isWorkingTime() {
+        return !times.isEmpty() && hours != null;
     }
 
+    /** Start of the first range on the given day. */
     public LocalDateTime startOn(LocalDate day) {
-        return day.atTime(start);
+        return day.atTime(times.getFirst().start());
     }
 
-    /** Shifts that end at or before their start time (nights) end on the next day. */
+    /** End of the last range. A range that ends at or before its start (night) ends the next day. */
     public LocalDateTime endOn(LocalDate day) {
-        return end.isAfter(start) ? day.atTime(end) : day.plusDays(1).atTime(end);
+        LocalDateTime cursor = startOn(day);
+        LocalDateTime end = cursor;
+        for (TimeRange range : times) {
+            LocalDateTime start = cursor.toLocalDate().atTime(range.start());
+            if (start.isBefore(cursor)) {
+                start = start.plusDays(1);
+            }
+            end = start.toLocalDate().atTime(range.end());
+            if (!end.isAfter(start)) {
+                end = end.plusDays(1);
+            }
+            cursor = end;
+        }
+        return end;
     }
 }

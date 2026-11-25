@@ -36,9 +36,6 @@ final class PlanCheck {
                 if (e == null) {
                     continue;
                 }
-                if (e.code().fachkraftOnly() && !w.isFachkraft()) {
-                    found.add(Violation.qualification(w, day, e.code()));
-                }
                 if (e.building() != null && !w.buildings().contains(e.building())) {
                     found.add(Violation.building(w, day, e));
                 }
@@ -56,7 +53,7 @@ final class PlanCheck {
 
     /** Hours between the end of the first entry and the start of the second; null if either has no times. */
     static Double restHours(Entry first, LocalDate firstDay, Entry second, LocalDate secondDay) {
-        if (first == null || second == null || !first.code().hasTimes() || !second.code().hasTimes()) {
+        if (first == null || second == null || !first.code().isWorkingTime() || !second.code().isWorkingTime()) {
             return null;
         }
         return Duration.between(first.code().endOn(firstDay), second.code().startOn(secondDay)).toMinutes() / 60.0;

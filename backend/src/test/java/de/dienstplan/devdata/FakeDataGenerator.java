@@ -1,6 +1,6 @@
 package de.dienstplan.devdata;
 
-import static de.dienstplan.devdata.FakeLegend.*;
+import static de.dienstplan.devdata.CsvLegend.*;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -66,7 +66,7 @@ final class FakeDataGenerator {
         for (int i = 0; i < azubis.length && i + 1 < mondays.size(); i++) {
             LocalDate monday = mondays.get(i + 1);
             for (int d = 0; d < 5; d++) {
-                setIfEmpty(FakeWorkers.byId(azubis[i]), monday.plusDays(d), Entry.fixed(SCH));
+                setIfEmpty(FakeWorkers.byId(azubis[i]), monday.plusDays(d), Entry.fixed(ABS));
             }
         }
 
@@ -74,7 +74,7 @@ final class FakeDataGenerator {
         setIfEmpty(FakeWorkers.byId(7), nth(DayOfWeek.WEDNESDAY, 2), Entry.fixed(FW));
         setIfEmpty(FakeWorkers.byId(22), nth(DayOfWeek.THURSDAY, 3), Entry.fixed(FW));
 
-        // Administration: PDL every weekday, stellv. PDL Mon/Wed (A1) and Fri (QB), WBL on Tuesday.
+        // Administration (test choice): PDL every weekday, stellv. PDL Mon/Wed (A3) and Fri (QB), WBL on Tuesday.
         for (LocalDate day : days) {
             DayOfWeek dow = day.getDayOfWeek();
             if (FakePlan.isWeekend(day)) {
@@ -82,10 +82,10 @@ final class FakeDataGenerator {
             }
             for (Worker w : plan.workers()) {
                 ShiftCode admin = switch (w.qualification()) {
-                    case PDL -> A1;
-                    case STELLV_PDL -> dow == DayOfWeek.MONDAY || dow == DayOfWeek.WEDNESDAY ? A1
+                    case PDL -> A3;
+                    case STELLV_PDL -> dow == DayOfWeek.MONDAY || dow == DayOfWeek.WEDNESDAY ? A3
                             : dow == DayOfWeek.FRIDAY ? QB : null;
-                    case WBL -> dow == DayOfWeek.TUESDAY ? A1 : null;
+                    case WBL -> dow == DayOfWeek.TUESDAY ? A3 : null;
                     default -> null;
                 };
                 if (admin != null) {
@@ -148,7 +148,7 @@ final class FakeDataGenerator {
                     Worker best = null;
                     double bestScore = Double.MAX_VALUE;
                     for (Worker w : plan.workers()) {
-                        boolean fitsSoll = plan.istHours(w) + code.paidHours(w) <= plan.sollHours(w);
+                        boolean fitsSoll = plan.istHours(w) + code.paidHours() <= plan.sollHours(w);
                         if (fitsSoll && isAllowed(w, extra, day)) {
                             double score = score(w, extra, day);
                             if (score < bestScore) {
@@ -178,7 +178,7 @@ final class FakeDataGenerator {
         }
         for (Building b : Building.values()) {
             slots.add(new Slot(F6, b, false));
-            slots.add(new Slot(weekend ? F6 : F8, b, false));
+            slots.add(new Slot(weekend ? F6 : F1, b, false));
             slots.add(new Slot(SLA, b, false));
         }
         return slots;
@@ -210,12 +210,12 @@ final class FakeDataGenerator {
 
         return plan.get(w, day) == null
                 && w.duty() == (night ? Worker.Duty.NIGHT : Worker.Duty.DAY)
-                && (!slot.needsFachkraft() && !slot.code().fachkraftOnly() || w.isFachkraft())
+                && (!slot.needsFachkraft() || w.isFachkraft())
                 && w.buildings().contains(building)
                 && (restBefore == null || restBefore >= PlanCheck.MIN_REST_HOURS)
                 && (restAfter == null || restAfter >= PlanCheck.MIN_REST_HOURS)
                 && daysInRow <= (night ? MAX_NIGHTS_IN_ROW : MAX_DAYS_IN_ROW)
-                && plan.istHours(w) + slot.code().paidHours(w) <= plan.sollHours(w) + MAX_HOURS_OVER_SOLL;
+                && plan.istHours(w) + slot.code().paidHours() <= plan.sollHours(w) + MAX_HOURS_OVER_SOLL;
     }
 
     /** Lower is better: furthest from Soll first, home building, blocks of the same shift, a bit of chance. */
@@ -253,7 +253,7 @@ final class FakeDataGenerator {
     }
 
     private static boolean isWorking(Entry e) {
-        return e != null && e.code().hasTimes();
+        return e != null && e.code().isWorkingTime();
     }
 
     // ---- 3. everything else is free ---------------------------------------------------------

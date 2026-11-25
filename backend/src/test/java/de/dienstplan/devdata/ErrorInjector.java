@@ -1,6 +1,6 @@
 package de.dienstplan.devdata;
 
-import static de.dienstplan.devdata.FakeLegend.*;
+import static de.dienstplan.devdata.CsvLegend.*;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -22,7 +22,7 @@ final class ErrorInjector {
         expected.add(restTimeTooShort(plan, 3));
         expected.add(noFachkraftInFrueh(plan, 10));
         expected.add(understaffedSpaet(plan, 17));
-        expected.add(helferOnFachkraftNight(plan, 24));
+        expected.add(wrongBuilding(plan, 24));
         return new Result(plan, expected);
     }
 
@@ -86,28 +86,29 @@ final class ErrorInjector {
         throw new IllegalStateException("No place found for an understaffing error");
     }
 
-    /** Night: the Fachkraft and a Helfer swap codes, so a Helfer works NFK. */
-    private static Violation helferOnFachkraftNight(FakePlan plan, int fromDay) {
+    /**
+     * Someone who may only work in Altbau is put into the Neubau for the same shift. Only where the
+     * Altbau shift has more than its minimum and keeps a Fachkraft, so this is the only violation.
+     */
+    private static Violation wrongBuilding(FakePlan plan, int fromDay) {
         for (LocalDate day : daysFrom(plan, fromDay)) {
-            Worker fachkraft = null;
-            Worker helfer = null;
-            for (Worker w : plan.workers()) {
-                Entry e = plan.get(w, day);
-                if (e != null && e.code() == NFK) {
-                    fachkraft = w;
-                } else if (e != null && e.code() == N && !w.isFachkraft()) {
-                    helfer = w;
+            for (ShiftCategory category : new ShiftCategory[] {ShiftCategory.FRUEH, ShiftCategory.SPAET}) {
+                Requirement r = FakeStaffing.find(category, Building.AB);
+                List<Worker> staff = onDuty(plan, day, r).toList();
+                long fachkraefte = staff.stream().filter(Worker::isFachkraft).count();
+                if (staff.size() <= r.minTotal(day)) {
+                    continue;
+                }
+                for (Worker w : staff) {
+                    if (!w.buildings().contains(Building.NB) && (!w.isFachkraft() || fachkraefte > r.minFachkraft())) {
+                        Entry moved = Entry.planned(plan.get(w, day).code(), Building.NB);
+                        plan.set(w, day, moved);
+                        return Violation.building(w, day, moved);
+                    }
                 }
             }
-            if (fachkraft != null && helfer != null
-                    && fachkraft.buildings().contains(plan.get(helfer, day).building())) {
-                Building helferBuilding = plan.get(helfer, day).building();
-                plan.set(fachkraft, day, Entry.planned(N, helferBuilding));
-                plan.set(helfer, day, Entry.planned(NFK, helferBuilding));
-                return Violation.qualification(helfer, day, NFK);
-            }
         }
-        throw new IllegalStateException("No place found for a qualification error");
+        throw new IllegalStateException("No place found for a building error");
     }
 
     private static List<LocalDate> daysFrom(FakePlan plan, int fromDay) {

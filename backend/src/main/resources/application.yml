@@ -11,6 +11,9 @@ spring:
     url: ${DB_URL}
     username: ${DB_APP_USER:dienstplan_app}
     password: ${DB_APP_PASSWORD}
+  mvc:
+    problemdetails:
+      enabled: true            # errors as JSON (RFC 9457) with a readable "detail" text
   jpa:
     open-in-view: false        # no lazy DB access from web layer
     hibernate:
@@ -50,3 +53,6 @@ spring:
       on-profile: dev
   flyway:
     locations: classpath:db/migration,classpath:db/devdata
+    # Dev seed files may be removed later (e.g. the invented legend, removed 2026-11-25).
+    # Without this, Flyway refuses to start because the dev DB remembers running them.
+    ignore-migration-patterns: "*:missing"

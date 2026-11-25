@@ -116,7 +116,7 @@ class RowLevelSecurityTest {
             setHome(app, homeA);
 
             assertThatThrownBy(() -> execute(app,
-                    "INSERT INTO employee (home_id, name, qualification) VALUES ('" + homeB + "', 'Fremd, Fritz', 'AZUBI')"))
+                    "INSERT INTO employee (home_id, name, staff_group) VALUES ('" + homeB + "', 'Fremd, Fritz', 'AZUBI')"))
                     .isInstanceOf(SQLException.class).hasMessageContaining("row-level security");
         }
     }
@@ -174,7 +174,7 @@ class RowLevelSecurityTest {
 
     private UUID insertEmployee(UUID home, String name) {
         return admin.queryForObject(
-                "INSERT INTO employee (home_id, name, qualification) VALUES (?, ?, 'PFLEGEFACHKRAFT') RETURNING id",
+                "INSERT INTO employee (home_id, name, staff_group) VALUES (?, ?, 'FACHKRAFT') RETURNING id",
                 UUID.class, home, name);
     }
 

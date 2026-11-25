@@ -176,6 +176,19 @@
 	</dependencyManagement>
 
 	<build>
+		<resources>
+			<resource>
+				<directory>src/main/resources</directory>
+			</resource>
+			<!-- The real legend lives in docs/ (the only source); put it on the classpath as legend/shift-codes.csv. -->
+			<resource>
+				<directory>${project.basedir}/../docs</directory>
+				<includes>
+					<include>shift-codes.csv</include>
+				</includes>
+				<targetPath>legend</targetPath>
+			</resource>
+		</resources>
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
