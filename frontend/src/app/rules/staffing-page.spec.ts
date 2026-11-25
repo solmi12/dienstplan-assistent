@@ -42,7 +42,7 @@ describe('StaffingPage', () => {
     fixture = TestBed.createComponent(StaffingPage);
     fixture.detectChanges();
     httpMock.expectOne(url).flush(lines);
-    httpMock.expectOne(`${TEST_SETTINGS.apiUrl}/buildings`).flush(TEST_BUILDINGS);
+    httpMock.expectOne((r) => r.url === `${TEST_SETTINGS.apiUrl}/buildings` && r.params.get("includeInactive") === "true").flush(TEST_BUILDINGS);
     await fixture.whenStable();
   }
 

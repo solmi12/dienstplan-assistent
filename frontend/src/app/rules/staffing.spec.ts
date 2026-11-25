@@ -1,4 +1,4 @@
-import { TEST_BUILDINGS } from '../testing/test-employees';
+import { TEST_BUILDINGS, station } from '../testing/test-employees';
 import { StaffingCells, StaffingLine, rowKey, sameGrid, stationTables, toGrid, toLines, validateGrid } from './staffing';
 
 const cells = (o: Partial<StaffingCells> = {}): StaffingCells => ({
@@ -14,6 +14,14 @@ describe('stationTables', () => {
   it('shows every station, then all stations together', () => {
     expect(tables.map((t) => t.name)).toEqual(['Altbau (AB)', 'Neubau (NB)', 'Alle Stationen zusammen']);
     expect(tables[2].id).toBeNull();
+  });
+
+  it('shows an inactive station only while it still has numbers (so saving never drops them)', () => {
+    const old = station({ id: 'b9', code: 'ALT', name: 'Alte Station', active: false });
+    expect(stationTables([...TEST_BUILDINGS, old]).map((t) => t.id)).toEqual(['b1', 'b2', null]);
+    expect(stationTables([...TEST_BUILDINGS, old], [{ buildingId: 'b9' }]).map((t) => t.name)).toContain(
+      'Alte Station (ALT) – inaktiv',
+    );
   });
 });
 

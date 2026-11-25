@@ -36,7 +36,7 @@ describe('EmployeesPage', () => {
 
   /** Answers the open requests and waits until the page is rendered. */
   async function answer(people: object[], buildings = TEST_BUILDINGS) {
-    httpMock.expectOne(`${TEST_SETTINGS.apiUrl}/buildings`).flush(buildings);
+    httpMock.expectOne((r) => r.url === `${TEST_SETTINGS.apiUrl}/buildings` && r.params.get("includeInactive") === "true").flush(buildings);
     httpMock.expectOne((r) => r.url === url).flush(people);
     await fixture.whenStable();
   }
@@ -98,14 +98,14 @@ describe('EmployeesPage', () => {
   });
 
   it('explains a missing permission (403) instead of a connection error', async () => {
-    httpMock.expectOne(`${TEST_SETTINGS.apiUrl}/buildings`).flush('no', { status: 403, statusText: 'Forbidden' });
+    httpMock.expectOne((r) => r.url === `${TEST_SETTINGS.apiUrl}/buildings` && r.params.get("includeInactive") === "true").flush('no', { status: 403, statusText: 'Forbidden' });
     httpMock.expectOne((r) => r.url === url).flush('no', { status: 403, statusText: 'Forbidden' });
     await fixture.whenStable();
     expect(el().querySelector('.state-title')?.textContent).toContain('Keine Berechtigung');
   });
 
   it('offers a retry when loading fails', async () => {
-    httpMock.expectOne(`${TEST_SETTINGS.apiUrl}/buildings`).flush([]);
+    httpMock.expectOne((r) => r.url === `${TEST_SETTINGS.apiUrl}/buildings` && r.params.get("includeInactive") === "true").flush([]);
     httpMock.expectOne((r) => r.url === url).flush('down', { status: 503, statusText: 'Service Unavailable' });
     await fixture.whenStable();
     expect(el().querySelector('.state-title')?.textContent).toContain('konnten nicht geladen werden');

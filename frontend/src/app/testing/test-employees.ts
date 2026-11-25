@@ -25,6 +25,11 @@ export function employee(overrides: Partial<Employee>): Employee {
 
 /** Invented buildings for tests. */
 export const TEST_BUILDINGS: Building[] = [
-  { id: 'b1', code: 'AB', name: 'Altbau' },
-  { id: 'b2', code: 'NB', name: 'Neubau' },
+  { id: 'b1', code: 'AB', name: 'Altbau', active: true, staffingMissing: false },
+  { id: 'b2', code: 'NB', name: 'Neubau', active: true, staffingMissing: false },
 ];
+
+/** An invented station for tests; override any field. */
+export function station(overrides: Partial<Building>): Building {
+  return { id: 'b9', code: 'TS', name: 'Teststation', active: true, staffingMissing: false, ...overrides };
+}

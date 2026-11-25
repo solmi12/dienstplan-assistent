@@ -1,0 +1,60 @@
+<dialog #dialog class="drawer" aria-labelledby="form-title" (close)="closed.emit()">
+  <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <header class="top">
+      <h2 id="form-title">{{ station() ? 'Station ' + station()!.code + ' bearbeiten' : 'Neue Station' }}</h2>
+      <button type="button" class="btn ghost icon" (click)="close()" aria-label="Schließen">
+        <app-icon name="close" />
+      </button>
+    </header>
+
+    <div class="body">
+      <div class="row">
+        <label class="field short">
+          Kürzel
+          <input formControlName="code" maxlength="10" autocomplete="off" placeholder="z. B. AB" [attr.aria-invalid]="!!errorOf('code')" />
+          @if (errorOf('code'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        </label>
+        <label class="field">
+          Name
+          <input formControlName="name" maxlength="100" placeholder="z. B. Altbau" [attr.aria-invalid]="!!errorOf('name')" />
+          @if (errorOf('name'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        </label>
+      </div>
+      <span class="hint">Das Kürzel steht so im Dienstplan hinter dem Dienst, z. B. „F6 AB“.</span>
+
+      @if (station(); as s) {
+        @if (s.active) {
+          <p class="note">
+            Deaktivieren: Die Station wird nicht mehr zur Auswahl angeboten, alte Pläne behalten sie. Nicht möglich
+            für die letzte aktive Station oder solange sie Stammstation von aktiven Mitarbeitenden ist.
+          </p>
+        }
+      }
+
+      @if (serverError(); as e) {
+        <p class="server-error" role="alert">{{ e }}</p>
+      }
+    </div>
+
+    <footer class="bottom">
+      <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? 'Speichert …' : 'Speichern' }}</button>
+      @if (station(); as s) {
+        <button
+          type="button"
+          class="btn"
+          [class.danger]="s.active"
+          [class.armed]="confirmDeactivate()"
+          [disabled]="busy()"
+          (click)="toggleActive()"
+        >
+          {{ s.active ? (confirmDeactivate() ? 'Wirklich deaktivieren?' : 'Deaktivieren') : 'Wieder aktivieren' }}
+        </button>
+      }
+      <button type="button" class="btn ghost" (click)="close()">Abbrechen</button>
+    </footer>
+  </form>
+</dialog>

@@ -33,12 +33,16 @@ export interface Employee {
   needsSetup: boolean;
 }
 
-/** GET /api/buildings (backend BuildingDto) */
+/** A station (technical name "building", always shown as "Station"). GET /api/buildings (backend StationDto). */
 export interface Building {
   id: string;
-  /** Short code as on the plan, e.g. "AB" */
+  /** Short code as in the plan cells, e.g. "AB" */
   code: string;
   name: string;
+  /** false = no longer used: hidden from selection, kept in old plans */
+  active: boolean;
+  /** true = no staffing numbers for this station yet ("Besetzung fehlt") */
+  staffingMissing: boolean;
 }
 
 export const GROUP_LABELS: Record<StaffGroup, string> = {

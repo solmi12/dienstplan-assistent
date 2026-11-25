@@ -48,10 +48,16 @@ export function rowKey(stationId: string | null, shift: StaffingShift): string {
   return `${stationId ?? ''}|${shift}`;
 }
 
-/** The tables to show: every station, then "Alle Stationen zusammen" (like the backend sorts). */
-export function stationTables(buildings: Building[]): StationTable[] {
+/**
+ * The tables to show: every active station, then "Alle Stationen zusammen" (like the backend sorts).
+ * An inactive station only appears while it still has saved numbers, so saving never drops them silently.
+ */
+export function stationTables(buildings: Building[], lines: Pick<StaffingLine, 'buildingId'>[] = []): StationTable[] {
+  const withNumbers = new Set(lines.map((l) => l.buildingId));
   return [
-    ...buildings.map((b) => ({ id: b.id, name: `${b.name} (${b.code})` })),
+    ...buildings
+      .filter((b) => b.active || withNumbers.has(b.id))
+      .map((b) => ({ id: b.id, name: `${b.name} (${b.code})${b.active ? '' : ' – inaktiv'}` })),
     { id: null, name: 'Alle Stationen zusammen' },
   ];
 }

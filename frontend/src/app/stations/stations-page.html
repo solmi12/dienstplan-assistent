@@ -1,0 +1,70 @@
+<app-rules-tabs />
+
+<header class="head rise-in">
+  <div>
+    <h1>Stationen</h1>
+    <p class="intro">Die Stationen Ihres Hauses. Das Kürzel steht im Dienstplan hinter dem Dienst, z. B. „F6 AB“.</p>
+  </div>
+  <div class="controls">
+    @if (user.isPdl()) {
+      <button type="button" class="btn primary" (click)="editing.set('new')">
+        <app-icon name="plus" [size]="18" /> Neue Station
+      </button>
+    }
+    <label class="switch">
+      <input type="checkbox" [checked]="showInactive()" (change)="toggleInactive($event)" />
+      <span class="track" aria-hidden="true"></span>
+      Inaktive anzeigen
+    </label>
+  </div>
+</header>
+
+@if (stations.isLoading()) {
+  <p class="state" aria-busy="true">Stationen werden geladen …</p>
+} @else if (forbidden()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Keine Berechtigung</p>
+    <p>Die Stationen sehen nur PDL und Wohnbereichsleitung.</p>
+  </section>
+} @else if (stations.error()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Die Stationen konnten nicht geladen werden.</p>
+    <p>Bitte prüfen Sie die Verbindung zum Server.</p>
+    <button type="button" (click)="stations.reload()">Erneut versuchen</button>
+  </section>
+} @else {
+  @if (missingStaffing(); as n) {
+    <p class="setup-hint rise-in" role="note">
+      Bei <strong>{{ n }} {{ n === 1 ? 'Station' : 'Stationen' }}</strong> fehlt noch die Besetzung. Ohne Zahlen wird dort
+      nicht geprüft, ob genug Personal da ist. <a routerLink="/regeln/besetzung">Zur Besetzung</a>
+    </p>
+  }
+  <ul class="list rise-in">
+    @for (s of stations.value() ?? []; track s.id) {
+      <li class="row" [class.off]="!s.active">
+        <span class="chip">{{ s.code }}</span>
+        <span class="name">{{ s.name }}</span>
+        <span class="tags">
+          @if (!s.active) {
+            <span class="tag">inaktiv</span>
+          } @else if (s.staffingMissing) {
+            <a class="tag setup" routerLink="/regeln/besetzung" title="Zahlen für diese Station festlegen">Besetzung fehlt</a>
+          }
+        </span>
+        @if (user.isPdl()) {
+          <button type="button" class="edit" (click)="editing.set(s)" [attr.aria-label]="'Station ' + s.code + ' bearbeiten'" title="Bearbeiten">
+            <app-icon name="pencil" [size]="16" />
+          </button>
+        } @else {
+          <span aria-hidden="true"></span>
+        }
+      </li>
+    }
+  </ul>
+}
+
+@if (editing(); as e) {
+  <app-station-form [station]="e === 'new' ? null : e" (saved)="onSaved($event)" (closed)="editing.set(null)" />
+}
+
+<p class="toast" role="status" aria-live="polite" [class.show]="!!notice()">{{ notice() }}</p>

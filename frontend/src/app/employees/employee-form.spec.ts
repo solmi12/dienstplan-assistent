@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
-import { TEST_BUILDINGS, employee } from '../testing/test-employees';
+import { TEST_BUILDINGS, employee, station } from '../testing/test-employees';
 import { Employee } from './employee';
 import { EmployeeForm } from './employee-form';
 
@@ -21,7 +21,7 @@ describe('EmployeeForm', () => {
     httpMock = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(EmployeeForm);
     fixture.componentRef.setInput('employee', person);
-    fixture.componentRef.setInput('buildings', TEST_BUILDINGS);
+    fixture.componentRef.setInput('buildings', [...TEST_BUILDINGS, station({ id: 'b9', code: 'ALT', name: 'Alte Station', active: false })]);
     fixture.componentInstance.saved.subscribe((m) => saved.push(m));
     fixture.detectChanges();
     await fixture.whenStable();
@@ -83,6 +83,12 @@ describe('EmployeeForm', () => {
     expect(options).toEqual(['– noch nicht festgelegt –', 'Altbau (AB)', 'Neubau (NB)']);
     expect(control<HTMLSelectElement>('group').value).toBe('');
     expect(el().textContent).toContain('Ohne Gruppe zählt die Person bei der Besetzung nicht');
+  });
+
+  it("offers inactive stations only when they are the person's current one", async () => {
+    await open(employee({ homeBuildingId: 'b9' }));
+    const options = [...control<HTMLSelectElement>('building').options].map((o) => o.textContent?.trim());
+    expect(options).toContain('Alte Station (ALT) – inaktiv');
   });
 
   it('changes name, title, group and building, but never the contract', async () => {

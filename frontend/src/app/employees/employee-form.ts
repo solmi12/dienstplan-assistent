@@ -52,6 +52,11 @@ export class EmployeeForm implements OnInit {
   });
   protected readonly withContract = computed(() => this.value().withContract);
   protected readonly noGroup = computed(() => !this.value().group);
+  /** Active stations to choose from, plus the person's current one even if it is inactive now. */
+  protected readonly stationOptions = computed(() => {
+    const current = this.employee()?.homeBuildingId;
+    return this.buildings().filter((b) => b.active || b.id === current);
+  });
   /** The contract shown now (today's, or the next one if it starts later). */
   protected readonly contract = computed(() => this.employee()?.contract ?? null);
   protected readonly contractText = computed(() => {

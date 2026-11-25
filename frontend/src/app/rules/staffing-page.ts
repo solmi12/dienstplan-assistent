@@ -46,10 +46,13 @@ export class StaffingPage {
   ];
 
   protected readonly lines = httpResource<StaffingLine[]>(() => this.url);
-  protected readonly buildings = httpResource<Building[]>(() => `${this.settings.apiUrl}/buildings`);
+  protected readonly buildings = httpResource<Building[]>(() => ({
+    url: `${this.settings.apiUrl}/buildings`,
+    params: { includeInactive: 'true' },
+  }));
   protected readonly forbidden = computed(() => (this.lines.error() as { status?: number })?.status === 403);
 
-  protected readonly tables = computed(() => stationTables(this.buildings.value() ?? []));
+  protected readonly tables = computed(() => stationTables(this.buildings.value() ?? [], this.lines.value() ?? []));
   /** As saved on the server. */
   private readonly saved = computed(() => toGrid(this.lines.value() ?? []));
   /** What the PDL is typing; starts again from the server after every load. */

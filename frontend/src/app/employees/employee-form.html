@@ -47,8 +47,8 @@
         Station
         <select formControlName="building" [attr.aria-invalid]="!!errorOf('building')">
           <option value="">– noch nicht festgelegt –</option>
-          @for (b of buildings(); track b.id) {
-            <option [value]="b.id">{{ b.name }} ({{ b.code }})</option>
+          @for (b of stationOptions(); track b.id) {
+            <option [value]="b.id">{{ b.name }} ({{ b.code }}){{ b.active ? '' : ' – inaktiv' }}</option>
           }
         </select>
         @if (errorOf('building'); as e) {

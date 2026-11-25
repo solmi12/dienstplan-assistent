@@ -55,7 +55,11 @@ export class EmployeesPage {
     if (this.showInactive()) params['includeInactive'] = 'true';
     return { url: `${this.settings.apiUrl}/employees`, params };
   });
-  protected readonly buildings = httpResource<Building[]>(() => `${this.settings.apiUrl}/buildings`);
+  /** Also inactive stations, so a person's old home station still shows its code. */
+  protected readonly buildings = httpResource<Building[]>(() => ({
+    url: `${this.settings.apiUrl}/buildings`,
+    params: { includeInactive: 'true' },
+  }));
 
   /** 403 = the user is neither PDL nor WBL. */
   protected readonly forbidden = computed(() => (this.employees.error() as { status?: number })?.status === 403);
