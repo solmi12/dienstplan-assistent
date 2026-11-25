@@ -3,13 +3,11 @@
 <div class="main">
   <span class="label">{{ code().label }}</span>
   <span class="meta">
-    @if (start()) {
-      <span class="time">{{ start() }} – {{ end() }}</span>
-      @if (code().breakMinutes > 0) {
-        <span>{{ code().breakMinutes }} Min. Pause</span>
-      }
-    } @else {
-      <span>ohne Uhrzeit</span>
+    @if (times()) {
+      <span class="time">{{ times() }}</span>
+    }
+    @if (code().breakMinutes) {
+      <span>{{ code().breakMinutes }} Min. Pause</span>
     }
     @for (q of qualifications(); track q) {
       <span class="tag">{{ q }}</span>
@@ -18,20 +16,57 @@
       <span class="tag care" title="Zählt für die Besetzung in der Pflege">Pflege</span>
     }
     @if (code().locked) {
-      <span class="tag locked" title="Feste Eintragung (z. B. Urlaub, Schule, Fortbildung)">fest</span>
+      <span class="tag locked" title="Wird vom Planer nie verändert (z. B. Urlaub, Schule)"
+        >feste Eintragung</span
+      >
     }
-    @if (code().buildingId) {
-      <span class="tag">nur ein Haus</span>
+    @if (code().allBuildings) {
+      <span class="tag">alle Häuser</span>
+    } @else if (code().buildingId) {
+      <span class="tag">ein Haus</span>
+    }
+    @if (code().needsSetup) {
+      <span class="tag setup" [title]="'Noch von der PDL festzulegen: ' + missing()"
+        >fehlt: {{ missing() }}</span
+      >
+    }
+    @if (!code().active) {
+      <span class="tag" title="Wird nicht mehr ausgewählt, bleibt in alten Plänen"
+        >ausgemustert</span
+      >
     }
   </span>
 </div>
 
-<div class="day" [attr.aria-label]="start() ? 'Von ' + start() + ' bis ' + end() + ' Uhr' : null" role="img">
-  @for (seg of segments(); track $index) {
-    <span class="seg" [style.left.%]="seg.left" [style.width.%]="seg.width"></span>
-  }
-</div>
+@if (segments().length > 0) {
+  <div
+    class="day"
+    [attr.aria-label]="times() + ' Uhr'"
+    role="img"
+  >
+    @for (seg of segments(); track $index) {
+      <span class="seg" [style.left.%]="seg.left" [style.width.%]="seg.width"></span>
+    }
+  </div>
+} @else {
+  <span class="no-day" aria-hidden="true"></span>
+}
 
-<span class="hours" [class.soll]="code().hours == null" [title]="code().hours == null ? 'Soll-Stunden der Person' : ''">{{
-  hours()
-}}</span>
+<span class="end">
+  @if (hours()) {
+    <span class="hours">{{ hours() }}</span>
+  } @else {
+    <span class="hours none" title="In der Legende sind keine Stunden angegeben">–</span>
+  }
+  @if (editable()) {
+    <button
+      type="button"
+      class="edit"
+      (click)="edit.emit()"
+      [attr.aria-label]="code().code + ' bearbeiten'"
+      title="Bearbeiten"
+    >
+      <app-icon name="pencil" [size]="16" />
+    </button>
+  }
+</span>

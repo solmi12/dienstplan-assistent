@@ -1,0 +1,141 @@
+<dialog #dialog class="drawer" aria-labelledby="form-title" (close)="closed.emit()">
+  <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <header class="top">
+      <h2 id="form-title">{{ code() ? 'Code ' + code()!.code + ' bearbeiten' : 'Neuer Schichtcode' }}</h2>
+      <button type="button" class="btn ghost icon" (click)="close()" aria-label="Schließen">
+        <app-icon name="close" />
+      </button>
+    </header>
+
+    <div class="body">
+      @if (oldVersion()) {
+        <p class="note">Das ist eine alte Version. Bitte die aktuelle Version des Codes ändern.</p>
+      }
+
+      <div class="row">
+        <label class="field short">
+          Kürzel
+          <input formControlName="code" maxlength="20" autocomplete="off" [attr.aria-invalid]="!!errorOf('code')" />
+          @if (errorOf('code'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        </label>
+        <label class="field">
+          Bezeichnung
+          <input formControlName="label" maxlength="100" [attr.aria-invalid]="!!errorOf('label')" />
+          @if (errorOf('label'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        </label>
+      </div>
+
+      <label class="field">
+        Kategorie
+        <select formControlName="category">
+          @for (c of categories; track c.key) {
+            <option [value]="c.key">{{ c.label }}</option>
+          }
+        </select>
+        @if (lockedCategory()) {
+          <span class="hint">Feste Eintragung: wird vom Planer nie verändert.</span>
+        }
+      </label>
+
+      <fieldset>
+        <legend>Zeit (wie in der Legende)</legend>
+        <div class="row">
+          <label class="field">Beginn <input type="time" formControlName="start" /></label>
+          <label class="field">
+            Ende <input type="time" formControlName="end" [attr.aria-invalid]="!!errorOf('end')" />
+          </label>
+        </div>
+        @if (errorOf('end'); as e) {
+          <span class="error">{{ e }}</span>
+        }
+        <label class="check"><input type="checkbox" formControlName="split" /> Geteilter Dienst (zweiter Zeitraum)</label>
+        @if (split()) {
+          <div class="row">
+            <label class="field">Beginn 2 <input type="time" formControlName="start2" [attr.aria-invalid]="!!errorOf('start2')" /></label>
+            <label class="field">Ende 2 <input type="time" formControlName="end2" [attr.aria-invalid]="!!errorOf('end2')" /></label>
+          </div>
+          @if (errorOf('start2') || errorOf('end2'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        }
+      </fieldset>
+
+      <div class="row">
+        <label class="field">
+          Pause (Minuten)
+          <input inputmode="numeric" formControlName="breakMinutes" placeholder="leer = keine Angabe" [attr.aria-invalid]="!!errorOf('breakMinutes')" />
+          @if (errorOf('breakMinutes'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        </label>
+        <label class="field">
+          Bezahlte Stunden
+          <input inputmode="decimal" formControlName="hours" placeholder="z. B. 7.00" [attr.aria-invalid]="!!errorOf('hours')" />
+          @if (errorOf('hours'); as e) {
+            <span class="error">{{ e }}</span>
+          } @else {
+            <span class="hint">Genau wie in der Legende, wird nie umgerechnet.</span>
+          }
+        </label>
+      </div>
+
+      <label class="check"><input type="checkbox" formControlName="countsForCare" /> Zählt für die Besetzung in der Pflege</label>
+
+      <fieldset>
+        <legend>Wer darf den Dienst machen?</legend>
+        <div class="checks">
+          <label class="check"><input type="checkbox" formControlName="fachkraft" /> Fachkraft</label>
+          <label class="check"><input type="checkbox" formControlName="helfer" /> Helfer</label>
+          <label class="check"><input type="checkbox" formControlName="azubi" /> Azubi</label>
+        </div>
+        <span class="hint">Nichts angekreuzt = noch nicht festgelegt.</span>
+      </fieldset>
+
+      <fieldset>
+        <legend>Haus</legend>
+        <div class="checks">
+          <label class="check"><input type="radio" formControlName="building" value="ALL" /> Alle Häuser</label>
+          @if (code()?.buildingId) {
+            <label class="check"><input type="radio" formControlName="building" value="KEEP" /> Bisheriges Haus</label>
+          }
+          <label class="check"><input type="radio" formControlName="building" value="UNSET" /> Noch nicht festgelegt</label>
+        </div>
+      </fieldset>
+
+      <label class="field">
+        Gültig ab
+        <input type="date" formControlName="validFrom" [attr.aria-invalid]="!!errorOf('validFrom')" />
+        @if (errorOf('validFrom'); as e) {
+          <span class="error">{{ e }}</span>
+        } @else if (hint(); as h) {
+          <span class="hint">{{ h }}</span>
+        }
+      </label>
+
+      @if (serverError(); as e) {
+        <p class="server-error" role="alert">{{ e }}</p>
+      }
+    </div>
+
+    <footer class="bottom">
+      <button type="submit" class="btn primary" [disabled]="busy() || oldVersion()">
+        {{ busy() ? 'Speichert …' : 'Speichern' }}
+      </button>
+      @if (code(); as c) {
+        <button type="button" class="btn" [disabled]="busy()" (click)="toggleActive()">
+          {{ c.active ? 'Ausmustern' : 'Wieder aktivieren' }}
+        </button>
+        @if (!c.usedInPlans) {
+          <button type="button" class="btn danger" [class.armed]="confirmDelete()" [disabled]="busy()" (click)="remove()">
+            {{ confirmDelete() ? 'Wirklich löschen?' : 'Löschen' }}
+          </button>
+        }
+      }
+      <button type="button" class="btn ghost" (click)="close()">Abbrechen</button>
+    </footer>
+  </form>
+</dialog>

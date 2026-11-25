@@ -28,6 +28,8 @@ export class CurrentUser {
   readonly initials = computed(() => initials(this.name()));
   readonly role = computed(() => roleLabel(this.me.value()?.roles ?? []));
   readonly homeName = computed(() => this.me.value()?.home?.name ?? '');
+  /** PDL may change master data such as the shift-code legend (the backend checks this again). */
+  readonly isPdl = computed(() => this.me.value()?.roles.includes('PDL') ?? false);
 
   reload(): void {
     this.me.reload();

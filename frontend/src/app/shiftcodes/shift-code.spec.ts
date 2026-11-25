@@ -1,5 +1,14 @@
 import { shiftCode } from '../testing/test-shift-codes';
-import { daySegments, formatHours, formatTime, groupByCategory, qualificationLabel, todayIso } from './shift-code';
+import {
+  codeSegments,
+  daySegments,
+  formatHours,
+  formatTime,
+  groupByCategory,
+  missingSetupLabel,
+  qualificationLabel,
+  todayIso,
+} from './shift-code';
 
 describe('groupByCategory', () => {
   it('groups in legend order, keeps the order inside a group and drops empty categories', () => {
@@ -19,15 +28,20 @@ describe('formatting', () => {
     expect(formatTime(null)).toBe('');
   });
 
-  it('shows hours from the legend with two decimals, German style', () => {
-    expect(formatHours(7)).toBe('7,00 h');
-    expect(formatHours(7.5)).toBe('7,50 h');
-    expect(formatHours(0)).toBe('0,00 h');
+  it('shows hours exactly as written in the legend, with a German comma', () => {
+    expect(formatHours('7.00')).toBe('7,00 h');
+    expect(formatHours('6.67')).toBe('6,67 h'); // not rounded, not recalculated
+    expect(formatHours('10.00')).toBe('10,00 h');
   });
 
-  it('shows "Soll" when the legend has no hours (Urlaub = daily target)', () => {
-    expect(formatHours(null)).toBe('Soll');
-    expect(formatHours(undefined)).toBe('Soll');
+  it('shows nothing when the legend has no hours', () => {
+    expect(formatHours(null)).toBe('');
+    expect(formatHours('')).toBe('');
+  });
+
+  it('names what the PDL still has to set', () => {
+    expect(missingSetupLabel(['ALLOWED_QUALIFICATIONS', 'BUILDING'])).toBe('Qualifikationen, Haus');
+    expect(missingSetupLabel([])).toBe('');
   });
 
   it('translates qualifications and keeps unknown ones', () => {
@@ -54,5 +68,18 @@ describe('daySegments', () => {
 
   it('has no bar for codes without times', () => {
     expect(daySegments(null, null)).toEqual([]);
+  });
+
+  it('has no bar when start = end (MediFox writes 12:00–12:00 for "no time range")', () => {
+    expect(daySegments('12:00:00', '12:00:00')).toEqual([]);
+    expect(daySegments('08:00:00', '08:00:00')).toEqual([]);
+  });
+
+  it('shows both ranges of a split shift', () => {
+    const gd = { start: '06:00:00', end: '12:00:00', start2: '18:00:00', end2: '21:00:00' };
+    expect(codeSegments(gd)).toEqual([
+      { left: 25, width: 25 },
+      { left: 75, width: 12.5 },
+    ]);
   });
 });

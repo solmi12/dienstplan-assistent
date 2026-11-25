@@ -1,18 +1,34 @@
 <header class="head rise-in">
   <div>
     <h1>Schichtcodes</h1>
-    <p class="intro">Die Legende Ihres Hauses aus MediFox. Zeiten und Stunden werden genau so übernommen.</p>
+    <p class="intro">
+      Die Legende Ihres Hauses aus MediFox. Zeiten und Stunden werden genau so übernommen.
+    </p>
   </div>
-  <label class="date-field">
-    <span>Gültig am</span>
-    <input type="date" [value]="date()" (change)="setDate($event)" />
-  </label>
+  <div class="controls">
+    @if (user.isPdl()) {
+      <button type="button" class="btn primary" (click)="editing.set('new')">
+        <app-icon name="plus" [size]="18" /> Neuer Code
+      </button>
+    }
+    <label class="switch">
+      <input type="checkbox" [checked]="showRetired()" (change)="toggleRetired($event)" />
+      <span class="track" aria-hidden="true"></span>
+      Ausgemusterte anzeigen
+    </label>
+    <label class="date-field">
+      <span>Gültig am</span>
+      <input type="date" [value]="date()" (change)="setDate($event)" />
+    </label>
+  </div>
 </header>
 
 @if (codes.isLoading()) {
   <section class="group" aria-label="Schichtcodes werden geladen">
     @for (i of [0, 1, 2, 3]; track i) {
-      <div class="skeleton-row"><span class="sk chip"></span><span class="sk text"></span><span class="sk bar"></span></div>
+      <div class="skeleton-row">
+        <span class="sk chip"></span><span class="sk text"></span><span class="sk bar"></span>
+      </div>
     }
   </section>
 } @else if (codes.error()) {
@@ -27,17 +43,42 @@
     <p>Für dieses Datum ist in Ihrem Haus keine Legende hinterlegt.</p>
   </section>
 } @else {
-  <div class="scale" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24 Uhr</span></div>
-  @for (group of groups(); track group.key; let i = $index) {
-    <section class="group rise-in" [style.--i]="i + 1" [style.--cat]="group.color">
-      <h2>
-        <span class="dot" aria-hidden="true"></span>
-        {{ group.label }}
-        <span class="count">{{ group.codes.length }}</span>
-      </h2>
-      @for (code of group.codes; track code.id) {
-        <app-shift-code-row [code]="code" [color]="group.color" />
-      }
-    </section>
+  @if (needSetup(); as n) {
+    <p class="setup-hint rise-in" role="note">
+      Bei <strong>{{ n }} {{ n === 1 ? 'Code' : 'Codes' }}</strong> fehlen noch Angaben (z. B. wer
+      den Dienst machen darf oder in welchem Haus). Diese legt die PDL fest.
+    </p>
   }
+  <div class="legend">
+    <div class="scale" aria-hidden="true">
+      <span>0</span><span>6</span><span>12</span><span>18</span><span>24 Uhr</span>
+    </div>
+    @for (group of groups(); track group.key; let i = $index) {
+      <section class="group rise-in" [style.--i]="i + 1" [style.--cat]="group.color">
+        <h2>
+          <span class="dot" aria-hidden="true"></span>
+          {{ group.label }}
+          <span class="count">{{ group.codes.length }}</span>
+        </h2>
+        @for (code of group.codes; track code.id) {
+          <app-shift-code-row
+            [code]="code"
+            [color]="group.color"
+            [editable]="user.isPdl()"
+            (edit)="editing.set(code)"
+          />
+        }
+      </section>
+    }
+  </div>
 }
+
+@if (editing(); as e) {
+  <app-shift-code-form
+    [code]="e === 'new' ? null : e"
+    (saved)="onSaved($event)"
+    (closed)="editing.set(null)"
+  />
+}
+
+<p class="toast" role="status" aria-live="polite" [class.show]="!!notice()">{{ notice() }}</p>

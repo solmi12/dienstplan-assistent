@@ -1,22 +1,36 @@
-/** A shift code as returned by GET /api/shift-codes (backend ShiftCodeDto). */
+/** A shift code as returned by GET /api/shift-codes (backend ShiftCodeDto). Everything as written in the legend. */
 export interface ShiftCode {
   id: string;
   code: string;
   label: string;
   category: ShiftCategory;
   kind: 'MAIN' | 'MARKER';
-  /** "06:15:00", null for codes without times (Urlaub, Frei, ...) */
+  /** "06:15:00". MediFox writes start = end (e.g. 12:00–12:00) for entries without a time range. */
   start: string | null;
   end: string | null;
-  breakMinutes: number;
-  /** Paid hours from the MediFox legend. null/missing = the worker's daily target (Urlaub). Never recalculated. */
-  hours?: number | null;
+  /** Second time range of a split shift (GD), else null */
+  start2: string | null;
+  end2: string | null;
+  /** Break as written in the legend; null = the legend shows none */
+  breakMinutes: number | null;
+  /** Paid hours as written in the legend ("6.67"); null = the legend shows none. Never recalculated. */
+  hours: string | null;
   countsForCare: boolean;
-  allowedQualifications: string[];
-  locked: boolean;
+  /** null = not set yet (to be set by the PDL) */
+  allowedQualifications: string[] | null;
   buildingId: string | null;
+  allBuildings: boolean;
+  /** Fixed entry (Urlaub, Schule, ...): never changed by the planner */
+  locked: boolean;
+  /** false = retired: hidden from selection, kept in old plans */
+  active: boolean;
   validFrom: string;
   validTo: string | null;
+  /** What the PDL still has to set: ALLOWED_QUALIFICATIONS and/or BUILDING */
+  missingSetup: string[];
+  needsSetup: boolean;
+  /** Used in a plan: can then only be retired, not deleted */
+  usedInPlans: boolean;
 }
 
 export type ShiftCategory = 'FRUEH' | 'SPAET' | 'NACHT' | 'GETEILT' | 'VERWALTUNG' | 'SCHULE' | 'ABWESEND' | 'MARKER';
@@ -55,11 +69,13 @@ export function formatTime(time: string | null): string {
   return time ? time.slice(0, 5) : '';
 }
 
-const HOURS = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-/** 7 -> "7,00 h"; no value -> "Soll" (the worker's daily target). Shows the legend value as is. */
-export function formatHours(hours: number | null | undefined): string {
-  return hours == null ? 'Soll' : `${HOURS.format(hours)} h`;
+/**
+ * Hours exactly as written in the legend, German style: "6.67" -> "6,67 h". No rounding, no calculation.
+ * Empty when the legend shows no hours.
+ */
+export function formatHours(hours: string | number | null | undefined): string {
+  if (hours == null || hours === '') return '';
+  return `${String(hours).replace('.', ',')} h`;
 }
 
 const QUALIFICATION_LABELS: Record<string, string> = {
@@ -72,6 +88,16 @@ export function qualificationLabel(q: string): string {
   return QUALIFICATION_LABELS[q] ?? q;
 }
 
+const SETUP_LABELS: Record<string, string> = {
+  ALLOWED_QUALIFICATIONS: 'Qualifikationen',
+  BUILDING: 'Haus',
+};
+
+/** ["ALLOWED_QUALIFICATIONS", "BUILDING"] -> "Qualifikationen, Haus" */
+export function missingSetupLabel(missing: string[]): string {
+  return missing.map((m) => SETUP_LABELS[m] ?? m).join(', ');
+}
+
 /** A piece of the 24-hour bar, in percent of the day. */
 export interface DaySegment {
   left: number;
@@ -79,8 +105,8 @@ export interface DaySegment {
 }
 
 /**
- * Where the shift lies on a 0–24 h bar. A shift that ends at or before its start crosses midnight
- * and becomes two pieces (evening + morning). No times -> no pieces.
+ * Where a time range lies on a 0–24 h bar. A range that ends before its start crosses midnight
+ * and becomes two pieces (evening + morning). No times, or start = end (MediFox: no time range) -> no pieces.
  */
 export function daySegments(start: string | null, end: string | null): DaySegment[] {
   if (!start || !end) return [];
@@ -88,11 +114,17 @@ export function daySegments(start: string | null, end: string | null): DaySegmen
   const pct = (min: number) => (min / 1440) * 100;
   const s = toMin(start);
   const e = toMin(end);
+  if (e === s) return [];
   if (e > s) return [{ left: pct(s), width: pct(e - s) }];
   return [
     { left: pct(s), width: pct(1440 - s) },
     { left: 0, width: pct(e) },
   ].filter((seg) => seg.width > 0);
+}
+
+/** All pieces of a code on the 24-hour bar, including the second range of a split shift. */
+export function codeSegments(code: Pick<ShiftCode, 'start' | 'end' | 'start2' | 'end2'>): DaySegment[] {
+  return [...daySegments(code.start, code.end), ...daySegments(code.start2, code.end2)];
 }
 
 /** Today as "YYYY-MM-DD" in local time (toISOString() would use UTC and can be off by one day). */
