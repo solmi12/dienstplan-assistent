@@ -18,3 +18,7 @@ frontend/.angular/
 # Env
 .env
 .env.local
+
+docs/shift-codes.csv
+docs/samples/
+docs/*.jpeg

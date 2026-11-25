@@ -37,12 +37,20 @@ Full spec: docs/project-plan.pdf
   - Two DB users: DB_USER (owner, only Flyway) and DB_APP_USER dienstplan_app (the app; RLS applies).
     Local values in git-ignored application-dev.yml (see application-dev.yml.example).
   - Flyway: V1 data model (14 tables, home_id everywhere, same-home composite FKs), V2 row-level security,
-    V3 home_of_user(). Dev profile also runs db/devdata (R__ dev home + legend, fixed IDs a0000000-..., b0000000-...).
+    V3 home_of_user(), V4 shift_code for the real legend (code 20 chars, second time range for split
+    shifts, active flag, allowed_qualifications / building / break may be "not set"),
+    V5 employee title (free) + staff_group, contract free name + hours + period (WOCHE/JAHR).
+    Dev profile also runs db/devdata: R__dev_home.sql (dev home, fixed IDs a0000000-..., b0000000-...)
+    and R__dev_legend (Java, loads docs/shift-codes.csv, only confirmed rows = no "?" in any field;
+    removed codes are retired; re-runs when the CSV changes). Dev ignores missing dev seeds ("*:missing").
   - Modules: auth (JWT, roles, CORS, GET /api/me incl. home), tenant (TenantFilter -> TenantContext ->
     app.home_id on every connection), shiftcodes (GET /api/shift-codes?date=).
   - spring-modulith-starter-jpa (event_publication table) not added yet.
+  - rules module (pure Java): plan model, RuleChecker; REST_TIME (between working days; split shifts and
+    several entries per day are one block) and MAX_HOURS_PER_DAY. Working time = code with paid hours.
   - Fake data: ./mvnw test-compile exec:java -> target/fake-data/ (MediFox-style Excel, guessed layout,
-    clean + "mit-fehlern" with 4 known violations). Code in src/test/java/de/dienstplan/devdata.
+    clean + "mit-fehlern" with 4 known violations). Uses the real legend from the CSV; its staffing
+    numbers are TEST VALUES, not real. Code in src/test/java/de/dienstplan/devdata.
 - Frontend (frontend/, separate session): Angular 22 PWA, design system, Keycloak login, shows current user.
 - CI: .github/workflows/backend.yml and frontend.yml (run per changed folder).
 
@@ -82,10 +90,35 @@ M7 Export + docs, M8 Pilot.
 
 ## Business constraints
 - GDPR: employee data only, no health data. Absences stored as "abwesend", never with a reason.
+  Exception (user decision 2026-11-25): the legend code Kal "Krank außerhalb Lfz" is loaded as in MediFox;
+  the PDL assigns it when a colleague is sick.
 - ArbZG: 11 h rest and 10 h per day are hard rules.
-- Qualifications: PDL, stellv. PDL, WBL, Pflegefachkraft = Fachkraft; Pflegehilfskraft = Helfer.
-  A Fachkraft may fill a Helfer slot, not the reverse.
+- Employee title vs. group (user decision 2026-11-25):
+  - Title is free text ("Krankenschwester/Krankenpfleger", anything), set by the PDL or read from the
+    export. Display only; the rules never read it.
+  - Group is one fixed choice the PDL picks per person: FACHKRAFT, HELFER, AZUBI, VERWALTUNG, SONSTIGE.
+    The rules use only the group. SONSTIGE is never counted for care shifts.
+    Missing group = "Gruppe fehlt", to be set by PDL; never guessed from the title.
+  - Usually PDL, stellv. PDL, WBL, Pflegefachkraft = Fachkraft; Pflegehilfskraft = Helfer.
+  - A Fachkraft may fill a Helfer slot, not the reverse.
 - Shift hours come from the MediFox legend and are never recalculated.
+- "Who may work it" (allowed qualifications) and "which building" are set by the PDL, only for codes where
+  people work. Absences and marks (categories ABWESEND, MARKER) never need them (user decision 2026-11-25).
+- Contract hours per person (e.g. "27,00 Std./Woche") are learned from the MediFox Excel export (M3),
+  never guessed. Contract name is free text (PDL or export); hours stored as written with period
+  WOCHE or JAHR ("104,00 Std./Jahr"), never recalculated.
+- Monthly hours balance (user decision 2026-11-25, seen on the MediFox "Gesamtplanung" print):
+  - Per person and month MediFox shows: contract hours (e.g. "40,00 Std./Woche", or "104,00 Std./Jahr"),
+    Soll (hours to work this month), Saldo VM (balance from last month), Ist (planned hours) and Saldo.
+  - Ist = sum of the legend hours of all the person's shifts in the month.
+  - Saldo = Saldo VM + Ist - Soll (checked against 4 rows of the print). Balances carry over month to month.
+  - Soll and Saldo VM are READ from the export (M3), never calculated by us (month length, holidays and
+    yearly contracts make it unclear; e.g. 104,00 Std./Jahr shows Soll 8,00, rule unknown).
+  - The planner (M6) aims for Ist close to Soll, taking Saldo VM into account, and shows the new Saldo.
+    In the rule catalogue: a soft rule "monthly hours close to Soll", allowed deviation set by the PDL.
+  - No money: the app never stores salaries or hourly rates. Payroll and paying out plus hours are
+    done outside the app.
+- "Bezahlte Stunden" on a shift code = hours the shift counts as work time (not money).
 
 ## Never invent business data
 - Never invent real-world data (shift codes, times, hours, staffing numbers, rules,
