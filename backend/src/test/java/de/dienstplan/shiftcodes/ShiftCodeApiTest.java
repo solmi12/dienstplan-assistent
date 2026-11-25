@@ -200,7 +200,22 @@ class ShiftCodeApiTest {
         String hoursWithComma = """
                 {"code":"QX","label":"Test","category":"MARKER","hours":"7,00","validFrom":"2000-01-01"}""";
         mvc.perform(as(PDL_A, "PDL", post("/api/shift-codes").contentType(MediaType.APPLICATION_JSON).content(hoursWithComma)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Stunden wie in der Legende, z. B. 7.00"))
+                .andExpect(jsonPath("$.errors[0].field").value("hours"));
+
+        String unknownGroup = """
+                {"code":"QX","label":"Test","category":"FRUEH","allowedQualifications":["FACHKRAFT","ARZT"],"validFrom":"2000-01-01"}""";
+        mvc.perform(as(PDL_A, "PDL", post("/api/shift-codes").contentType(MediaType.APPLICATION_JSON).content(unknownGroup)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Erlaubt: FACHKRAFT, HELFER, AZUBI, VERWALTUNG, SONSTIGE"))
+                .andExpect(jsonPath("$.errors[0].field").value("allowedQualifications[1]"));
+
+        String unknownCategory = """
+                {"code":"QX","label":"Test","category":"MITTAG","validFrom":"2000-01-01"}""";
+        mvc.perform(as(PDL_A, "PDL", post("/api/shift-codes").contentType(MediaType.APPLICATION_JSON).content(unknownCategory)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail", containsString("category: ungültiger Wert \"MITTAG\". Erlaubt:")));
     }
 
     // ---- change ----

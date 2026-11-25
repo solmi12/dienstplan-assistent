@@ -44,7 +44,11 @@ Full spec: docs/project-plan.pdf
     and R__dev_legend (Java, loads docs/shift-codes.csv, only confirmed rows = no "?" in any field;
     removed codes are retired; re-runs when the CSV changes). Dev ignores missing dev seeds ("*:missing").
   - Modules: auth (JWT, roles, CORS, GET /api/me incl. home), tenant (TenantFilter -> TenantContext ->
-    app.home_id on every connection), shiftcodes (GET /api/shift-codes?date=).
+    app.home_id on every connection), shiftcodes (GET /api/shift-codes?date=),
+    employees (/api/employees: list for PDL+WBL; create, edit, new contract from a date, deactivate/activate
+    for PDL only; plain SQL; missingSetup GROUP/CONTRACT; no hard delete).
+  - web (ApiErrorHandler): every 400 has a readable German "detail" plus "errors": [{field, message}]
+    (field = JSON path, e.g. contract.hours) so forms can show each message next to its input.
   - spring-modulith-starter-jpa (event_publication table) not added yet.
   - rules module (pure Java): plan model, RuleChecker; REST_TIME (between working days; split shifts and
     several entries per day are one block) and MAX_HOURS_PER_DAY. Working time = code with paid hours.
