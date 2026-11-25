@@ -74,7 +74,8 @@ public final class LegendCsv {
 
     /**
      * Writes the confirmed rows into the home's legend (owner connection, RLS does not apply).
-     * Legend fields are updated, settings the PDL makes (allowed qualifications, building) are kept.
+     * Legend fields are updated, settings the PDL makes (allowed qualifications, building, "ganzer Tag")
+     * are kept: "ganzer Tag" (blocks_day) is only set when a code is inserted.
      * A code of this version that is no longer in the CSV is retired (active = false), never deleted.
      */
     public static void loadInto(Connection connection, UUID homeId, LocalDate validFrom, List<Row> rows) throws SQLException {
@@ -82,8 +83,8 @@ public final class LegendCsv {
         String upsert = """
                 INSERT INTO shift_code (home_id, code, label, category, kind, start_time, end_time,
                                         start_time_2, end_time_2, break_min, hours, counts_for_care, locked,
-                                        active, valid_from)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, true, ?)
+                                        active, valid_from, blocks_day)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, true, ?, ?)
                 ON CONFLICT (home_id, code, valid_from) DO UPDATE SET
                     label = EXCLUDED.label, category = EXCLUDED.category, kind = EXCLUDED.kind,
                     start_time = EXCLUDED.start_time, end_time = EXCLUDED.end_time,
@@ -109,6 +110,7 @@ public final class LegendCsv {
                 // Project plan: Urlaub, Schule and FW are fixed entries; in the legend they are ABWESEND / SCHULE.
                 ps.setBoolean(13, "ABWESEND".equals(row.category()) || "SCHULE".equals(row.category()));
                 ps.setObject(14, validFrom);
+                ps.setBoolean(15, blocksDay(row));
                 ps.addBatch();
             }
             ps.executeBatch();
@@ -120,6 +122,15 @@ public final class LegendCsv {
             ps.setArray(3, connection.createArrayOf("varchar", confirmed.stream().map(Row::code).toArray()));
             ps.executeUpdate();
         }
+    }
+
+    /** Codes of ABWESEND / SCHULE that may still go together with a shift (user decision 2026-11-25). */
+    private static final java.util.Set<String> ALLOWED_WITH_SHIFT = java.util.Set.of("FW");
+
+    /** "Ganzer Tag – kein Dienst daneben": Urlaub, Krank, Schule yes; FW no; the PDL may change it. */
+    static boolean blocksDay(Row row) {
+        return ("ABWESEND".equals(row.category()) || "SCHULE".equals(row.category()))
+                && !ALLOWED_WITH_SHIFT.contains(row.code());
     }
 
     private static Time time(String value) {

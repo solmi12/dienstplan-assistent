@@ -135,12 +135,12 @@ class RuleCheckService {
         Map<UUID, ShiftCode> result = new HashMap<>();
         jdbc.query("""
                 SELECT id, code, label, category, start_time, end_time, start_time_2, end_time_2, hours,
-                       counts_for_care, allowed_qualifications, locked
+                       counts_for_care, allowed_qualifications, locked, blocks_day
                 FROM shift_code WHERE home_id = ?""", rs -> {
             result.put(rs.getObject("id", UUID.class), new ShiftCode(rs.getString("code"), rs.getString("label"),
                     Category.valueOf(rs.getString("category")), times(rs), rs.getBigDecimal("hours"),
                     rs.getBoolean("counts_for_care"), groups(rs.getArray("allowed_qualifications")),
-                    rs.getBoolean("locked")));
+                    rs.getBoolean("locked"), rs.getBoolean("blocks_day")));
         }, home);
         return result;
     }

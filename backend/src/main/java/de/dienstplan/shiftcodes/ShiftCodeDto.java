@@ -14,13 +14,14 @@ import java.util.UUID;
  * @param missingSetup what the PDL still has to set: ALLOWED_QUALIFICATIONS and/or BUILDING. Only for codes
  *                     where people work; absences and marks (ABWESEND, MARKER) never need it (user decision)
  * @param needsSetup   true if missingSetup is not empty (the screen shows a warning)
+ * @param blocksDay    "Ganzer Tag – kein Dienst daneben": nobody with this entry gets another shift that day
  * @param usedInPlans  true if any plan uses this version: then it can only be retired, not deleted
  */
 public record ShiftCodeDto(UUID id, String code, String label, ShiftCategory category, String kind,
                            LocalTime start, LocalTime end, LocalTime start2, LocalTime end2,
                            Integer breakMinutes, String hours, boolean countsForCare,
                            List<String> allowedQualifications, UUID buildingId, boolean allBuildings,
-                           boolean locked, boolean active, LocalDate validFrom, LocalDate validTo,
+                           boolean locked, boolean blocksDay, boolean active, LocalDate validFrom, LocalDate validTo,
                            List<String> missingSetup, boolean needsSetup, boolean usedInPlans) {
 
     /** Who may work it and in which building only matter where people work (user decision 2026-11-25). */
@@ -42,7 +43,7 @@ public record ShiftCodeDto(UUID id, String code, String label, ShiftCategory cat
                 s.getStartTime(), s.getEndTime(), s.getStartTime2(), s.getEndTime2(),
                 s.getBreakMinutes(), s.getHours() == null ? null : s.getHours().toPlainString(), s.isCountsForCare(),
                 s.getAllowedQualifications() == null ? null : List.copyOf(s.getAllowedQualifications()),
-                s.getBuildingId(), s.isAllBuildings(), s.isLocked(), s.isActive(), s.getValidFrom(), s.getValidTo(),
+                s.getBuildingId(), s.isAllBuildings(), s.isLocked(), s.isBlocksDay(), s.isActive(), s.getValidFrom(), s.getValidTo(),
                 List.copyOf(missing), !missing.isEmpty(), usedInPlans);
     }
 }

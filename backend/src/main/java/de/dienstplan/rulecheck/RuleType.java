@@ -17,6 +17,7 @@ enum RuleType {
     ALLOWED_GROUP("Dienst nur für erlaubte Gruppen", Kind.RULE, null, null),
     GROUP_MISSING("Gruppe fehlt melden", Kind.RULE, null, null),
     CAN_ONLY("Kann nur (Früh / Spät / Nacht)", Kind.RULE, null, null),
+    FIXED_ENTRY("Ganzer Tag (Urlaub, Krank, Schule): kein Dienst daneben", Kind.RULE, null, null),
     AZUBI_COUNTS_AS_HELFER("Azubi zählt als Helfer", Kind.SWITCH, null, null);
 
     /** RULE = reports violations (hard or soft). SWITCH = only on/off, changes how others count. */

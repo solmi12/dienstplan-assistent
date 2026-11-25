@@ -76,6 +76,10 @@ class ShiftCode {
     /** Fixed entry (Urlaub, Schule, Fortbildung): never changed by the planner. */
     private boolean locked;
 
+    /** "Ganzer Tag – kein Dienst daneben" (Urlaub, Krank, Schule): no other shift that day. */
+    @Column(name = "blocks_day")
+    private boolean blocksDay;
+
     /** Building: one (buildingId), all (allBuildings), or not set yet (neither). */
     @Column(name = "building_id")
     private UUID buildingId;
@@ -123,6 +127,7 @@ class ShiftCode {
         allBuildings = r.isAllBuildings();
         // Project plan: Urlaub, Schule and FW are fixed entries (categories ABWESEND, SCHULE).
         locked = r.category() == ShiftCategory.ABWESEND || r.category() == ShiftCategory.SCHULE;
+        blocksDay = r.blocksDay() != null ? r.blocksDay() : locked;
         validFrom = r.validFrom();
     }
 
@@ -154,6 +159,7 @@ class ShiftCode {
     boolean isCountsForCare() { return countsForCare; }
     List<String> getAllowedQualifications() { return allowedQualifications; }
     boolean isLocked() { return locked; }
+    boolean isBlocksDay() { return blocksDay; }
     UUID getBuildingId() { return buildingId; }
     boolean isAllBuildings() { return allBuildings; }
     boolean isActive() { return active; }

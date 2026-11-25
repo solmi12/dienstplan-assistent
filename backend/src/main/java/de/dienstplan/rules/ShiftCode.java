@@ -14,9 +14,10 @@ import java.util.Set;
  * @param countsForCare counts towards a shift's staffing (administration codes do not)
  * @param allowed       who may work it; null = not set yet ("to be set by PDL")
  * @param locked        fixed entry (Urlaub, Schule, Fortbildung)
+ * @param blocksDay     "Ganzer Tag – kein Dienst daneben" (Urlaub, Krank, Schule; not FW), set by the PDL
  */
 public record ShiftCode(String code, String label, Category category, List<TimeRange> times, BigDecimal hours,
-                        boolean countsForCare, Set<QualificationGroup> allowed, boolean locked) {
+                        boolean countsForCare, Set<QualificationGroup> allowed, boolean locked, boolean blocksDay) {
 
     public ShiftCode {
         times = List.copyOf(times);

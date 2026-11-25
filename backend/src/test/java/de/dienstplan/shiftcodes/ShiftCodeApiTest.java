@@ -161,6 +161,24 @@ class ShiftCodeApiTest {
     }
 
     @Test
+    void wholeDayDefaultsByCategoryAndThePdlMayChangeIt() throws Exception {
+        // left out: yes for ABWESEND / SCHULE, no for working codes
+        String urlaub = """
+                {"code":"U2","label":"Urlaub Test","category":"ABWESEND","start":"08:00","end":"08:00","validFrom":"2000-01-01"}""";
+        mvc.perform(as(PDL_A, "PDL", post("/api/shift-codes").contentType(MediaType.APPLICATION_JSON).content(urlaub)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.blocksDay").value(true));
+        mvc.perform(as(PDL_A, "PDL", post("/api/shift-codes").contentType(MediaType.APPLICATION_JSON).content(s1())))
+                .andExpect(jsonPath("$.blocksDay").value(false));
+        // set by the PDL, e.g. an internal training that may go with a shift
+        String fortbildung = """
+                {"code":"FB2","label":"Fortbildung Test","category":"ABWESEND","start":"12:00","end":"12:00",
+                 "blocksDay":false,"validFrom":"2000-01-01"}""";
+        mvc.perform(as(PDL_A, "PDL", post("/api/shift-codes").contentType(MediaType.APPLICATION_JSON).content(fortbildung)))
+                .andExpect(jsonPath("$.blocksDay").value(false));
+    }
+
+    @Test
     void splitShiftCanBeCreated() throws Exception {
         String gd = """
                 {"code":"GD","label":"Geteilter Dienst","category":"GETEILT","start":"06:45","end":"10:45",

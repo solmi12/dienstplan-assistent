@@ -19,6 +19,7 @@ import jakarta.validation.constraints.Size;
  * Yes/no fields may be left out and then mean "no".
  *
  * @param hours     paid hours as in the legend, e.g. "7.00" (stored as written, never recalculated)
+ * @param blocksDay "Ganzer Tag – kein Dienst daneben"; left out = yes for ABWESEND and SCHULE, else no
  * @param validFrom from when this version applies
  */
 public record ShiftCodeRequest(
@@ -34,6 +35,7 @@ public record ShiftCodeRequest(
                 message = "Erlaubt: FACHKRAFT, HELFER, AZUBI, VERWALTUNG, SONSTIGE") String> allowedQualifications,
         UUID buildingId,
         Boolean allBuildings,
+        Boolean blocksDay,
         @NotNull(message = "Gültig ab fehlt") LocalDate validFrom) {
 
     /** Checks that need more than one field. Empty list = fine. */

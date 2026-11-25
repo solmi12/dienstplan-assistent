@@ -40,7 +40,8 @@ Full spec: docs/project-plan.pdf
     V3 home_of_user(), V4 shift_code for the real legend (code 20 chars, second time range for split
     shifts, active flag, allowed_qualifications / building / break may be "not set"),
     V5 employee title (free) + staff_group, contract free name + hours + period (WOCHE/JAHR),
-    V6 preference.confirmed + "kann nur" format (value 'FRUEH,SPAET', one ONLY per person).
+    V6 preference.confirmed + "kann nur" format (value 'FRUEH,SPAET', one ONLY per person),
+    V7 shift_code.blocks_day ("Ganzer Tag – kein Dienst daneben").
     Dev profile also runs db/devdata: R__dev_home.sql (dev home, fixed IDs a0000000-..., b0000000-...)
     and R__dev_legend (Java, loads docs/shift-codes.csv, only confirmed rows = no "?" in any field;
     removed codes are retired; re-runs when the CSV changes). Dev ignores missing dev seeds ("*:missing").
@@ -53,14 +54,17 @@ Full spec: docs/project-plan.pdf
   - spring-modulith-starter-jpa (event_publication table) not added yet.
   - rules module (pure Java): plan model, RuleChecker; REST_TIME (between working days; split shifts and
     several entries per day are one block), MAX_HOURS_PER_DAY, MIN_STAFF, MIN_FACHKRAFT, ALLOWED_GROUP,
-    GROUP_MISSING, CAN_ONLY. Working time = code with paid hours. Violations may carry a hint (question
+    GROUP_MISSING, CAN_ONLY, FIXED_ENTRY. Working time = code with paid hours. Violations may carry a hint (question
     for the PDL). RuleSettings.inactiveRules = rules the PDL turned off.
   - buildings (GET /api/buildings, PDL+WBL). rulecheck (POST /api/rule-check, PDL+WBL): loads employees,
     codes, rule table (row valid on plan start) and requirement table.
     GET /api/rule-settings?date= (PDL+WBL), PUT /api/rule-settings/{type} (PDL, audit log): fixed catalogue
     RuleType with defaults (no row = default: on, hard, 11 h / 10 h, Azubi switch on). PDL sets on/off,
     hard/soft + weight 1-5, hours, validFrom (previous setting ends the day before; earlier = 409).
-    Next: GET/PUT /api/staffing-requirements, then fixed entries rule.
+    GET /api/staffing-requirements (PDL+WBL), PUT (PDL, whole list replaces the old one, audit log):
+    building (null = all), weekday 1-7, FRUEH/SPAET/NACHT/GETEILT, minTotal >= minFachkraft >= 0, no duplicates.
+    No default numbers. Note: requirement has no valid_from yet, so old plans are checked with today's staffing.
+    M2 hard rules all done. Later: "locked cell was changed" needs stored plans (M5/M6).
   - Fake data: ./mvnw test-compile exec:java -> target/fake-data/ (MediFox-style Excel, guessed layout,
     clean + "mit-fehlern" with 4 known violations). Uses the real legend from the CSV; its staffing
     numbers are TEST VALUES, not real. Code in src/test/java/de/dienstplan/devdata.
@@ -130,6 +134,9 @@ M7 Export + docs, M8 Pilot.
   Learned from the imported month (only Früh -> "kann nur Früh", both -> both; Nacht the same) as a
   suggestion; the PDL always confirms. Unconfirmed -> rule check asks "Bitte bestätigen"; confirmed -> hard.
   Can change, but only via the PDL. (Replaces the plan's example "not before 08:00".)
+- Fixed entries (user decision 2026-11-25): per shift code the PDL sets "Ganzer Tag – kein Dienst daneben"
+  (blocksDay; default yes for ABWESEND and SCHULE). UR/Kal + shift and Schule day + shift = hard violation;
+  FW + shift is allowed (FW starts with no). The planner never changes locked cells (checked in M5/M6).
 - Shift hours come from the MediFox legend and are never recalculated.
 - "Who may work it" (allowed qualifications) and "which building" are set by the PDL, only for codes where
   people work. Absences and marks (categories ABWESEND, MARKER) never need them (user decision 2026-11-25).

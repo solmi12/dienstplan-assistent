@@ -12,7 +12,7 @@ import java.util.UUID;
 /**
  * Builder for rule tests. The codes are copied from the real legend (docs/shift-codes.csv), values as
  * written there. "Allowed qualifications" are not set (null), as in the legend ("to be set by PDL");
- * locked follows the project plan (Urlaub, Schule, FW are fixed entries).
+ * locked follows the project plan (Urlaub, Schule, FW are fixed entries); "ganzer Tag" = locked, except FW.
  */
 final class TestPlan {
 
@@ -33,6 +33,10 @@ final class TestPlan {
     static final ShiftCode A3  = code("A3",  "Administration Normal",  Category.VERWALTUNG, "08:00-16:30",               "8.00",  false, false);
     static final ShiftCode UR  = code("UR",  "Urlaub (GW)",            Category.ABWESEND,   "08:00-08:00",               null,    false, true);
     static final ShiftCode X   = code("X",   "Frei",                   Category.MARKER,     "12:00-12:00",               null,    false, false);
+    static final ShiftCode KAL = code("Kal", "Krank außerhalb Lfz",    Category.ABWESEND,   "12:00-12:00",               null,    false, true);
+    static final ShiftCode SAF = code("SAF", "Schule Anerkennung Fachkräfte", Category.SCHULE, "08:00-16:30",         "8.00",  false, true);
+    /** FW may go together with a shift (user decision 2026-11-25): not a whole day. */
+    static final ShiftCode FW  = notWholeDay(code("FW", "Fort- und Weiterbildung (intern)", Category.ABWESEND, "12:00-12:00", null, false, true));
 
     private final LocalDate from;
     private final LocalDate to;
@@ -85,7 +89,13 @@ final class TestPlan {
     /** The same code with "who may work it" set, as the PDL would on the Dienste page (test settings). */
     static ShiftCode allowing(ShiftCode code, QualificationGroup... groups) {
         return new ShiftCode(code.code(), code.label(), code.category(), code.times(), code.hours(),
-                code.countsForCare(), Set.of(groups), code.locked());
+                code.countsForCare(), Set.of(groups), code.locked(), code.blocksDay());
+    }
+
+    /** The same code with "Ganzer Tag – kein Dienst daneben" turned off. */
+    static ShiftCode notWholeDay(ShiftCode code) {
+        return new ShiftCode(code.code(), code.label(), code.category(), code.times(), code.hours(),
+                code.countsForCare(), code.allowed(), code.locked(), false);
     }
 
     /** times as in the CSV: "06:15-13:45" or "06:45-10:45|15:00-20:45". */
@@ -97,6 +107,6 @@ final class TestPlan {
             ranges.add(new TimeRange(LocalTime.parse(t[0]), LocalTime.parse(t[1])));
         }
         return new ShiftCode(code, label, category, ranges, hours == null ? null : new BigDecimal(hours),
-                care, null, locked);
+                care, null, locked, locked);
     }
 }

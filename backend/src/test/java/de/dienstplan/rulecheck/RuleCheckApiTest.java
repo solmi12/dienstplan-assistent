@@ -178,6 +178,18 @@ class RuleCheckApiTest {
     }
 
     @Test
+    void wholeDayEntryAndAShiftOnTheSameDay() throws Exception {
+        UUID ur = db.queryForObject("""
+                INSERT INTO shift_code (home_id, code, label, category, kind, start_time, end_time, locked, blocks_day, valid_from)
+                VALUES (?, 'UR', 'Urlaub (GW)', 'ABWESEND', 'MAIN', '08:00', '08:00', true, true, DATE '2020-01-01')
+                RETURNING id""", UUID.class, homeA);
+        check("2026-12-17", "2026-12-17", entry(helfer, "2026-12-17", ur), entry(helfer, "2026-12-17", f6))
+                .andExpect(jsonPath("$.violations[*].rule", contains("FIXED_ENTRY")))
+                .andExpect(jsonPath("$.violations[0].message").value(
+                        "Helfer, Hans: UR am Do 17.12. ist ein ganzer Tag, aber auch F6 eingetragen"));
+    }
+
+    @Test
     void whoMayWorkItAndMissingGroup() throws Exception {
         check("2026-12-17", "2026-12-17", entry(helfer, "2026-12-17", nfk), entry(ohneGruppe, "2026-12-17", f6))
                 .andExpect(jsonPath("$.violations[*].rule", contains("ALLOWED_GROUP", "GROUP_MISSING")))
