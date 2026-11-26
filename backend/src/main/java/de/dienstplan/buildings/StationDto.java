@@ -10,5 +10,5 @@ import java.util.UUID;
  * @param staffingMissing true = no staffing numbers for this station yet ("Besetzung fehlt");
  *                        the PDL should set them on the staffing page
  */
-record StationDto(UUID id, String code, String name, boolean active, boolean staffingMissing) {
+public record StationDto(UUID id, String code, String name, boolean active, boolean staffingMissing) {
 }

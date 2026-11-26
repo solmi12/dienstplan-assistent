@@ -170,6 +170,45 @@ class MediFoxPlanReaderTest {
     }
 
     @Test
+    void missingMonthCanBeGivenByThePdl() {
+        byte[] file = plan("Gesamtplanung Pflege", "Mo", wb ->
+                person(wb, 5, "Erfunden, Erika", "160", "0", "40,00 Std./Woche", "Pflegefachkraft", "0", "-160"));
+
+        ImportedMonth month = reader.read(new ByteArrayInputStream(file), YearMonth.of(2027, 2));
+
+        assertThat(month.problems()).isEmpty();
+        assertThat(month.month()).isEqualTo(YearMonth.of(2027, 2));
+        assertThat(month.people()).hasSize(1);
+    }
+
+    @Test
+    void monthInTheFileWinsOverTheGivenOne() {
+        byte[] file = plan("Gesamtplanung Pflege Februar 2027", "Mo", wb ->
+                person(wb, 5, "Erfunden, Erika", "160", "0", "40,00 Std./Woche", "Pflegefachkraft", "0", "-160"));
+
+        assertThat(reader.read(new ByteArrayInputStream(file), YearMonth.of(2027, 3)).month())
+                .isEqualTo(YearMonth.of(2027, 2));
+    }
+
+    @Test
+    void numberInsteadOfANameIsAnError() {
+        // old one-row layout: Nr | Name | ... -> column A has running numbers
+        ImportedMonth month = read(plan("Gesamtplanung Pflege Februar 2027", "Mo", wb -> {
+            Row row = wb.createRow(5);
+            row.createCell(0).setCellValue(1);
+            row.createCell(1).setCellValue("Erfunden, Erika");
+            row.createCell(2).setCellValue("F6");
+        }));
+
+        assertThat(month.hasErrors()).isTrue();
+        assertThat(month.people()).isEmpty();
+        assertThat(month.problems()).singleElement().satisfies(p -> {
+            assertThat(p.cell()).isEqualTo("A6");
+            assertThat(p.message()).startsWith("Aufbau der Datei nicht erkannt: In Zelle A6 steht „1“ statt eines Namens.");
+        });
+    }
+
+    @Test
     void notAnExcelFileIsAnError() {
         ImportedMonth month = reader.read(new ByteArrayInputStream("Name;F6;X".getBytes()));
 

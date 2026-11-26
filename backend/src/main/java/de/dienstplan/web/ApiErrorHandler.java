@@ -16,6 +16,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import tools.jackson.core.JacksonException;
@@ -60,6 +62,13 @@ class ApiErrorHandler extends ResponseEntityExceptionHandler {
         return badRequest(ex.getMessage(), List.of(new FieldProblem(ex.field(), ex.fieldMessage())));
     }
 
+    /** Several fields only the service could check (e.g. the answers of an import). */
+    @ExceptionHandler(FieldProblemsException.class)
+    ResponseEntity<Object> handleFieldProblems(FieldProblemsException ex) {
+        return badRequest(ex.getMessage(),
+                ex.problems().stream().map(p -> new FieldProblem(p.field(), p.message())).toList());
+    }
+
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
@@ -70,6 +79,24 @@ class ApiErrorHandler extends ResponseEntityExceptionHandler {
             return badRequest(detail, List.of(new FieldProblem(field, detail)));
         }
         return badRequest("Die Anfrage ist kein gültiges JSON", List.of());
+    }
+
+    /** Upload without the expected part, e.g. no "file" (Excel import). */
+    @Override
+    protected ResponseEntity<Object> handleMissingServletRequestPart(MissingServletRequestPartException ex,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        String detail = "file".equals(ex.getRequestPartName()) ? "Bitte eine Datei auswählen"
+                : "Teil \"%s\" fehlt".formatted(ex.getRequestPartName());
+        return badRequest(detail, List.of(new FieldProblem(ex.getRequestPartName(), detail)));
+    }
+
+    /** Upload bigger than spring.servlet.multipart.max-file-size. */
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException ex,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONTENT_TOO_LARGE,
+                "Die Datei ist zu groß (höchstens 10 MB)");
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(problem);
     }
 
     /** Jackson's error knows the field. It is not always the deepest cause (bad date: DateTimeParseException). */

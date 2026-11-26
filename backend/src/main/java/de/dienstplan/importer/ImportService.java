@@ -1,0 +1,646 @@
+package de.dienstplan.importer;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import de.dienstplan.audit.AuditLog;
+import de.dienstplan.buildings.StationDto;
+import de.dienstplan.buildings.StationRequest;
+import de.dienstplan.buildings.StationService;
+import de.dienstplan.employees.ContractRequest;
+import de.dienstplan.employees.EmployeeDto;
+import de.dienstplan.employees.EmployeeRequest;
+import de.dienstplan.employees.EmployeeService;
+import de.dienstplan.importer.ImportAnswers.Answer;
+import de.dienstplan.importer.ImportPreview.Candidate;
+import de.dienstplan.importer.ImportPreview.ContractDto;
+import de.dienstplan.importer.ImportPreview.DayDto;
+import de.dienstplan.importer.ImportPreview.PersonPreview;
+import de.dienstplan.importer.ImportPreview.Question;
+import de.dienstplan.importer.ImportPreview.QuestionType;
+import de.dienstplan.importer.ImportResult.NewCode;
+import de.dienstplan.importer.ImportResult.NewEmployee;
+import de.dienstplan.importer.ImportResult.NewStation;
+import de.dienstplan.importer.ImportResult.SkippedCell;
+import de.dienstplan.importer.ImportResult.SkippedPerson;
+import de.dienstplan.rulecheck.RuleCheckRequest;
+import de.dienstplan.rulecheck.RuleCheckResponse;
+import de.dienstplan.rulecheck.RuleCheckService;
+import de.dienstplan.rules.QualificationGroup;
+import de.dienstplan.shiftcodes.ShiftCategory;
+import de.dienstplan.shiftcodes.ShiftCodeDto;
+import de.dienstplan.shiftcodes.ShiftCodeRequest;
+import de.dienstplan.shiftcodes.ShiftCodeService;
+import de.dienstplan.tenant.TenantContext;
+import de.dienstplan.web.FieldProblemException;
+import de.dienstplan.web.FieldProblemsException;
+import de.dienstplan.web.FieldProblemsException.Problem;
+
+/**
+ * Saves an imported month with the PDL's answers, in one transaction: all or nothing.
+ *
+ * <ol>
+ *   <li>The file is read again (same questions as the preview). An answer to a question that no longer
+ *       exists means file or data changed since the preview: 409.</li>
+ *   <li>Every answer is checked first; all problems come back at once (400, field = question id).</li>
+ *   <li>Stations, codes, people and contracts are saved through their own modules (same checks and
+ *       audit log as the pages), then the month: schedule, assignments (source IMPORT), month_balance.</li>
+ *   <li>The rule check runs on the saved month.</li>
+ * </ol>
+ * Contracts from the file are named as written and start on the 1st of the month (user decision
+ * 2026-11-27). A code defined here is valid from the 1st; for a retired code that is a new version.
+ */
+@Service
+class ImportService {
+
+    private static final Map<QuestionType, List<String>> ACTIONS = Map.of(
+            QuestionType.MONTH_EXISTS, List.of("REPLACE"),
+            QuestionType.NEW_PERSON, List.of("CREATE", "SKIP"),
+            QuestionType.SIMILAR_PERSON, List.of("MATCH", "CREATE", "SKIP"),
+            QuestionType.INACTIVE_PERSON, List.of("ACTIVATE", "SKIP"),
+            QuestionType.CONTRACT_MISSING, List.of("SET", "LATER"),
+            QuestionType.CONTRACT_CHANGED, List.of("TAKE_FILE", "KEEP"),
+            QuestionType.UNKNOWN_CODE, List.of("DEFINE", "SKIP"),
+            QuestionType.UNKNOWN_MARK, List.of("CREATE_STATION", "IGNORE"),
+            QuestionType.INACTIVE_STATION, List.of("ACTIVATE", "IGNORE"));
+
+    private static final String HOURS = "\\d{1,4}(\\.\\d{1,2})?";
+    private static final String CODE_HOURS = "\\d{1,2}(\\.\\d{1,2})?";
+
+    private final ImportPreviewService previews;
+    private final StationService stations;
+    private final ShiftCodeService codes;
+    private final EmployeeService employees;
+    private final RuleCheckService ruleCheck;
+    private final JdbcTemplate jdbc;
+    private final AuditLog audit;
+
+    ImportService(ImportPreviewService previews, StationService stations, ShiftCodeService codes,
+                  EmployeeService employees, RuleCheckService ruleCheck, JdbcTemplate jdbc, AuditLog audit) {
+        this.previews = previews;
+        this.stations = stations;
+        this.codes = codes;
+        this.employees = employees;
+        this.ruleCheck = ruleCheck;
+        this.jdbc = jdbc;
+        this.audit = audit;
+    }
+
+    // ---- decisions (checked before anything is saved) ----
+
+    /** What happens with one person of the file. */
+    private record PersonPlan(PersonPreview person, UUID employeeId, boolean activate, boolean create,
+                              QualificationGroup group, String homeStationCode, ContractRequest initialContract,
+                              ContractRequest newContract, String questionId) {
+    }
+
+    private record CodePlan(String questionId, ShiftCodeRequest request) {
+    }
+
+    private record StationPlan(String questionId, String code, String name) {
+    }
+
+    @Transactional
+    public ImportResult importMonth(byte[] file, YearMonth monthIfMissing, ImportAnswers answers) throws IOException {
+        UUID home = TenantContext.currentHome()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
+        ImportPreview preview = previews.preview(new ByteArrayInputStream(file), monthIfMissing);
+        if (preview.month() == null) {
+            throw new FieldProblemException("month", "In der Datei steht kein Monat. Bitte den Monat angeben.");
+        }
+        if (!preview.canImport()) {
+            String first = preview.problems().stream().filter(p -> "ERROR".equals(p.level()))
+                    .map(ImportPreview.ProblemDto::message).findFirst().orElse("");
+            throw new FieldProblemException("file", "Die Datei kann nicht importiert werden: " + first);
+        }
+        YearMonth month = YearMonth.parse(preview.month());
+        LocalDate first = month.atDay(1);
+
+        Map<String, Question> questions = new LinkedHashMap<>();
+        preview.questions().forEach(q -> questions.put(q.id(), q));
+        List<Problem> problems = new ArrayList<>();
+        Map<String, Answer> byId = answersById(answers, questions, problems);
+        for (Question q : questions.values()) {
+            boolean contractQuestion = q.type() == QuestionType.CONTRACT_MISSING || q.type() == QuestionType.CONTRACT_CHANGED;
+            if (q.type() != QuestionType.MONTH_MISSING && !contractQuestion && !byId.containsKey(q.id())) {
+                problems.add(new Problem(q.id(), subject(q) + ": Antwort fehlt"));
+            }
+        }
+
+        // stations
+        Map<String, StationDto> stationsByCode = new HashMap<>();
+        stations.list(true).forEach(s -> stationsByCode.put(lower(s.code()), s));
+        Set<String> usableStations = new HashSet<>();
+        stationsByCode.values().stream().filter(StationDto::active).forEach(s -> usableStations.add(lower(s.code())));
+        List<StationPlan> newStations = new ArrayList<>();
+        List<StationDto> activateStations = new ArrayList<>();
+        for (Question q : questions.values()) {
+            Answer a = byId.get(q.id());
+            if (a == null || !fits(q, a, problems)) {
+                continue;
+            }
+            if (q.type() == QuestionType.UNKNOWN_MARK && "CREATE_STATION".equals(a.action())) {
+                String name = strip(a.name());
+                if (name == null) {
+                    problems.add(new Problem(q.id() + ".name", "„%s“: Name der Station fehlt".formatted(q.code())));
+                } else if (name.length() > 100) {
+                    problems.add(new Problem(q.id() + ".name", "„%s“: Name höchstens 100 Zeichen".formatted(q.code())));
+                } else if (q.code().length() > 10) {
+                    problems.add(new Problem(q.id(), "„%s“: Kürzel einer Station höchstens 10 Zeichen".formatted(q.code())));
+                } else {
+                    newStations.add(new StationPlan(q.id(), q.code(), name));
+                    usableStations.add(lower(q.code()));
+                }
+            }
+            if (q.type() == QuestionType.INACTIVE_STATION && "ACTIVATE".equals(a.action())) {
+                activateStations.add(stationsByCode.get(lower(q.code())));
+                usableStations.add(lower(q.code()));
+            }
+        }
+
+        // codes
+        List<CodePlan> newCodes = new ArrayList<>();
+        Set<String> skippedCodes = new HashSet<>();
+        for (Question q : questions.values()) {
+            Answer a = byId.get(q.id());
+            if (q.type() != QuestionType.UNKNOWN_CODE || a == null || !fits(q, a, problems)) {
+                continue;
+            }
+            if ("SKIP".equals(a.action())) {
+                skippedCodes.add(lower(q.code()));
+            } else {
+                ShiftCodeRequest request = codeRequest(home, q, a, first, problems);
+                if (request != null) {
+                    newCodes.add(new CodePlan(q.id(), request));
+                }
+            }
+        }
+
+        // people
+        Map<UUID, ContractDto> appContracts = contractsOn(home, first);
+        List<PersonPlan> people = new ArrayList<>();
+        List<SkippedPerson> skippedPeople = new ArrayList<>();
+        for (PersonPreview p : preview.people()) {
+            PersonPlan plan = personPlan(p, questions, byId, usableStations, appContracts, first, problems);
+            if (plan == null) {
+                skippedPeople.add(new SkippedPerson(p.row(), p.name()));
+            } else {
+                people.add(plan);
+            }
+        }
+
+        Map<UUID, PersonPlan> employeeTakenBy = new HashMap<>();
+        for (PersonPlan plan : people) {
+            if (plan.employeeId() != null) {
+                PersonPlan other = employeeTakenBy.putIfAbsent(plan.employeeId(), plan);
+                if (other != null) {
+                    problems.add(new Problem(plan.questionId(), "%s und %s wären dieselbe Person in der App. Bitte eine davon anders zuordnen."
+                            .formatted(other.person().name(), plan.person().name())));
+                }
+            }
+        }
+
+        if (!problems.isEmpty()) {
+            throw new FieldProblemsException(problems);
+        }
+
+        // ---- save ----
+        if (byId.containsKey("month-exists")) {
+            removeImportedMonth(home, first);
+        }
+
+        List<NewStation> createdStations = new ArrayList<>();
+        for (StationPlan s : newStations) {
+            StationDto created = call(s.questionId(), () -> stations.create(new StationRequest(s.code(), s.name())));
+            createdStations.add(new NewStation(created.id(), created.code(), created.name()));
+        }
+        for (StationDto s : activateStations) {
+            call("mark:" + s.code(), () -> stations.activate(s.id()));
+        }
+        Map<String, UUID> stationIds = new HashMap<>();
+        stations.list(false).forEach(s -> stationIds.put(lower(s.code()), s.id()));
+
+        List<NewCode> createdCodes = new ArrayList<>();
+        for (CodePlan c : newCodes) {
+            ShiftCodeDto created = call(c.questionId(), () -> codes.create(c.request()));
+            createdCodes.add(new NewCode(created.id(), created.code()));
+        }
+
+        List<NewEmployee> createdEmployees = new ArrayList<>();
+        Map<Integer, UUID> employeeOfRow = new HashMap<>();
+        for (PersonPlan plan : people) {
+            UUID id = plan.employeeId();
+            if (plan.create()) {
+                UUID station = plan.homeStationCode() == null ? null : stationIds.get(lower(plan.homeStationCode()));
+                EmployeeDto created = call(plan.questionId(), () -> employees.create(new EmployeeRequest(
+                        plan.person().name(), plan.person().title(), plan.group(), station, null, plan.initialContract())));
+                id = created.id();
+                createdEmployees.add(new NewEmployee(id, created.name()));
+            }
+            UUID employeeId = id;
+            if (plan.activate()) {
+                call(plan.questionId(), () -> employees.activate(employeeId));
+            }
+            if (plan.newContract() != null) {
+                call("contract:" + plan.person().row(), () -> employees.addContract(employeeId, plan.newContract()));
+            }
+            employeeOfRow.put(plan.person().row(), employeeId);
+        }
+
+        // the month
+        UUID schedule = jdbc.queryForObject(
+                "INSERT INTO schedule (home_id, month, status) VALUES (?, ?, 'CHOSEN') RETURNING id", UUID.class, home, first);
+        Map<String, List<CodeVersion>> versions = codeVersions(home);
+        List<RuleCheckRequest.Entry> entries = new ArrayList<>();
+        List<SkippedCell> skippedCells = new ArrayList<>();
+        List<Object[]> rows = new ArrayList<>();
+        for (PersonPlan plan : people) {
+            UUID employeeId = employeeOfRow.get(plan.person().row());
+            for (DayDto day : plan.person().days()) {
+                if (day.code() == null) {
+                    continue;
+                }
+                CodeVersion version = versionOn(versions.get(lower(day.code())), day.date());
+                if (version == null || skippedCodes.contains(lower(day.code()))) {
+                    skippedCells.add(new SkippedCell(day.cell(), day.code(), plan.person().name()));
+                    continue;
+                }
+                UUID station = day.marks().stream().map(m -> stationIds.get(lower(m)))
+                        .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+                rows.add(new Object[] {home, schedule, employeeId, day.date(), version.id(), station, version.locked()});
+                entries.add(new RuleCheckRequest.Entry(employeeId, day.date(), version.id(), station));
+            }
+            saveBalance(home, employeeId, first, plan.person());
+        }
+        jdbc.batchUpdate("""
+                INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'IMPORT')""", rows);
+
+        ImportResult.Created created = new ImportResult.Created(createdEmployees, createdStations, createdCodes);
+        ImportResult.Skipped skipped = new ImportResult.Skipped(skippedPeople, skippedCells);
+        audit.record("IMPORT", "schedule", schedule, null, Map.of("month", month.toString(),
+                "assignments", rows.size(), "created", created, "skipped", skipped));
+
+        RuleCheckResponse check = ruleCheck.check(new RuleCheckRequest(first, month.atEndOfMonth(), entries));
+        return new ImportResult(schedule, month.toString(), created, skipped, check);
+    }
+
+    // ---- answers ----
+
+    /** One answer per id. An id the fresh read does not ask about: the file or the data changed (409). */
+    private static Map<String, Answer> answersById(ImportAnswers answers, Map<String, Question> questions,
+                                                   List<Problem> problems) {
+        Map<String, Answer> result = new LinkedHashMap<>();
+        for (Answer a : answers.answers()) {
+            if (a == null || a.questionId() == null || a.questionId().isBlank()) {
+                problems.add(new Problem("answers", "Eine Antwort hat keine Frage (questionId fehlt)"));
+                continue;
+            }
+            if (!questions.containsKey(a.questionId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Die Datei oder die Daten haben sich seit der Vorschau geändert. Bitte Vorschau neu laden.");
+            }
+            if (result.putIfAbsent(a.questionId(), a) != null) {
+                problems.add(new Problem(a.questionId(), subject(questions.get(a.questionId())) + ": zwei Antworten"));
+            }
+        }
+        return result;
+    }
+
+    /** The action fits the question type. */
+    private static boolean fits(Question q, Answer a, List<Problem> problems) {
+        List<String> allowed = ACTIONS.getOrDefault(q.type(), List.of());
+        if (a.action() == null || !allowed.contains(a.action())) {
+            problems.add(new Problem(q.id(), "%s: Antwort „%s“ passt nicht. Erlaubt: %s".formatted(subject(q),
+                    a.action() == null ? "" : a.action(), String.join(", ", allowed))));
+            return false;
+        }
+        return true;
+    }
+
+    /** null = person is skipped. */
+    private PersonPlan personPlan(PersonPreview p, Map<String, Question> questions, Map<String, Answer> byId,
+                                  Set<String> usableStations, Map<UUID, ContractDto> appContracts, LocalDate first,
+                                  List<Problem> problems) {
+        String personId = "person:" + p.row();
+        String contractId = "contract:" + p.row();
+        Question personQ = questions.get(personId);
+        Answer personA = byId.get(personId);
+        if (personQ != null && (personA == null || !fits(personQ, personA, problems))) {
+            return null; // a missing answer is already reported in the first pass
+        }
+        String action = personA == null ? null : personA.action();
+        if ("SKIP".equals(action)) {
+            return null;
+        }
+
+        ContractDto fromFile = p.contract();
+        if ("CREATE".equals(action)) {
+            QualificationGroup group = group(personId, p.name(), personA.group(), problems);
+            String station = strip(personA.homeStationCode());
+            if (station != null && !usableStations.contains(lower(station))) {
+                problems.add(new Problem(personId + ".homeStationCode",
+                        "%s: Station „%s“ gibt es nicht oder sie ist deaktiviert".formatted(p.name(), station)));
+            }
+            ContractRequest initial = fromFile != null ? fileContract(p, first)
+                    : contractAnswer(questions.get(contractId), byId.get(contractId), p, first, problems);
+            return new PersonPlan(p, null, false, true, group, station, initial, null, personId);
+        }
+
+        // an existing employee: KNOWN, or MATCH on a similar one
+        UUID employeeId;
+        boolean activate = false;
+        boolean appHasContract;
+        ContractRequest newContract = null;
+        if ("MATCH".equals(action)) {
+            Candidate candidate = candidate(personQ, personA, problems);
+            if (candidate == null) {
+                return null;
+            }
+            employeeId = candidate.employeeId();
+            if (!candidate.active()) {
+                if (personA.activate() == null) {
+                    problems.add(new Problem(personId + ".activate",
+                            "%s ist deaktiviert: wieder aktivieren (ja/nein)?".formatted(candidate.name())));
+                    return null;
+                }
+                if (!personA.activate()) {
+                    return null; // not activated = no shifts for this person
+                }
+                activate = true;
+            }
+            appHasContract = candidate.contract() != null;
+            if (candidate.contractDiffers()) {
+                if (personA.contract() == null || !List.of("TAKE_FILE", "KEEP").contains(personA.contract())) {
+                    problems.add(new Problem(personId + ".contract",
+                            "%s: Vertrag aus der Datei übernehmen oder behalten (TAKE_FILE oder KEEP)?".formatted(p.name())));
+                    return null;
+                }
+                if ("TAKE_FILE".equals(personA.contract())) {
+                    newContract = fileContract(p, first);
+                }
+            }
+        } else {
+            employeeId = p.employeeId();
+            activate = "ACTIVATE".equals(action);
+            appHasContract = appContracts.containsKey(employeeId);
+            Question changed = questions.get(contractId);
+            if (changed != null && changed.type() == QuestionType.CONTRACT_CHANGED) {
+                Answer a = byId.get(contractId);
+                if (a == null) {
+                    problems.add(new Problem(contractId, changed.name() + ": Antwort fehlt"));
+                } else if (fits(changed, a, problems) && "TAKE_FILE".equals(a.action())) {
+                    newContract = fileContract(p, first);
+                }
+            }
+        }
+        if (!appHasContract) {
+            newContract = fromFile != null ? fileContract(p, first)
+                    : contractAnswer(questions.get(contractId), byId.get(contractId), p, first, problems);
+        }
+        return new PersonPlan(p, employeeId, activate, false, null, null, null, newContract, personId);
+    }
+
+    private static Candidate candidate(Question q, Answer a, List<Problem> problems) {
+        String id = strip(a.employeeId());
+        Candidate found = q.candidates() == null || id == null ? null
+                : q.candidates().stream().filter(c -> c.employeeId().toString().equalsIgnoreCase(id)).findFirst().orElse(null);
+        if (found == null) {
+            problems.add(new Problem(q.id() + ".employeeId",
+                    "%s: Bitte eine der vorgeschlagenen Personen wählen".formatted(q.name())));
+        }
+        return found;
+    }
+
+    private static QualificationGroup group(String questionId, String name, String value, List<Problem> problems) {
+        if (strip(value) == null) {
+            return null; // "Gruppe fehlt", set later by the PDL
+        }
+        try {
+            return QualificationGroup.valueOf(value.strip());
+        } catch (IllegalArgumentException e) {
+            problems.add(new Problem(questionId + ".group", "%s: Gruppe „%s“ gibt es nicht. Erlaubt: %s".formatted(name, value,
+                    Arrays.stream(QualificationGroup.values()).map(Enum::name).collect(Collectors.joining(", ")))));
+            return null;
+        }
+    }
+
+    /** The file's contract: named as written, from the 1st of the month. */
+    private static ContractRequest fileContract(PersonPreview p, LocalDate first) {
+        String name = p.contractText().strip();
+        return new ContractRequest(name.length() > 100 ? name.substring(0, 100) : name, p.contract().hours(),
+                ContractRequest.Period.valueOf(p.contract().period()), first);
+    }
+
+    /** Answer to CONTRACT_MISSING: SET = hours from the PDL, LATER = none ("Vertrag fehlt"). */
+    private static ContractRequest contractAnswer(Question q, Answer a, PersonPreview p, LocalDate first,
+                                                  List<Problem> problems) {
+        if (q == null) {
+            return null;
+        }
+        if (a == null) {
+            problems.add(new Problem(q.id(), p.name() + ": Antwort fehlt"));
+            return null;
+        }
+        if (!fits(q, a, problems) || "LATER".equals(a.action())) {
+            return null;
+        }
+        String hours = strip(a.hours());
+        boolean ok = true;
+        if (hours == null || !hours.matches(HOURS) || new BigDecimal(hours).signum() <= 0) {
+            problems.add(new Problem(q.id() + ".hours", "%s: Stunden wie geschrieben, größer als 0, z. B. 38.50".formatted(p.name())));
+            ok = false;
+        }
+        if (!"WOCHE".equals(a.period()) && !"JAHR".equals(a.period())) {
+            problems.add(new Problem(q.id() + ".period", "%s: Zeitraum WOCHE oder JAHR".formatted(p.name())));
+            ok = false;
+        }
+        if (!ok) {
+            return null;
+        }
+        String text = new BigDecimal(hours).setScale(2).toPlainString().replace('.', ',')
+                + ("WOCHE".equals(a.period()) ? " Std./Woche" : " Std./Jahr");
+        return new ContractRequest(text, hours, ContractRequest.Period.valueOf(a.period()), first);
+    }
+
+    /** DEFINE: the code as on the Dienstcodes page; "who may work it" and station not set yet. */
+    private ShiftCodeRequest codeRequest(UUID home, Question q, Answer a, LocalDate first, List<Problem> problems) {
+        String id = q.id();
+        String c = q.code();
+        int before = problems.size();
+        String label = strip(a.label());
+        if (label == null) {
+            problems.add(new Problem(id + ".label", "Dienstcode „%s“: Bezeichnung fehlt".formatted(c)));
+        } else if (label.length() > 100) {
+            problems.add(new Problem(id + ".label", "Dienstcode „%s“: Bezeichnung höchstens 100 Zeichen".formatted(c)));
+        }
+        ShiftCategory category = null;
+        try {
+            category = a.category() == null ? null : ShiftCategory.valueOf(a.category());
+        } catch (IllegalArgumentException e) {
+            // reported below
+        }
+        if (category == null) {
+            problems.add(new Problem(id + ".category", "Dienstcode „%s“: Art fehlt. Erlaubt: %s".formatted(c,
+                    Arrays.stream(ShiftCategory.values()).map(Enum::name).collect(Collectors.joining(", ")))));
+        }
+        LocalTime start = time(id, "start", c, a.start(), problems);
+        LocalTime end = time(id, "end", c, a.end(), problems);
+        LocalTime start2 = time(id, "start2", c, a.start2(), problems);
+        LocalTime end2 = time(id, "end2", c, a.end2(), problems);
+        if ((start == null) != (end == null)) {
+            problems.add(new Problem(id + ".end", "Dienstcode „%s“: Beginn und Ende gehören zusammen".formatted(c)));
+        }
+        if ((start2 == null) != (end2 == null) || start2 != null && start == null) {
+            problems.add(new Problem(id + ".end2", "Dienstcode „%s“: zweiter Zeitraum braucht Beginn und Ende und den ersten Zeitraum".formatted(c)));
+        }
+        String hours = strip(a.hours());
+        if (hours != null && !hours.matches(CODE_HOURS)) {
+            problems.add(new Problem(id + ".hours", "Dienstcode „%s“: Stunden wie in der Legende, z. B. 7.00".formatted(c)));
+        }
+        if (a.breakMinutes() != null && a.breakMinutes() < 0) {
+            problems.add(new Problem(id + ".breakMinutes", "Dienstcode „%s“: Pause darf nicht negativ sein".formatted(c)));
+        }
+        if (a.blocksDay() == null) {
+            problems.add(new Problem(id + ".blocksDay", "Dienstcode „%s“: „Ganzer Tag – kein Dienst daneben“ ja oder nein?".formatted(c)));
+        }
+        if (c.length() > 20) {
+            problems.add(new Problem(id, "Dienstcode „%s“: Kürzel höchstens 20 Zeichen".formatted(c)));
+        }
+        Boolean taken = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM shift_code WHERE home_id = ? AND lower(code) = lower(?) AND valid_from = ?)""",
+                Boolean.class, home, c, first);
+        if (Boolean.TRUE.equals(taken)) {
+            problems.add(new Problem(id, "Dienstcode „%s“ hat schon eine Version ab dem 1. des Monats. Bitte auf der Seite Dienstcodes ändern.".formatted(c)));
+        }
+        if (problems.size() > before) {
+            return null;
+        }
+        return new ShiftCodeRequest(c, label, category, start, end, start2, end2, a.breakMinutes(), hours,
+                a.countsForCare(), null, null, null, a.blocksDay(), first);
+    }
+
+    private static LocalTime time(String id, String field, String code, String value, List<Problem> problems) {
+        String v = strip(value);
+        if (v == null) {
+            return null;
+        }
+        try {
+            return LocalTime.parse(v);
+        } catch (DateTimeParseException e) {
+            problems.add(new Problem(id + "." + field, "Dienstcode „%s“: Uhrzeit „%s“ bitte als HH:MM, z. B. 06:15".formatted(code, v)));
+            return null;
+        }
+    }
+
+    // ---- saving ----
+
+    /** A service of another module refused: show its message at the question. */
+    private static <T> T call(String questionId, Supplier<T> action) {
+        try {
+            return action.get();
+        } catch (FieldProblemException e) {
+            throw new FieldProblemException(questionId, e.fieldMessage());
+        } catch (ResponseStatusException e) {
+            throw new FieldProblemException(questionId, e.getReason() == null ? "Nicht möglich" : e.getReason());
+        }
+    }
+
+    /** "Ersetzen": the month's imported plan and balances go; the new import takes their place. */
+    private void removeImportedMonth(UUID home, LocalDate first) {
+        jdbc.update("""
+                DELETE FROM schedule s WHERE s.home_id = ? AND s.month = ?
+                  AND EXISTS (SELECT 1 FROM assignment a WHERE a.schedule_id = s.id AND a.source = 'IMPORT')""",
+                home, first);
+        jdbc.update("DELETE FROM month_balance WHERE home_id = ? AND month = ?", home, first);
+    }
+
+    /** Soll, Ist and Saldo as read (never calculated). Only when all three are in the file. */
+    private void saveBalance(UUID home, UUID employeeId, LocalDate first, PersonPreview p) {
+        if (p.soll() == null || p.ist() == null || p.saldo() == null) {
+            return;
+        }
+        jdbc.update("""
+                INSERT INTO month_balance (home_id, employee_id, month, soll_hours, ist_hours, saldo)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (employee_id, month) DO UPDATE
+                SET soll_hours = EXCLUDED.soll_hours, ist_hours = EXCLUDED.ist_hours, saldo = EXCLUDED.saldo""",
+                home, employeeId, first, p.soll(), p.ist(), p.saldo());
+    }
+
+    private record CodeVersion(UUID id, LocalDate validFrom, LocalDate validTo, boolean locked) {
+    }
+
+    /** Active versions per code (lower case). */
+    private Map<String, List<CodeVersion>> codeVersions(UUID home) {
+        Map<String, List<CodeVersion>> result = new HashMap<>();
+        jdbc.query("SELECT id, code, valid_from, valid_to, locked FROM shift_code WHERE home_id = ? AND active", rs -> {
+            result.computeIfAbsent(lower(rs.getString("code")), k -> new ArrayList<>()).add(new CodeVersion(
+                    rs.getObject("id", UUID.class), rs.getObject("valid_from", LocalDate.class),
+                    rs.getObject("valid_to", LocalDate.class), rs.getBoolean("locked")));
+        }, home);
+        return result;
+    }
+
+    private static CodeVersion versionOn(List<CodeVersion> versions, LocalDate day) {
+        if (versions == null) {
+            return null;
+        }
+        return versions.stream()
+                .filter(v -> !v.validFrom().isAfter(day) && (v.validTo() == null || !v.validTo().isBefore(day)))
+                .findFirst().orElse(null);
+    }
+
+    private Map<UUID, ContractDto> contractsOn(UUID home, LocalDate day) {
+        Map<UUID, ContractDto> result = new HashMap<>();
+        jdbc.query("""
+                SELECT employee_id, hours, period FROM contract
+                WHERE home_id = ? AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)""", rs -> {
+            result.put(rs.getObject("employee_id", UUID.class),
+                    new ContractDto(rs.getBigDecimal("hours").toPlainString(), rs.getString("period")));
+        }, home, day, day);
+        return result;
+    }
+
+    // ---- text ----
+
+    private static String subject(Question q) {
+        return switch (q.type()) {
+            case UNKNOWN_CODE -> "Dienstcode „%s“".formatted(q.code());
+            case UNKNOWN_MARK, INACTIVE_STATION -> "„%s“".formatted(q.code());
+            case MONTH_EXISTS, MONTH_MISSING -> "Monat";
+            default -> q.name();
+        };
+    }
+
+    private static String lower(String s) {
+        return s.toLowerCase(Locale.GERMAN);
+    }
+
+    private static String strip(String s) {
+        return s == null || s.isBlank() ? null : s.strip();
+    }
+}

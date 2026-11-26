@@ -22,7 +22,7 @@ Full spec: docs/project-plan.pdf
 - Dev data: fake data only (generator with 30 invented workers). Never real names.
 - Rules are data, not code: fixed catalogue of rule types; PDL sets numbers, hard/soft, weights.
 
-## Current state (M0 and M1 done, next: M2 rule check)
+## Current state (M0, M1, M2 done; M3 Excel import in progress)
 - Repo: github.com/solmi12/dienstplan-assistent (private), branch main.
   The user commits and pushes; Claude says "done" and suggests a commit message.
 - docker-compose.yml:
@@ -84,6 +84,22 @@ Full spec: docs/project-plan.pdf
     class, columns found by header text). Layout = docs/test-dienstplan-2026-12.xlsx, a TEST ASSUMPTION built
     like the MediFox print (3 rows per person: code / station AB-NB or mark FW / contract), not a real export.
     docs/*.xlsx is git-ignored (sheet "Dienstliste" = private legend extract); tests skip if it is missing.
+    POST /api/imports/preview (PDL, multipart field "file", optional ?month=2026-12 when the file names none):
+    parsed month + people (match KNOWN/SIMILAR/NEW via NameMatcher: umlauts, swapped names, typos are only
+    SIMILAR, never matched silently) + questions for the PDL (MONTH_MISSING, MONTH_EXISTS, NEW_PERSON,
+    SIMILAR_PERSON, INACTIVE_PERSON, CONTRACT_MISSING, CONTRACT_CHANGED, UNKNOWN_CODE, UNKNOWN_MARK,
+    INACTIVE_STATION) + reader problems + canImport. Saves nothing, no rule check (user decision 2026-11-26:
+    upload -> preview with questions -> import, then rule check). Upload limit 10 MB.
+    POST /api/imports (PDL; parts file, month?, answers JSON = ImportAnswers, one per question id):
+    reads the file again, checks all answers first (400 FieldProblemsException, field = question id or
+    "person:14.group"), answer to a question that no longer exists = 409 (reload preview). Saves in one
+    transaction through the modules' public services (StationService, ShiftCodeService, EmployeeService;
+    their refusals are shown at the question), then schedule (status CHOSEN), assignments (source IMPORT,
+    station = first mark that is an active station, locked from the code), month_balance (Soll/Ist/Saldo as
+    read), audit IMPORT, then RuleCheckService on the month. MATCH with activate=false = person skipped.
+    Known gaps: marks that are codes (FW next to a shift) and cells with only a mark are not stored
+    (one assignment per day); Saldo VM is not stored (no column). Later: legend sheet of the file,
+    "kann nur" suggestions.
   - Fake data: ./mvnw test-compile exec:java -> target/fake-data/ (MediFox-style Excel, guessed layout,
     clean + "mit-fehlern" with 4 known violations). Uses the real legend from the CSV; its staffing
     numbers are TEST VALUES, not real. Code in src/test/java/de/dienstplan/devdata.
@@ -190,6 +206,17 @@ M7 Export + docs, M8 Pilot.
   - No money: the app never stores salaries or hourly rates. Payroll and paying out plus hours are
     done outside the app.
 - "Bezahlte Stunden" on a shift code = hours the shift counts as work time (not money).
+
+- Import answers (user decision 2026-11-27): the PDL answers every preview question in the import dialog.
+  Person new or similar: pick the existing person, create a new one, or skip (skipped people's shifts are
+  not imported; the report says so). Unknown shift code: define it in the dialog (name, times, paid hours,
+  type) or skip (cells stay empty). New person's home station: the PDL picks (hint: most used in the plan)
+  or leaves it empty. Contract hours missing: ask the PDL; she enters them or chooses "später" (Vertrag fehlt).
+  Matching a similar name: the dialog also asks "activate?" if that person is inactive and "take the file's
+  contract or keep?" if the contracts differ; nothing happens silently. A new contract from the file is named
+  as written in the Excel ("27,00 Std./Woche") and starts on the 1st of the imported month (PDL may rename).
+  A code defined in the dialog is valid from the 1st of the imported month; for a retired code this is a new
+  version, old versions stay unchanged (user decisions 2026-11-27).
 
 ## Never invent business data
 - Never invent real-world data (shift codes, times, hours, staffing numbers, rules,

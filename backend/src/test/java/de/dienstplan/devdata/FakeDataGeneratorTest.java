@@ -104,18 +104,21 @@ class FakeDataGeneratorTest {
 
         try (InputStream in = Files.newInputStream(file); Workbook wb = WorkbookFactory.create(in)) {
             Sheet sheet = wb.getSheet(MediFoxExcelWriter.SHEET_NAME);
-            assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("Dienstplan Dezember 2026");
+            assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("Gesamtplanung Pflege Dezember 2026");
             assertThat(sheet.getRow(MediFoxExcelWriter.WEEKDAY_ROW)
                     .getCell(MediFoxExcelWriter.FIRST_DAY_COLUMN).getStringCellValue()).isEqualTo("Di"); // 1.12.2026
 
             Worker first = plan.workers().get(0);
-            Row firstRow = sheet.getRow(MediFoxExcelWriter.FIRST_WORKER_ROW);
-            assertThat(firstRow.getCell(1).getStringCellValue()).isEqualTo(first.name());
-            assertThat(firstRow.getCell(MediFoxExcelWriter.FIRST_DAY_COLUMN).getStringCellValue())
-                    .isEqualTo(plan.get(first, DECEMBER.atDay(1)).cellText());
+            int top = MediFoxExcelWriter.firstRowOf(0);
+            Entry firstDay = plan.get(first, DECEMBER.atDay(1));
+            assertThat(sheet.getRow(top).getCell(0).getStringCellValue()).isEqualTo(first.name());
+            assertThat(sheet.getRow(top).getCell(MediFoxExcelWriter.FIRST_DAY_COLUMN).getStringCellValue())
+                    .isEqualTo(firstDay.code().code());
+            assertThat(sheet.getRow(top + 1).getCell(0).getStringCellValue()).isEqualTo(first.qualification().label);
+            assertThat(sheet.getRow(top + 2).getCell(0).getStringCellValue()).endsWith(" Std./Woche");
 
-            Row lastWorkerRow = sheet.getRow(MediFoxExcelWriter.FIRST_WORKER_ROW + 29);
-            assertThat(lastWorkerRow.getCell(1).getStringCellValue()).isEqualTo(plan.workers().get(29).name());
+            int lastTop = MediFoxExcelWriter.firstRowOf(29);
+            assertThat(sheet.getRow(lastTop).getCell(0).getStringCellValue()).isEqualTo(plan.workers().get(29).name());
 
             List<String> legendCodes = new ArrayList<>();
             boolean inLegend = false;
@@ -131,6 +134,35 @@ class FakeDataGeneratorTest {
             assertThat(legendCodes).contains("GD");
             // only confirmed codes appear
             assertThat(legendCodes).containsAll(db.devdata.LegendCsv.confirmedRows().stream().map(db.devdata.LegendCsv.Row::code).toList());
+        }
+    }
+
+    /** The fake months must be importable: the real reader reads them without any problem. */
+    @Test
+    void readerReadsTheFakeExcel(@TempDir Path dir) throws Exception {
+        FakePlan plan = FakeDataGenerator.generate(DECEMBER, 42);
+        Path file = dir.resolve("plan.xlsx");
+        MediFoxExcelWriter.write(plan, file);
+
+        de.dienstplan.importer.ImportedMonth month;
+        try (InputStream in = Files.newInputStream(file)) {
+            month = new de.dienstplan.importer.MediFoxPlanReader().read(in);
+        }
+
+        assertThat(month.problems()).isEmpty();
+        assertThat(month.month()).isEqualTo(DECEMBER);
+        assertThat(month.people()).hasSize(30);
+        for (int i = 0; i < 30; i++) {
+            Worker w = plan.workers().get(i);
+            de.dienstplan.importer.ImportedMonth.Person p = month.people().get(i);
+            assertThat(p.name()).isEqualTo(w.name());
+            assertThat(p.title()).isEqualTo(w.qualification().label);
+            assertThat(p.contract().hours().doubleValue()).isEqualTo(w.weeklyHours());
+            for (var day : p.days()) {
+                Entry e = plan.get(w, day.date());
+                assertThat(day.code()).isEqualTo(e.code().code());
+                assertThat(day.marks()).isEqualTo(e.building() == null ? List.of() : List.of(e.building().name()));
+            }
         }
     }
 }

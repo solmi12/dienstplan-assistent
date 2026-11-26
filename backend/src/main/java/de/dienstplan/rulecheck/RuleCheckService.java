@@ -42,7 +42,7 @@ import de.dienstplan.web.FieldProblemException;
  * {@link RuleChecker}. A home has a few dozen people and codes, so everything is loaded at once.
  */
 @Service
-class RuleCheckService {
+public class RuleCheckService {
 
     private final JdbcTemplate jdbc;
     private final RuleSettingsRepository settings;

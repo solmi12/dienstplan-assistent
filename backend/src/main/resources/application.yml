@@ -11,6 +11,10 @@ spring:
     url: ${DB_URL}
     username: ${DB_APP_USER:dienstplan_app}
     password: ${DB_APP_PASSWORD}
+  servlet:
+    multipart:
+      max-file-size: 10MB      # Excel import; a month plan is far smaller
+      max-request-size: 10MB
   mvc:
     problemdetails:
       enabled: true            # errors as JSON (RFC 9457) with a readable "detail" text

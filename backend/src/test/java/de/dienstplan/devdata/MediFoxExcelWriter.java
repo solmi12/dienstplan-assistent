@@ -10,7 +10,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
@@ -25,8 +24,14 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 /**
- * Writes a plan as an .xlsx shaped like the printed MediFox plan: one row per worker, one column
- * per day, codes in the cells ("F6 AB"), Soll / Ist / Saldo at the right, the legend below.
+ * Writes a plan as an .xlsx in the layout {@link de.dienstplan.importer.MediFoxPlanReader} reads (built
+ * like the printed MediFox "Gesamtplanung", same as docs/test-dienstplan-2026-12.xlsx): three rows per
+ * worker, one column per day, Soll / Saldo VM in column B, Ist and Saldo at the right, the legend below.
+ * <ul>
+ *   <li>Row 1: name | Soll | code per day | Ist | Saldo</li>
+ *   <li>Row 2: title | Saldo VM | station per day (AB / NB) for care shifts</li>
+ *   <li>Row 3: contract, e.g. "38,50 Std./Woche"</li>
+ * </ul>
  *
  * <p>ASSUMPTION: the real MediFox Excel layout is not known yet. All layout decisions are in this
  * class (row/column constants below), so it can be adapted once a real export with fake names exists.
@@ -34,10 +39,12 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 final class MediFoxExcelWriter {
 
     static final String SHEET_NAME = "Dienstplan";
-    static final int HEADER_ROW = 3;          // "Nr | Name | Qualifikation | Std./Woche | Bereich | 1 | 2 | ..."
+    static final int HEADER_ROW = 3;          // "Mitarbeiter / Qualifikation / Vertrag | Soll / Saldo VM | 1 | 2 | ... | Ist | Saldo"
     static final int WEEKDAY_ROW = 4;         // "Di | Mi | Do | ..."
     static final int FIRST_WORKER_ROW = 5;
-    static final int FIRST_DAY_COLUMN = 5;
+    static final int ROWS_PER_WORKER = 3;
+    static final int SOLL_COLUMN = 1;
+    static final int FIRST_DAY_COLUMN = 2;
     static final String LEGEND_TITLE = "Legende";
 
     private static final String HOME_NAME = "Seniorenzentrum Musterstadt (TESTDATEN, keine echten Personen)";
@@ -81,44 +88,53 @@ final class MediFoxExcelWriter {
         }
     }
 
+    /** First row of the worker's block (0-based). */
+    static int firstRowOf(int workerIndex) {
+        return FIRST_WORKER_ROW + workerIndex * ROWS_PER_WORKER;
+    }
+
     private void fill(FakePlan plan) {
         Sheet sheet = workbook.createSheet(SHEET_NAME);
         List<LocalDate> days = plan.days();
         String monthName = plan.month().getMonth().getDisplayName(TextStyle.FULL, Locale.GERMAN);
 
-        text(sheet, 0, 0, "Dienstplan " + monthName + " " + plan.month().getYear(), bold);
+        text(sheet, 0, 0, "Gesamtplanung Pflege " + monthName + " " + plan.month().getYear(), bold);
         text(sheet, 1, 0, HOME_NAME, null);
 
-        String[] fixedHeaders = {"Nr", "Name", "Qualifikation", "Std./Woche", "Bereich"};
-        for (int c = 0; c < fixedHeaders.length; c++) {
-            text(sheet, HEADER_ROW, c, fixedHeaders[c], header);
-        }
-        int sollColumn = FIRST_DAY_COLUMN + days.size();
+        text(sheet, HEADER_ROW, 0, "Mitarbeiter / Qualifikation / Vertrag", header);
+        text(sheet, HEADER_ROW, SOLL_COLUMN, "Soll / Saldo VM", header);
+        int istColumn = FIRST_DAY_COLUMN + days.size();
         for (LocalDate day : days) {
             int c = FIRST_DAY_COLUMN + day.getDayOfMonth() - 1;
             CellStyle style = FakePlan.isWeekend(day) ? weekendHeader : header;
             numberCell(sheet, HEADER_ROW, c, day.getDayOfMonth(), style);
             text(sheet, WEEKDAY_ROW, c, FakePlan.weekdayShort(day), style);
         }
-        text(sheet, HEADER_ROW, sollColumn, "Soll", header);
-        text(sheet, HEADER_ROW, sollColumn + 1, "Ist", header);
-        text(sheet, HEADER_ROW, sollColumn + 2, "Saldo", header);
+        text(sheet, HEADER_ROW, istColumn, "Ist", header);
+        text(sheet, HEADER_ROW, istColumn + 1, "Saldo", header);
 
         int r = FIRST_WORKER_ROW;
         for (Worker w : plan.workers()) {
-            numberCell(sheet, r, 0, w.id(), plainCell);
-            text(sheet, r, 1, w.name(), plainCell);
-            text(sheet, r, 2, w.qualification().label, plainCell);
-            numberCell(sheet, r, 3, w.weeklyHours(), number);
-            text(sheet, r, 4, w.buildings().stream().map(Enum::name).collect(Collectors.joining("/")), plainCell);
+            double soll = round(plan.sollHours(w));
+            double saldoVm = round(w.saldoCarryOver());
+            double ist = round(plan.istHours(w));
+            text(sheet, r, 0, w.name(), plainCell);
+            numberCell(sheet, r, SOLL_COLUMN, soll, number);
+            text(sheet, r + 1, 0, w.qualification().label, plainCell);
+            numberCell(sheet, r + 1, SOLL_COLUMN, saldoVm, number);
+            text(sheet, r + 2, 0, String.format(Locale.GERMANY, "%.2f Std./Woche", w.weeklyHours()), plainCell);
             for (LocalDate day : days) {
                 Entry e = plan.get(w, day);
-                text(sheet, r, FIRST_DAY_COLUMN + day.getDayOfMonth() - 1, e.cellText(), styleFor(e));
+                int c = FIRST_DAY_COLUMN + day.getDayOfMonth() - 1;
+                text(sheet, r, c, e.code().code(), styleFor(e));
+                if (e.building() != null) {
+                    text(sheet, r + 1, c, e.building().name(), plainCell);
+                }
             }
-            numberCell(sheet, r, sollColumn, round(plan.sollHours(w)), number);
-            numberCell(sheet, r, sollColumn + 1, round(plan.istHours(w)), number);
-            numberCell(sheet, r, sollColumn + 2, round(plan.saldo(w)), number);
-            r++;
+            numberCell(sheet, r, istColumn, ist, number);
+            // Saldo from the rounded values, so Saldo VM + Ist - Soll adds up exactly as on the print
+            numberCell(sheet, r, istColumn + 1, round(saldoVm + ist - soll), number);
+            r += ROWS_PER_WORKER;
         }
 
         r += 2;
@@ -140,10 +156,10 @@ final class MediFoxExcelWriter {
         }
         text(sheet, r + 1, 1, "Ort: AB = Altbau, NB = Neubau", null);
 
-        sheet.setColumnWidth(1, 20 * 256);
-        sheet.setColumnWidth(2, 18 * 256);
-        for (int c = FIRST_DAY_COLUMN; c < sollColumn; c++) {
-            sheet.setColumnWidth(c, 7 * 256);
+        sheet.setColumnWidth(0, 28 * 256);
+        sheet.setColumnWidth(SOLL_COLUMN, 12 * 256);
+        for (int c = FIRST_DAY_COLUMN; c < istColumn; c++) {
+            sheet.setColumnWidth(c, 6 * 256);
         }
         sheet.createFreezePane(FIRST_DAY_COLUMN, FIRST_WORKER_ROW);
     }

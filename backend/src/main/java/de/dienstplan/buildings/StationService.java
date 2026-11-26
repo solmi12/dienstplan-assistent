@@ -17,7 +17,7 @@ import de.dienstplan.tenant.TenantContext;
  * import), deactivated instead of deleted. Every change is written to the audit log.
  */
 @Service
-class StationService {
+public class StationService {
 
     static final String AUDIT_ENTITY = "building";
 

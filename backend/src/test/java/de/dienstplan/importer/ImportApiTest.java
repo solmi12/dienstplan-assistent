@@ -1,0 +1,307 @@
+package de.dienstplan.importer;
+
+import static de.dienstplan.importer.ImportPreviewApiTest.februaryPlan;
+import static de.dienstplan.importer.ImportPreviewApiTest.person;
+import static de.dienstplan.importer.ImportPreviewApiTest.plan;
+import static de.dienstplan.importer.ImportPreviewApiTest.xlsx;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import de.dienstplan.AdminDb;
+import de.dienstplan.TestcontainersConfiguration;
+
+/**
+ * Import with answers on a real PostgreSQL with row-level security. Same invented home and February
+ * 2027 file as {@link ImportPreviewApiTest}; all names, codes and numbers are test data.
+ */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+@AutoConfigureMockMvc
+class ImportApiTest {
+
+    static final UUID PDL_A = UUID.fromString("e0000000-0000-4000-8000-0000000004a1");
+    static final UUID WBL_A = UUID.fromString("e0000000-0000-4000-8000-0000000004a2");
+
+    /** Answers to every question of {@link ImportPreviewApiTest#februaryPlan()}. */
+    static final String ALL_ANSWERS = """
+            {"answers": [
+              {"questionId": "contract:6", "action": "TAKE_FILE"},
+              {"questionId": "person:10", "action": "ACTIVATE"},
+              {"questionId": "person:14", "action": "CREATE", "group": "HELFER", "homeStationCode": "XB"},
+              {"questionId": "contract:14", "action": "SET", "hours": "20.00", "period": "WOCHE"},
+              {"questionId": "person:18", "action": "CREATE"},
+              {"questionId": "code:F9", "action": "DEFINE", "label": "Test Früh 9", "category": "FRUEH",
+               "start": "09:00", "end": "15:00", "breakMinutes": 30, "hours": "5.50", "countsForCare": true,
+               "blocksDay": false},
+              {"questionId": "code:ALT", "action": "SKIP"},
+              {"questionId": "mark:XB", "action": "CREATE_STATION", "name": "Extrabau"},
+              {"questionId": "mark:NB", "action": "ACTIVATE"}
+            ]}""";
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    AdminDb admin;
+
+    JdbcTemplate db;
+    UUID homeA;
+    UUID anna;
+    UUID thomas;
+    UUID altbau;
+
+    @BeforeEach
+    void homeWithPeopleCodesAndStations() {
+        db = admin.jdbc();
+        homeA = db.queryForObject("INSERT INTO home (name) VALUES ('Import2 Haus A') RETURNING id", UUID.class);
+        db.update("INSERT INTO app_user (home_id, keycloak_id, role) VALUES (?, ?, 'PDL'), (?, ?, 'WBL')",
+                homeA, PDL_A, homeA, WBL_A);
+        altbau = db.queryForObject("INSERT INTO building (home_id, code, name) VALUES (?, 'AB', 'Altbau') RETURNING id",
+                UUID.class, homeA);
+        db.update("INSERT INTO building (home_id, code, name, active) VALUES (?, 'NB', 'Neubau', false)", homeA);
+        anna = db.queryForObject("INSERT INTO employee (home_id, name, staff_group) VALUES (?, 'Müller, Anna', 'FACHKRAFT') RETURNING id",
+                UUID.class, homeA);
+        thomas = db.queryForObject("INSERT INTO employee (home_id, name, active) VALUES (?, 'Beispiel, Thomas', false) RETURNING id",
+                UUID.class, homeA);
+        db.update("INSERT INTO contract (home_id, employee_id, name, hours, period, valid_from) VALUES (?, ?, 'Vollzeit', 38.5, 'WOCHE', DATE '2026-01-01')",
+                homeA, anna);
+        String code = """
+                INSERT INTO shift_code (home_id, code, label, category, kind, start_time, end_time, hours,
+                                        counts_for_care, locked, active, valid_from)
+                VALUES (?, ?, ?, ?, ?, ?::time, ?::time, ?::numeric, ?, false, ?, DATE '2000-01-01') RETURNING id""";
+        db.queryForObject(code, UUID.class, homeA, "F6", "Test Früh", "FRUEH", "MAIN", "06:00", "13:00", "6.50", true, true);
+        db.queryForObject(code, UUID.class, homeA, "X", "Test Frei", "MARKER", "MARKER", null, null, null, false, true);
+        db.queryForObject(code, UUID.class, homeA, "ALT", "Test alt", "FRUEH", "MAIN", "06:00", "13:00", "6.50", true, false);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        for (String table : new String[] {"audit_log", "month_balance", "assignment", "schedule", "contract",
+                "employee_building", "employee", "shift_code", "building", "app_user"}) {
+            db.update("DELETE FROM " + table + " WHERE home_id = ?", homeA);
+        }
+        db.update("DELETE FROM home WHERE id = ?", homeA);
+    }
+
+    @Test
+    void savesTheMonthWithTheAnswers() throws Exception {
+        importMonth(februaryPlan(), ALL_ANSWERS)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.month").value("2027-02"))
+                .andExpect(jsonPath("$.created.employees[*].name", contains("Erfunden, Erika", "Muller, Anna")))
+                .andExpect(jsonPath("$.created.stations[*].code", contains("XB")))
+                .andExpect(jsonPath("$.created.codes[*].code", contains("F9")))
+                .andExpect(jsonPath("$.skipped.people", hasSize(0)))
+                .andExpect(jsonPath("$.skipped.cells[*].cell", contains("E6")))
+                .andExpect(jsonPath("$.skipped.cells[0].code").value("ALT"))
+                .andExpect(jsonPath("$.skipped.cells[0].name").value("Müller, Anna"))
+                .andExpect(jsonPath("$.ruleCheck.hardCount").isNumber())
+                .andExpect(jsonPath("$.ruleCheck.violations").isArray());
+
+        // people and contracts
+        assertThat(db.queryForObject("SELECT active FROM employee WHERE id = ?", Boolean.class, thomas)).isTrue();
+        assertThat(db.queryForList("SELECT name, hours::text AS hours, valid_from::text AS from, valid_to::text AS to FROM contract WHERE employee_id = ? ORDER BY valid_from", anna))
+                .containsExactly(
+                        Map.of("name", "Vollzeit", "hours", "38.50", "from", "2026-01-01", "to", "2027-01-31"),
+                        mapWithNullTo("30,00 Std./Woche", "30.00", "2027-02-01"));
+        Map<String, Object> erika = db.queryForMap("""
+                SELECT e.staff_group, b.code AS station, c.name AS contract, c.valid_from::text AS from
+                FROM employee e LEFT JOIN building b ON b.id = e.home_building_id LEFT JOIN contract c ON c.employee_id = e.id
+                WHERE e.home_id = ? AND e.name = 'Erfunden, Erika'""", homeA);
+        assertThat(erika).containsEntry("staff_group", "HELFER").containsEntry("station", "XB")
+                .containsEntry("contract", "20,00 Std./Woche").containsEntry("from", "2027-02-01");
+        assertThat(db.queryForObject("""
+                SELECT c.name FROM contract c JOIN employee e ON e.id = c.employee_id
+                WHERE e.home_id = ? AND e.name = 'Muller, Anna'""", String.class, homeA)).isEqualTo("10,00 Std./Woche");
+        assertThat(db.queryForObject("SELECT staff_group FROM employee WHERE home_id = ? AND name = 'Muller, Anna'",
+                String.class, homeA)).isNull();
+
+        // stations and codes
+        assertThat(db.queryForObject("SELECT active FROM building WHERE home_id = ? AND code = 'NB'", Boolean.class, homeA)).isTrue();
+        assertThat(db.queryForMap("""
+                SELECT label, start_time::text AS start, hours::text AS hours, valid_from::text AS from, blocks_day
+                FROM shift_code WHERE home_id = ? AND code = 'F9'""", homeA))
+                .containsEntry("label", "Test Früh 9").containsEntry("start", "09:00:00").containsEntry("hours", "5.50")
+                .containsEntry("from", "2027-02-01").containsEntry("blocks_day", false);
+
+        // the month: F6 AB (1.), F9 (2. and 4.), X (Erika 1.); ALT skipped, Erika's marks without code: nothing
+        List<Map<String, Object>> cells = db.queryForList("""
+                SELECT e.name, a.date::text AS date, s.code, b.code AS station, a.source
+                FROM assignment a JOIN employee e ON e.id = a.employee_id JOIN shift_code s ON s.id = a.shift_code_id
+                LEFT JOIN building b ON b.id = a.building_id WHERE a.home_id = ? ORDER BY e.name, a.date""", homeA);
+        assertThat(cells).extracting(c -> c.get("name") + " " + c.get("date") + " " + c.get("code") + " " + c.get("station"))
+                .containsExactly("Erfunden, Erika 2027-02-01 X null",
+                        "Müller, Anna 2027-02-01 F6 AB", "Müller, Anna 2027-02-02 F9 null", "Müller, Anna 2027-02-04 F9 null");
+        assertThat(cells).allSatisfy(c -> assertThat(c.get("source")).isEqualTo("IMPORT"));
+        assertThat(db.queryForObject("SELECT count(*) FROM month_balance WHERE home_id = ? AND month = DATE '2027-02-01'",
+                Integer.class, homeA)).isEqualTo(4);
+        assertThat(db.queryForObject("SELECT count(*) FROM audit_log WHERE home_id = ? AND action = 'IMPORT'",
+                Integer.class, homeA)).isEqualTo(1);
+    }
+
+    @Test
+    void everyMissingAnswerIsReportedAtItsQuestion() throws Exception {
+        importMonth(februaryPlan(), "{\"answers\": [{\"questionId\": \"code:ALT\", \"action\": \"SKIP\"}]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", containsInAnyOrder(
+                        "contract:6", "person:10", "person:14", "person:18", "code:F9", "mark:XB", "mark:NB")))
+                .andExpect(jsonPath("$.errors[?(@.field=='person:14')].message").value("Erfunden, Erika: Antwort fehlt"))
+                .andExpect(jsonPath("$.errors[?(@.field=='code:F9')].message").value("Dienstcode „F9“: Antwort fehlt"));
+        assertThat(db.queryForObject("SELECT count(*) FROM schedule WHERE home_id = ?", Integer.class, homeA)).isZero();
+    }
+
+    @Test
+    void badExtraFieldsAreReportedWithTheirPath() throws Exception {
+        String answers = ALL_ANSWERS
+                .replace("\"group\": \"HELFER\", \"homeStationCode\": \"XB\"", "\"group\": \"CHEF\", \"homeStationCode\": \"ZZ\"")
+                .replace("\"blocksDay\": false", "\"start\": \"9 Uhr\"")
+                .replace("{\"questionId\": \"contract:14\", \"action\": \"SET\", \"hours\": \"20.00\", \"period\": \"WOCHE\"}",
+                        "{\"questionId\": \"contract:14\", \"action\": \"SET\", \"hours\": \"0\"}");
+        importMonth(februaryPlan(), answers)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", hasItem("person:14.group")))
+                .andExpect(jsonPath("$.errors[*].field", hasItem("person:14.homeStationCode")))
+                .andExpect(jsonPath("$.errors[*].field", hasItem("contract:14.hours")))
+                .andExpect(jsonPath("$.errors[*].field", hasItem("contract:14.period")))
+                .andExpect(jsonPath("$.errors[*].field", hasItem("code:F9.blocksDay")));
+    }
+
+    @Test
+    void wrongActionForTheQuestionTypeIsRefused() throws Exception {
+        importMonth(februaryPlan(), ALL_ANSWERS.replace("{\"questionId\": \"code:ALT\", \"action\": \"SKIP\"}",
+                "{\"questionId\": \"code:ALT\", \"action\": \"ACTIVATE\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("code:ALT"))
+                .andExpect(jsonPath("$.errors[0].message").value("Dienstcode „ALT“: Antwort „ACTIVATE“ passt nicht. Erlaubt: DEFINE, SKIP"));
+    }
+
+    @Test
+    void answerToAQuestionThatNoLongerExistsMeansReload() throws Exception {
+        importMonth(februaryPlan(), ALL_ANSWERS.replace("\"code:ALT\"", "\"code:WEG\""))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(
+                        "Die Datei oder die Daten haben sich seit der Vorschau geändert. Bitte Vorschau neu laden."));
+    }
+
+    @Test
+    void matchOnASimilarPersonNeedsTheContractChoiceAndMayNotTakeAnEmployeeTwice() throws Exception {
+        String match = ALL_ANSWERS.replace("{\"questionId\": \"person:18\", \"action\": \"CREATE\"}",
+                "{\"questionId\": \"person:18\", \"action\": \"MATCH\", \"employeeId\": \"" + anna + "\"}");
+        importMonth(februaryPlan(), match)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", contains("person:18.contract")));
+
+        importMonth(februaryPlan(), match.replace("\"employeeId\": \"" + anna + "\"",
+                        "\"employeeId\": \"" + anna + "\", \"contract\": \"KEEP\""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("person:18"))
+                .andExpect(jsonPath("$.errors[0].message").value(
+                        "Müller, Anna und Muller, Anna wären dieselbe Person in der App. Bitte eine davon anders zuordnen."));
+    }
+
+    @Test
+    void refusalWhileSavingUndoesEverything() throws Exception {
+        // Anna's contract in the app starts on the 1st: a new contract from the 1st is refused by employees
+        db.update("UPDATE contract SET valid_from = DATE '2027-02-01' WHERE employee_id = ?", anna);
+
+        importMonth(februaryPlan(), ALL_ANSWERS)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("contract:6"));
+
+        assertThat(db.queryForObject("SELECT count(*) FROM building WHERE home_id = ?", Integer.class, homeA)).isEqualTo(2);
+        assertThat(db.queryForObject("SELECT count(*) FROM shift_code WHERE home_id = ? AND code = 'F9'", Integer.class, homeA)).isZero();
+        assertThat(db.queryForObject("SELECT active FROM employee WHERE id = ?", Boolean.class, thomas)).isFalse();
+        assertThat(db.queryForObject("SELECT count(*) FROM schedule WHERE home_id = ?", Integer.class, homeA)).isZero();
+    }
+
+    @Test
+    void secondImportOfTheMonthReplacesTheFirst() throws Exception {
+        importMonth(februaryPlan(), ALL_ANSWERS).andExpect(status().isCreated());
+
+        // without REPLACE: the month-exists question is unanswered
+        importMonth(februaryPlan(), "{\"answers\": [{\"questionId\": \"code:ALT\", \"action\": \"SKIP\"}]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", contains("month-exists")));
+
+        importMonth(februaryPlan(), """
+                {"answers": [{"questionId": "month-exists", "action": "REPLACE"},
+                             {"questionId": "code:ALT", "action": "SKIP"}]}""")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.created.employees", hasSize(0)));
+
+        assertThat(db.queryForObject("SELECT count(*) FROM schedule WHERE home_id = ?", Integer.class, homeA)).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE home_id = ?", Integer.class, homeA)).isEqualTo(4);
+        assertThat(db.queryForObject("SELECT count(*) FROM month_balance WHERE home_id = ?", Integer.class, homeA)).isEqualTo(4);
+    }
+
+    @Test
+    void skippedPersonGetsNoShiftsAndIsListed() throws Exception {
+        byte[] file = plan("Gesamtplanung Pflege Februar 2027", sheet -> {
+            person(sheet, 5, "Erfunden, Erika", "20,00 Std./Woche", null);
+            sheet.getRow(5).createCell(2).setCellValue("F6");
+        });
+        importMonth(file, "{\"answers\": [{\"questionId\": \"person:6\", \"action\": \"SKIP\"}]}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.skipped.people[0].name").value("Erfunden, Erika"))
+                .andExpect(jsonPath("$.skipped.cells", hasSize(0)));
+        assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE home_id = ?", Integer.class, homeA)).isZero();
+        assertThat(db.queryForObject("SELECT count(*) FROM employee WHERE home_id = ?", Integer.class, homeA)).isEqualTo(2);
+    }
+
+    @Test
+    void onlyThePdlImportsAndAnswersArePartOfTheRequest() throws Exception {
+        mvc.perform(multipart("/api/imports").file(xlsx(februaryPlan())).file(answers(ALL_ANSWERS))
+                        .with(jwt().jwt(j -> j.subject(WBL_A.toString())).authorities(new SimpleGrantedAuthority("ROLE_WBL"))))
+                .andExpect(status().isForbidden());
+        mvc.perform(multipart("/api/imports").file(xlsx(februaryPlan())).with(pdl()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("answers"));
+    }
+
+    // ---- helpers ----
+
+    private ResultActions importMonth(byte[] file, String answers) throws Exception {
+        return mvc.perform(multipart("/api/imports").file(xlsx(file)).file(answers(answers)).with(pdl()));
+    }
+
+    private static MockMultipartFile answers(String json) {
+        return new MockMultipartFile("answers", "", "application/json", json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private static org.springframework.test.web.servlet.request.RequestPostProcessor pdl() {
+        return jwt().jwt(j -> j.subject(PDL_A.toString())).authorities(new SimpleGrantedAuthority("ROLE_PDL"));
+    }
+
+    private static Map<String, Object> mapWithNullTo(String name, String hours, String from) {
+        Map<String, Object> row = new java.util.HashMap<>();
+        row.put("name", name);
+        row.put("hours", hours);
+        row.put("from", from);
+        row.put("to", null);
+        return row;
+    }
+}

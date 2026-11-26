@@ -11,7 +11,7 @@ import java.util.UUID;
  * @param softCount  number of SOFT violations
  * @param violations sorted by date, then rule type
  */
-record RuleCheckResponse(int hardCount, int softCount, List<ViolationDto> violations) {
+public record RuleCheckResponse(int hardCount, int softCount, List<ViolationDto> violations) {
 
     /**
      * One broken rule.
@@ -25,7 +25,7 @@ record RuleCheckResponse(int hardCount, int softCount, List<ViolationDto> violat
      * @param hint       a question or suggestion for the PDL, or null
      *                   (e.g. "Bitte bestätigen: Kann Lena Test auch Spät?")
      */
-    record ViolationDto(String rule, String strength, LocalDate date, UUID employeeId, UUID buildingId,
+    public record ViolationDto(String rule, String strength, LocalDate date, UUID employeeId, UUID buildingId,
                         String message, String hint) {
     }
 }

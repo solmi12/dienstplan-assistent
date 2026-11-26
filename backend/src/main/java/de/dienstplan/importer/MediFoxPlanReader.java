@@ -60,13 +60,27 @@ public final class MediFoxPlanReader {
     private static final String HOLIDAY = "fe";
     private static final BigDecimal SALDO_TOLERANCE = new BigDecimal("0.01");
 
+    /** The error when the file names no month; the PDL may then give it ({@link #read(InputStream, YearMonth)}). */
+    public static final String MONTH_NOT_FOUND = "Monat und Jahr nicht gefunden (z. B. \"Dezember 2026\" in der Überschrift)";
+
+    private static final String LAYOUT_NOT_RECOGNISED = "Aufbau der Datei nicht erkannt: In Zelle %s steht „%s“ statt eines Namens. "
+            + "Erwartet: pro Person 3 Zeilen (Name / Titel / Vertrag), der Name in Spalte A.";
+
     private final DataFormatter formatter = new DataFormatter(Locale.GERMANY);
 
     /** Reads the file. Never throws for content problems: they are in {@link ImportedMonth#problems()}. */
     public ImportedMonth read(InputStream in) {
+        return read(in, null);
+    }
+
+    /**
+     * Same, but if the file names no month, {@code monthIfMissing} is used (the PDL's answer).
+     * A month in the file always wins.
+     */
+    public ImportedMonth read(InputStream in, YearMonth monthIfMissing) {
         try (Workbook workbook = WorkbookFactory.create(in)) {
             Sheet sheet = workbook.getSheet(SHEET) != null ? workbook.getSheet(SHEET) : workbook.getSheetAt(0);
-            return new SheetReader(sheet).read();
+            return new SheetReader(sheet, monthIfMissing).read();
         } catch (IOException | RuntimeException notExcel) {
             return failed("Die Datei ist keine lesbare Excel-Datei (.xlsx)");
         }
@@ -81,16 +95,21 @@ public final class MediFoxPlanReader {
     private final class SheetReader {
 
         private final Sheet sheet;
+        private final YearMonth monthIfMissing;
         private final List<Problem> problems = new ArrayList<>();
 
-        SheetReader(Sheet sheet) {
+        SheetReader(Sheet sheet, YearMonth monthIfMissing) {
             this.sheet = sheet;
+            this.monthIfMissing = monthIfMissing;
         }
 
         ImportedMonth read() {
             YearMonth month = findMonth();
             if (month == null) {
-                return failed("Monat und Jahr nicht gefunden (z. B. \"Dezember 2026\" in der Überschrift)");
+                month = monthIfMissing;
+            }
+            if (month == null) {
+                return failed(MONTH_NOT_FOUND);
             }
             int headerRow = findHeaderRow();
             if (headerRow < 0) {
@@ -108,7 +127,7 @@ public final class MediFoxPlanReader {
                 return new ImportedMonth(month, holidays, List.of(), problems);
             }
             List<Person> people = readPeople(headerRow + 2, dayColumns, month, sollColumn, istColumn, saldoColumn);
-            if (people.isEmpty()) {
+            if (people.isEmpty() && problems.stream().noneMatch(p -> p.level() == Problem.Level.ERROR)) {
                 problems.add(new Problem(Problem.Level.ERROR, null, "Keine Mitarbeiter gefunden"));
             }
             return new ImportedMonth(month, holidays, people, problems);
@@ -198,6 +217,11 @@ public final class MediFoxPlanReader {
                 }
                 if (!isPersonStart(r, dayColumns, sollColumn)) {
                     break; // e.g. "Unterschrift der Pflegedienstleitung:"
+                }
+                if (!name.matches(".*\\p{L}.*")) {
+                    // e.g. a running number "1" in column A: another layout (one row per person, Nr | Name | ...)
+                    problems.add(new Problem(Problem.Level.ERROR, ref(r, 0), LAYOUT_NOT_RECOGNISED.formatted(ref(r, 0), name)));
+                    return List.of();
                 }
                 int end = blockEnd(r);
                 people.add(person(r, end, name, dayColumns, month, sollColumn, istColumn, saldoColumn));

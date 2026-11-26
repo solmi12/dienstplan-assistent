@@ -1,0 +1,269 @@
+package de.dienstplan.importer;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import de.dienstplan.importer.ImportPreview.Candidate;
+import de.dienstplan.importer.ImportPreview.ContractDto;
+import de.dienstplan.importer.ImportPreview.DayDto;
+import de.dienstplan.importer.ImportPreview.Match;
+import de.dienstplan.importer.ImportPreview.PersonPreview;
+import de.dienstplan.importer.ImportPreview.ProblemDto;
+import de.dienstplan.importer.ImportPreview.Question;
+import de.dienstplan.importer.ImportPreview.QuestionType;
+import de.dienstplan.importer.ImportedMonth.Contract;
+import de.dienstplan.importer.ImportedMonth.Day;
+import de.dienstplan.importer.ImportedMonth.Person;
+import de.dienstplan.importer.NameMatcher.Known;
+import de.dienstplan.tenant.TenantContext;
+
+/**
+ * Reads an uploaded plan and compares it with the current home (plain SQL, row-level security applies).
+ * Saves nothing. Every gap becomes a question for the PDL; nothing is guessed (no group from the title,
+ * no hours for an unknown code).
+ */
+@Service
+class ImportPreviewService {
+
+    private static final List<String> MONTH_NAMES = List.of("Januar", "Februar", "März", "April", "Mai", "Juni",
+            "Juli", "August", "September", "Oktober", "November", "Dezember");
+
+    private final JdbcTemplate jdbc;
+    private final MediFoxPlanReader reader = new MediFoxPlanReader();
+
+    ImportPreviewService(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** @param monthIfMissing the PDL's answer to MONTH_MISSING, else null */
+    @Transactional(readOnly = true)
+    public ImportPreview preview(InputStream file, YearMonth monthIfMissing) throws IOException {
+        UUID home = TenantContext.currentHome()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
+        ImportedMonth read = reader.read(file, monthIfMissing);
+        List<ProblemDto> problems = read.problems().stream()
+                .map(p -> new ProblemDto(p.level().name(), p.cell(), p.message())).toList();
+
+        if (read.month() == null) {
+            boolean monthMissing = read.problems().stream()
+                    .anyMatch(p -> MediFoxPlanReader.MONTH_NOT_FOUND.equals(p.message()));
+            List<Question> questions = monthMissing
+                    ? List.of(question("month", QuestionType.MONTH_MISSING,
+                            "In der Datei steht kein Monat. Welcher Monat ist das?"))
+                    : List.of();
+            return new ImportPreview(null, List.of(), List.of(), questions, problems, false);
+        }
+
+        YearMonth month = read.month();
+        List<Question> questions = new ArrayList<>();
+        if (monthImportedBefore(home, month)) {
+            questions.add(new Question("month-exists", QuestionType.MONTH_EXISTS,
+                    "%s wurde schon importiert. Ersetzen?".formatted(monthName(month)),
+                    null, null, null, null, null, null, null, null));
+        }
+
+        NameMatcher names = new NameMatcher(employees(home));
+        Map<UUID, ContractDto> contracts = contractsOn(home, month.atDay(1));
+        List<PersonPreview> people = new ArrayList<>();
+        for (Person person : read.people()) {
+            people.add(person(person, names.match(person.name()), contracts, questions));
+        }
+        codeQuestions(home, month, read.people(), questions);
+
+        return new ImportPreview(month.toString(), read.holidays(), people, questions, problems, !read.hasErrors());
+    }
+
+    // ---- people ----
+
+    private PersonPreview person(Person p, NameMatcher.Match match, Map<UUID, ContractDto> contracts,
+                                 List<Question> questions) {
+        ContractDto fromFile = p.contract() == null ? null : contract(p.contract());
+        String key = String.valueOf(p.row());
+        Match kind;
+        UUID employeeId = null;
+        switch (match.kind()) {
+            case SAME -> {
+                Known known = match.candidates().getFirst();
+                kind = Match.KNOWN;
+                employeeId = known.id();
+                if (!known.active()) {
+                    questions.add(new Question("person:" + key, QuestionType.INACTIVE_PERSON,
+                            "%s ist in der App deaktiviert. Wieder aktivieren?".formatted(p.name()),
+                            p.row(), p.name(), null, candidates(match, contracts, fromFile), null, null, null, null));
+                }
+                ContractDto current = contracts.get(known.id());
+                if (fromFile != null && current != null && !sameContract(current, fromFile)) {
+                    questions.add(new Question("contract:" + key, QuestionType.CONTRACT_CHANGED,
+                            "%s: In der App steht %s, in der Datei %s. Datei übernehmen?"
+                                    .formatted(p.name(), german(current), p.contractText()),
+                            p.row(), p.name(), null, null, p.contractText(), current, null, null));
+                }
+            }
+            case SIMILAR -> {
+                kind = Match.SIMILAR;
+                String others = String.join(" oder ", match.candidates().stream().map(Known::name).toList());
+                questions.add(new Question("person:" + key, QuestionType.SIMILAR_PERSON,
+                        "Ist „%s“ dieselbe Person wie %s? Sonst wird sie neu angelegt.".formatted(p.name(), others),
+                        p.row(), p.name(), p.title(), candidates(match, contracts, fromFile), null, null, null, null));
+            }
+            default -> {
+                kind = Match.NEW;
+                questions.add(new Question("person:" + key, QuestionType.NEW_PERSON,
+                        "Neue Person „%s“%s: anlegen? Bitte die Gruppe wählen (Fachkraft, Helfer, …) oder später festlegen."
+                                .formatted(p.name(), p.title() == null ? "" : " (" + p.title() + ")"),
+                        p.row(), p.name(), p.title(), null, null, null, null, null));
+            }
+        }
+        boolean needsContract = fromFile == null && (employeeId == null || !contracts.containsKey(employeeId));
+        if (needsContract) {
+            questions.add(new Question("contract:" + key, QuestionType.CONTRACT_MISSING,
+                    (p.contractText() == null
+                            ? "%s: Vertragsstunden fehlen in der Datei. Wie viele Stunden pro Woche oder Jahr?"
+                            : "%s: Vertrag „" + p.contractText() + "“ nicht verstanden. Wie viele Stunden pro Woche oder Jahr?")
+                            .formatted(p.name()),
+                    p.row(), p.name(), null, null, p.contractText(), null, null, null));
+        }
+        List<DayDto> days = p.days().stream().map(d -> new DayDto(d.date(), d.code(), d.marks(), d.cell())).toList();
+        return new PersonPreview(p.row(), p.name(), p.title(), p.contractText(), fromFile, p.soll(), p.saldoVm(),
+                p.ist(), p.saldo(), kind, employeeId, days);
+    }
+
+    private static List<Candidate> candidates(NameMatcher.Match match, Map<UUID, ContractDto> contracts,
+                                              ContractDto fromFile) {
+        return match.candidates().stream().map(k -> {
+            ContractDto current = contracts.get(k.id());
+            boolean differs = fromFile != null && current != null && !sameContract(current, fromFile);
+            return new Candidate(k.id(), k.name(), k.active(), current, differs);
+        }).toList();
+    }
+
+    // ---- codes and marks ----
+
+    /** Codes must be in the legend for this month; marks must be a station or a code. */
+    private void codeQuestions(UUID home, YearMonth month, List<Person> people, List<Question> questions) {
+        Set<String> activeCodes = new HashSet<>();
+        Set<String> retiredCodes = new HashSet<>();
+        jdbc.query("""
+                SELECT code, bool_or(active AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)) AS usable
+                FROM shift_code WHERE home_id = ? GROUP BY code""", rs -> {
+            (rs.getBoolean("usable") ? activeCodes : retiredCodes).add(rs.getString("code").toLowerCase(Locale.GERMAN));
+        }, month.atEndOfMonth(), month.atDay(1), home);
+        Map<String, Boolean> stations = new HashMap<>();
+        jdbc.query("SELECT code, active FROM building WHERE home_id = ?",
+                rs -> {
+                    stations.merge(rs.getString("code").toLowerCase(Locale.GERMAN), rs.getBoolean("active"), Boolean::logicalOr);
+                }, home);
+
+        Map<String, List<String>> unknownCodes = new LinkedHashMap<>();
+        Map<String, List<String>> unknownMarks = new LinkedHashMap<>();
+        Map<String, List<String>> inactiveStations = new LinkedHashMap<>();
+        for (Person person : people) {
+            for (Day day : person.days()) {
+                if (day.code() != null && !activeCodes.contains(day.code().toLowerCase(Locale.GERMAN))) {
+                    unknownCodes.computeIfAbsent(day.code(), c -> new ArrayList<>()).add(day.cell());
+                }
+                for (String mark : day.marks()) {
+                    String m = mark.toLowerCase(Locale.GERMAN);
+                    if (Boolean.TRUE.equals(stations.get(m)) || activeCodes.contains(m)) {
+                        continue;
+                    }
+                    (stations.containsKey(m) ? inactiveStations : unknownMarks)
+                            .computeIfAbsent(mark, c -> new ArrayList<>()).add(day.cell());
+                }
+            }
+        }
+        unknownCodes.forEach((code, cells) -> questions.add(codeQuestion("code:" + code, QuestionType.UNKNOWN_CODE,
+                (retiredCodes.contains(code.toLowerCase(Locale.GERMAN))
+                        ? "Dienstcode „%s“ ist in der Legende nicht mehr aktiv (%s). Zeiten, bezahlte Stunden und Art eintragen oder die Zellen überspringen?"
+                        : "Dienstcode „%s“ ist unbekannt (%s). Zeiten, bezahlte Stunden und Art eintragen oder die Zellen überspringen?")
+                        .formatted(code, times(cells)), code, cells)));
+        unknownMarks.forEach((mark, cells) -> questions.add(codeQuestion("mark:" + mark, QuestionType.UNKNOWN_MARK,
+                "„%s“ ist weder eine Station noch ein Dienstcode (%s). Als neue Station anlegen oder ignorieren?"
+                        .formatted(mark, times(cells)), mark, cells)));
+        inactiveStations.forEach((mark, cells) -> questions.add(codeQuestion("mark:" + mark, QuestionType.INACTIVE_STATION,
+                "Station „%s“ ist deaktiviert, steht aber im Plan (%s). Wieder aktivieren oder ignorieren?"
+                        .formatted(mark, times(cells)), mark, cells)));
+    }
+
+    private static Question codeQuestion(String id, QuestionType type, String text, String code, List<String> cells) {
+        return new Question(id, type, text, null, null, null, null, null, null, code, List.copyOf(cells));
+    }
+
+    // ---- database ----
+
+    private List<Known> employees(UUID home) {
+        return jdbc.query("SELECT id, name, active FROM employee WHERE home_id = ?",
+                (rs, n) -> new Known(rs.getObject("id", UUID.class), rs.getString("name"), rs.getBoolean("active")), home);
+    }
+
+    /** The contract valid on the given day, per employee. */
+    private Map<UUID, ContractDto> contractsOn(UUID home, LocalDate day) {
+        Map<UUID, ContractDto> result = new HashMap<>();
+        jdbc.query("""
+                SELECT employee_id, hours, period FROM contract
+                WHERE home_id = ? AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)""", rs -> {
+            result.put(rs.getObject("employee_id", UUID.class),
+                    new ContractDto(text(rs.getBigDecimal("hours")), rs.getString("period")));
+        }, home, day, day);
+        return result;
+    }
+
+    private boolean monthImportedBefore(UUID home, YearMonth month) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM schedule s JOIN assignment a ON a.schedule_id = s.id
+                               WHERE s.home_id = ? AND s.month = ? AND a.source = 'IMPORT')""",
+                Boolean.class, home, month.atDay(1)));
+    }
+
+    // ---- small helpers ----
+
+    private static Question question(String id, QuestionType type, String text) {
+        return new Question(id, type, text, null, null, null, null, null, null, null, null);
+    }
+
+    private static ContractDto contract(Contract c) {
+        return new ContractDto(text(c.hours()), c.period().name());
+    }
+
+    /** "38.50": two decimals, as the forms send it. */
+    private static String text(java.math.BigDecimal hours) {
+        return hours.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private static boolean sameContract(ContractDto a, ContractDto b) {
+        return a.hours().equals(b.hours()) && a.period().equals(b.period());
+    }
+
+    /** "38,50 Std./Woche" */
+    private static String german(ContractDto c) {
+        return "%s Std./%s".formatted(c.hours().replace('.', ','),
+                "WOCHE".equals(c.period()) ? "Woche" : "Jahr");
+    }
+
+    /** "1×, Zelle C6" / "3×, z. B. Zelle C6" */
+    private static String times(List<String> cells) {
+        return cells.size() == 1 ? "1×, Zelle " + cells.getFirst() : cells.size() + "×, z. B. Zelle " + cells.getFirst();
+    }
+
+    private static String monthName(YearMonth month) {
+        return MONTH_NAMES.get(month.getMonthValue() - 1) + " " + month.getYear();
+    }
+}
