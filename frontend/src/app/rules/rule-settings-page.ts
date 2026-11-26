@@ -8,6 +8,7 @@ import { todayIso } from '../shiftcodes/shift-code';
 import { RuleSetting, differsFromLaw, hoursText, strengthText, usesStaffingNumbers } from './rule-setting';
 import { RuleSettingForm } from './rule-setting-form';
 import { RulesTabs } from './rules-tabs';
+import { TemplateRulesSection } from './template-rules-section';
 import { RouterLink } from '@angular/router';
 import { germanDate } from './rule-setting-form-model';
 
@@ -28,7 +29,7 @@ interface RuleView {
  */
 @Component({
   selector: 'app-rule-settings-page',
-  imports: [NgTemplateOutlet, RouterLink, RuleSettingForm, RulesTabs, Icon],
+  imports: [NgTemplateOutlet, RouterLink, RuleSettingForm, RulesTabs, TemplateRulesSection, Icon],
   templateUrl: './rule-settings-page.html',
   styleUrl: './rule-settings-page.scss',
 })
@@ -67,8 +68,9 @@ export class RuleSettingsPage {
     if (value) this.date.set(value);
   }
 
-  protected onSaved(message: string): void {
-    this.rules.reload();
+  /** After a change in the catalogue; `reload` = false when the change was in "Eigene Regeln". */
+  protected onSaved(message: string, reload = true): void {
+    if (reload) this.rules.reload();
     this.notice.set(message);
     clearTimeout(this.noticeTimer);
     this.noticeTimer = setTimeout(() => this.notice.set(''), 4000);

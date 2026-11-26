@@ -1,0 +1,171 @@
+<dialog #dialog class="drawer" aria-labelledby="form-title" (close)="closed.emit()">
+  <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <header class="top">
+      <h2 id="form-title">{{ rule() ? rule()!.label : 'Regel hinzufügen' }}</h2>
+      <button type="button" class="btn ghost icon" (click)="close()" aria-label="Schließen">
+        <app-icon name="close" />
+      </button>
+    </header>
+
+    <div class="body">
+      @if (!rule()) {
+        <label class="field">
+          Vorlage
+          <select formControlName="template" [attr.aria-invalid]="!!errorOf('template')">
+            <option value="">– bitte wählen –</option>
+            @for (t of templates(); track t.template) {
+              <option [value]="t.template">{{ t.label }}</option>
+            }
+          </select>
+          @if (errorOf('template'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        </label>
+      }
+
+      @if (template(); as t) {
+        @switch (t.param) {
+          @case ('COUNT') {
+            <label class="field short">
+              {{ t.countLabel ?? 'Zahl' }}
+              <input inputmode="numeric" formControlName="count" [attr.aria-invalid]="!!errorOf('count')" />
+              @if (errorOf('count'); as e) {
+                <span class="error">{{ e }}</span>
+              } @else if (!rule() && t.suggestedCount != null) {
+                <span class="hint">Vorschlag aus dem Projektplan: {{ t.suggestedCount }}</span>
+              }
+            </label>
+          }
+          @case ('WEEKDAYS') {
+            <fieldset>
+              <legend>An welchen Tagen nie?</legend>
+              <div class="checks">
+                @for (d of weekdays; track d.key) {
+                  <label class="check" [title]="d.label">
+                    <input type="checkbox" [checked]="isWeekday(d.key)" (change)="toggleWeekday(d.key, $event)" /> {{ d.short }}
+                  </label>
+                }
+              </div>
+              @if (errorOf('weekdays'); as e) {
+                <span class="error">{{ e }}</span>
+              }
+            </fieldset>
+          }
+          @case ('SHIFTS') {
+            <div class="row">
+              <label class="field">
+                Nach
+                <select formControlName="after" [attr.aria-invalid]="!!errorOf('after')">
+                  <option value="">– bitte wählen –</option>
+                  @for (s of shifts; track s.key) {
+                    <option [value]="s.key">{{ s.label }}</option>
+                  }
+                </select>
+                @if (errorOf('after'); as e) {
+                  <span class="error">{{ e }}</span>
+                }
+              </label>
+              <label class="field">
+                am nächsten Tag kein
+                <select formControlName="next" [attr.aria-invalid]="!!errorOf('next')">
+                  <option value="">– bitte wählen –</option>
+                  @for (s of shifts; track s.key) {
+                    <option [value]="s.key">{{ s.label }}</option>
+                  }
+                </select>
+                @if (errorOf('next'); as e) {
+                  <span class="error">{{ e }}</span>
+                }
+              </label>
+            </div>
+          }
+        }
+
+        <label class="field">
+          Gilt für
+          <select formControlName="employee" [attr.aria-invalid]="!!errorOf('employee')">
+            <option value="">Alle Mitarbeitenden</option>
+            @for (p of people(); track p.id) {
+              <option [value]="p.id">{{ p.name }}{{ p.active ? '' : ' – inaktiv' }}</option>
+            }
+          </select>
+          @if (errorOf('employee'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        </label>
+
+        <fieldset>
+          <legend>Hart oder weich?</legend>
+          <div class="checks">
+            <label class="check"><input type="radio" formControlName="strength" value="HARD" /> Hart</label>
+            <label class="check"><input type="radio" formControlName="strength" value="SOFT" /> Weich</label>
+          </div>
+          @if (errorOf('strength'); as e) {
+            <span class="error">{{ e }}</span>
+          } @else if (!rule() && t.suggestedStrength) {
+            <span class="hint">Vorschlag aus dem Projektplan: {{ t.suggestedStrength === 'SOFT' ? 'weich' : 'hart' }}</span>
+          }
+          @if (soft()) {
+            <label class="field">
+              Gewicht
+              <select formControlName="weight" [attr.aria-invalid]="!!errorOf('weight')">
+                <option value="">– bitte wählen –</option>
+                @for (w of weights; track w) {
+                  <option [value]="w">{{ w }}</option>
+                }
+              </select>
+              @if (errorOf('weight'); as e) {
+                <span class="error">{{ e }}</span>
+              } @else {
+                <span class="hint">1 = wenig wichtig, 5 = sehr wichtig.</span>
+              }
+            </label>
+          }
+        </fieldset>
+
+        <label class="field">
+          Gültig ab
+          <input type="date" formControlName="validFrom" [attr.aria-invalid]="!!errorOf('validFrom')" />
+          @if (errorOf('validFrom'); as e) {
+            <span class="error">{{ e }}</span>
+          } @else if (rule()) {
+            <span class="hint">Ab diesem Tag gilt die Änderung; bis dahin die bisherige Fassung.</span>
+          }
+        </label>
+      }
+
+      @if (rule() && ending()) {
+        <fieldset>
+          <legend>Regel beenden</legend>
+          <label class="field">
+            Letzter Tag
+            <input type="date" [value]="lastDay()" (change)="setLastDay($event)" [attr.aria-invalid]="!!lastDayError()" />
+            @if (lastDayError(); as e) {
+              <span class="error">{{ e }}</span>
+            } @else {
+              <span class="hint">Bis zu diesem Tag gilt die Regel noch, danach nicht mehr.</span>
+            }
+          </label>
+          <div class="actions">
+            <button type="button" class="btn danger armed" [disabled]="busy()" (click)="end()">Regel beenden</button>
+            <button type="button" class="btn ghost" [disabled]="busy()" (click)="ending.set(false)">Zurück</button>
+          </div>
+        </fieldset>
+      }
+
+      @if (serverError(); as e) {
+        <p class="server-error" role="alert">{{ e }}</p>
+      }
+    </div>
+
+    <footer class="bottom">
+      @if (!ending()) {
+        <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? 'Speichert …' : 'Speichern' }}</button>
+        @if (rule()) {
+          <button type="button" class="btn danger" [disabled]="busy()" (click)="ending.set(true)">Beenden …</button>
+        }
+      }
+      <button type="button" class="btn ghost" (click)="close()">Abbrechen</button>
+    </footer>
+  </form>
+</dialog>

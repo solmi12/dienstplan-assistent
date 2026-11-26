@@ -80,6 +80,8 @@
       }
     </ul>
   }
+
+  <app-template-rules-section [date]="date()" (changed)="onSaved($event, false)" />
 }
 
 @if (editing(); as s) {

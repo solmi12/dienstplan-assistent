@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { CurrentUser } from '../auth/current-user';
@@ -8,6 +8,13 @@ import { todayIso } from '../shiftcodes/shift-code';
 import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
 import { azubiSwitch, groupRule, ruleSetting } from '../testing/test-rule-settings';
 import { RuleSettingsPage } from './rule-settings-page';
+import { TemplateRulesSection } from './template-rules-section';
+
+/** Stands in for "Eigene Regeln" (tested on its own), so this test only sees the catalogue's requests. */
+@Component({ selector: 'app-template-rules-section', template: '' })
+class FakeTemplateRulesSection {
+  readonly date = input('');
+}
 
 describe('RuleSettingsPage', () => {
   let fixture: ComponentFixture<RuleSettingsPage>;
@@ -28,7 +35,12 @@ describe('RuleSettingsPage', () => {
         provideTestSettings(),
         { provide: CurrentUser, useValue: { isPdl } },
       ],
-    }).compileComponents();
+    })
+      .overrideComponent(RuleSettingsPage, {
+        remove: { imports: [TemplateRulesSection] },
+        add: { imports: [FakeTemplateRulesSection] },
+      })
+      .compileComponents();
     httpMock = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(RuleSettingsPage);
     fixture.detectChanges();

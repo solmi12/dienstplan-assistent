@@ -1,0 +1,51 @@
+<div class="title-row">
+  <h2>Eigene Regeln <span class="count">{{ lines().length }}</span></h2>
+  @if (user.isPdl() && templates.hasValue()) {
+    <button type="button" class="btn" (click)="editing.set('new')"><app-icon name="plus" [size]="16" /> Regel hinzufügen</button>
+  }
+</div>
+<p class="sub">Aus Vorlagen, so oft wie nötig: für alle oder für eine Person, hart oder weich.</p>
+
+@if (rules.isLoading() || templates.isLoading()) {
+  <p class="empty" aria-busy="true">Eigene Regeln werden geladen …</p>
+} @else if (rules.error() || templates.error()) {
+  <p class="empty" role="alert">
+    Die eigenen Regeln konnten nicht geladen werden.
+    <button type="button" class="link" (click)="rules.reload(); templates.reload()">Erneut versuchen</button>
+  </p>
+} @else if (lines().length === 0) {
+  <p class="empty">An diesem Tag gilt keine eigene Regel.</p>
+} @else {
+  <ul class="list">
+    @for (l of lines(); track l.rule.id) {
+      <li class="row">
+        <span class="what">
+          <span class="name">{{ l.rule.label }}: {{ l.details }}</span>
+          <span class="meta">{{ l.dates }}</span>
+        </span>
+        <span class="tags">
+          <span class="tag" [class.person]="!!l.rule.employeeId">{{ l.who }}</span>
+          <span class="tag" [class.hard]="l.rule.strength === 'HARD'">{{ l.strength }}</span>
+        </span>
+        @if (user.isPdl()) {
+          <button type="button" class="edit" (click)="editing.set(l.rule)" [attr.aria-label]="l.rule.label + ' ändern'" title="Ändern">
+            <app-icon name="pencil" [size]="16" />
+          </button>
+        } @else {
+          <span aria-hidden="true"></span>
+        }
+      </li>
+    }
+  </ul>
+}
+
+@if (editing(); as e) {
+  <app-template-rule-form
+    [templates]="templates.value() ?? []"
+    [rule]="e === 'new' ? null : e"
+    [employees]="employees.value() ?? []"
+    [from]="date()"
+    (saved)="onSaved($event)"
+    (closed)="editing.set(null)"
+  />
+}
