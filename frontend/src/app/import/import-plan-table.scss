@@ -1,0 +1,108 @@
+:host {
+  display: block;
+}
+/* Plan table: names stay on the left while the days scroll. */
+.plan-scroll {
+  overflow-x: auto;
+  border-radius: var(--r-md);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  &:focus-visible {
+    outline: 2px solid var(--c-focus);
+    outline-offset: 2px;
+  }
+}
+.plan {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8125rem;
+  th,
+  td {
+    border-bottom: 1px solid var(--c-border);
+    padding: var(--s-1);
+  }
+  thead th {
+    position: sticky;
+    top: 0;
+    background: var(--c-surface-2);
+    font-weight: 600;
+  }
+  .person {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 13rem;
+    max-width: 16rem;
+    padding: var(--s-2) var(--s-3);
+    background: var(--c-surface);
+    border-right: 1px solid var(--c-border);
+    text-align: left;
+    font-weight: 400;
+  }
+  thead .person {
+    z-index: 2;
+    background: var(--c-surface-2);
+  }
+  .p-name {
+    font-weight: 600;
+  }
+  .p-sub {
+    display: block;
+    color: var(--c-text-muted);
+    font-size: 0.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .day {
+    min-width: 2.6rem;
+    text-align: center;
+    vertical-align: top;
+    &.weekend {
+      background: color-mix(in srgb, var(--c-primary-soft) 55%, transparent);
+    }
+    &.holiday {
+      background: var(--c-accent-soft);
+    }
+    &.flag {
+      outline: 2px dashed var(--c-accent);
+      outline-offset: -3px;
+      cursor: help;
+    }
+  }
+  thead .day .wd {
+    display: block;
+    font-weight: 400;
+    color: var(--c-text-muted);
+  }
+  .code {
+    display: block;
+    font-weight: 600;
+  }
+  .mark {
+    display: block;
+    color: var(--c-text-muted);
+    font-size: 0.6875rem;
+  }
+  .num {
+    padding: var(--s-2) var(--s-3);
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.match {
+  margin-left: var(--s-1);
+  padding: 0 var(--s-2);
+  border-radius: var(--r-pill);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-border);
+  &[data-match='SIMILAR'],
+  &[data-match='NEW'] {
+    border-style: dashed;
+    border-color: var(--c-accent);
+    background: var(--c-accent-soft);
+  }
+}

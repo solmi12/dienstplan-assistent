@@ -27,6 +27,11 @@ export const routes: Routes = [
     title: `Stationen · ${APP}`,
   },
   {
+    path: 'import',
+    loadComponent: () => import('./import/import-page').then((m) => m.ImportPage),
+    title: `Import · ${APP}`,
+  },
+  {
     path: 'mitarbeitende',
     loadComponent: () => import('./employees/employees-page').then((m) => m.EmployeesPage),
     title: `Mitarbeitende · ${APP}`,

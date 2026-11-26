@@ -1,0 +1,65 @@
+<div class="plan-scroll" tabindex="0" aria-label="Plan aus der Datei, waagerecht scrollbar">
+  <table class="plan">
+    <thead>
+      <tr>
+        <th class="person" scope="col">Person</th>
+        @for (d of days(); track d.date) {
+          <th
+            scope="col"
+            class="day"
+            [class.weekend]="d.weekend"
+            [class.holiday]="d.holiday"
+            [attr.title]="d.holiday ? 'Feiertag' : null"
+          >
+            <span class="wd">{{ d.weekday }}</span>{{ d.day }}
+          </th>
+        }
+        <th scope="col" class="num">Soll</th>
+        <th scope="col" class="num">Saldo VM</th>
+        <th scope="col" class="num">Ist</th>
+        <th scope="col" class="num">Saldo</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (r of rows(); track r.person.row) {
+        <tr>
+          <th scope="row" class="person">
+            <span class="p-name">{{ r.person.name }}</span>
+            <span class="match" [attr.data-match]="r.person.match">{{
+              matchLabels[r.person.match]
+            }}</span>
+            <span class="p-sub">
+              {{ r.person.title }}
+              @if (r.person.title && (r.person.contract || r.person.contractText)) {
+                ·
+              }
+              {{ r.person.contract ? contractLabel(r.person.contract) : r.person.contractText }}
+            </span>
+          </th>
+          @for (d of days(); track d.date) {
+            @let day = r.byDate.get(d.date);
+            @let flag = day ? flagged().get(day.cell) : undefined;
+            <td
+              class="day"
+              [class.weekend]="d.weekend"
+              [class.holiday]="d.holiday"
+              [class.flag]="!!flag"
+              [attr.title]="flag ?? null"
+            >
+              @if (day?.code) {
+                <span class="code">{{ day!.code }}</span>
+              }
+              @for (m of day?.marks ?? []; track m) {
+                <span class="mark">{{ m }}</span>
+              }
+            </td>
+          }
+          <td class="num">{{ hours(r.person.soll) }}</td>
+          <td class="num">{{ hours(r.person.saldoVm) }}</td>
+          <td class="num">{{ hours(r.person.ist) }}</td>
+          <td class="num">{{ hours(r.person.saldo) }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>

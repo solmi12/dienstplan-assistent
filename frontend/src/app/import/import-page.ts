@@ -1,0 +1,275 @@
+import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { Component, computed, inject, signal } from '@angular/core';
+import { CurrentUser } from '../auth/current-user';
+import { Building } from '../employees/employee';
+import { fieldErrors } from '../employees/employee-api';
+import { APP_SETTINGS } from '../settings';
+import { Icon } from '../shared/icon';
+import { ImportApi } from './import-api';
+import {
+  AnswerDraft,
+  AnswerErrors,
+  Drafts,
+  ImportResult,
+  draftsFor,
+  isHidden,
+  serverErrors,
+  stationOptions,
+  toAnswers,
+  validateAnswers,
+} from './import-answers';
+import { ImportPlanTable } from './import-plan-table';
+import {
+  ImportPreview,
+  ImportQuestion,
+  PersonPreview,
+  groupQuestions,
+  monthLabel,
+  uploadErrorMessage,
+} from './import-preview';
+import { ImportQuestionCard } from './import-question';
+import { ImportResultView } from './import-result';
+
+/**
+ * Excel import of a MediFox plan, for the PDL:
+ * 1. upload -> preview (POST /api/imports/preview): problems, questions and the plan, nothing saved;
+ * 2. the PDL answers every question, then "Importieren" (POST /api/imports) saves all or nothing;
+ * 3. the result shows what was created and skipped, and the rule check of the month.
+ */
+@Component({
+  selector: 'app-import-page',
+  imports: [Icon, ImportPlanTable, ImportQuestionCard, ImportResultView],
+  templateUrl: './import-page.html',
+  styleUrl: './import-page.scss',
+})
+export class ImportPage {
+  private readonly api = inject(ImportApi);
+  private readonly settings = inject(APP_SETTINGS);
+  protected readonly user = inject(CurrentUser);
+
+  protected readonly file = signal<File | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  protected readonly preview = signal<ImportPreview | null>(null);
+  protected readonly dragging = signal(false);
+  /** The PDL's answer to "Monat fehlt" ("2026-12"), while typing. */
+  protected readonly month = signal('');
+  /** The month the shown preview was read with; sent again with the import. */
+  private previewMonth: string | undefined;
+  /** Only the newest upload may show its answer (the PDL may pick another file while one is read). */
+  private upload = 0;
+
+  protected readonly drafts = signal<Drafts>({});
+  /** Checks are shown only after the first "Importieren", not while the PDL is still working. */
+  protected readonly tried = signal(false);
+  private readonly fromServer = signal<AnswerErrors>({});
+  protected readonly importing = signal(false);
+  protected readonly importError = signal('');
+  /** 409: file or data changed since the preview. */
+  protected readonly conflict = signal(false);
+  protected readonly result = signal<ImportResult | null>(null);
+
+  /** Stations for "Stammstation"; loaded only once there is a preview. */
+  private readonly buildings = httpResource<Building[]>(() =>
+    this.preview() ? `${this.settings.apiUrl}/buildings` : undefined,
+  );
+
+  protected readonly monthTitle = computed(() => {
+    const m = this.preview()?.month;
+    return m ? monthLabel(m) : null;
+  });
+  protected readonly errors = computed(() =>
+    (this.preview()?.problems ?? []).filter((p) => p.level === 'ERROR'),
+  );
+  protected readonly warnings = computed(() =>
+    (this.preview()?.problems ?? []).filter((p) => p.level !== 'ERROR'),
+  );
+  /** Groups of the questions that are shown (contract questions of skipped people are hidden). */
+  protected readonly groups = computed(() =>
+    groupQuestions(this.preview()?.questions ?? [])
+      .map((g) => ({ ...g, questions: g.questions.filter((q) => !isHidden(q, this.drafts())) }))
+      .filter((g) => g.questions.length > 0),
+  );
+  protected readonly monthMissing = computed(() =>
+    (this.preview()?.questions ?? []).some((q) => q.type === 'MONTH_MISSING'),
+  );
+  protected readonly counts = computed(() => {
+    const people = this.preview()?.people ?? [];
+    const n = (m: PersonPreview['match']) => people.filter((p) => p.match === m).length;
+    return { all: people.length, known: n('KNOWN'), similar: n('SIMILAR'), new: n('NEW') };
+  });
+  private readonly people = computed(
+    () => new Map((this.preview()?.people ?? []).map((p) => [p.row, p])),
+  );
+  protected readonly stations = computed(() =>
+    stationOptions(this.buildings.value() ?? [], this.preview()?.questions ?? [], this.drafts()),
+  );
+  private readonly check = computed(() => {
+    const p = this.preview();
+    return p ? validateAnswers(p, this.drafts(), this.stations()) : {};
+  });
+  /** What is shown next to the inputs: own checks after the first try, plus the backend's 400 fields. */
+  protected readonly shownErrors = computed<AnswerErrors>(() => ({
+    ...(this.tried() ? this.check() : {}),
+    ...this.fromServer(),
+  }));
+  /** Questions to answer here (not the month, not hidden ones) and how many have an answer. */
+  protected readonly progress = computed(() => {
+    const qs = this.groups()
+      .flatMap((g) => g.questions)
+      .filter((q) => q.type !== 'MONTH_MISSING');
+    return { done: qs.filter((q) => this.drafts()[q.id]?.action).length, all: qs.length };
+  });
+  protected readonly openNewPeople = computed(
+    () =>
+      (this.preview()?.questions ?? []).filter(
+        (q) => q.type === 'NEW_PERSON' && !this.drafts()[q.id]?.action,
+      ).length,
+  );
+  protected readonly canSend = computed(
+    () => !!this.preview()?.canImport && !this.monthMissing() && !this.importing() && !this.busy(),
+  );
+
+  protected personOf(q: ImportQuestion): PersonPreview | undefined {
+    return q.row === null ? undefined : this.people().get(q.row);
+  }
+
+  protected onDraft(q: ImportQuestion, draft: AnswerDraft): void {
+    this.drafts.update((d) => ({ ...d, [q.id]: draft }));
+    // a backend message for this question no longer fits once the PDL changes the answer
+    this.fromServer.update((e) =>
+      Object.fromEntries(
+        Object.entries(e).filter(([k]) => k !== q.id && !k.startsWith(q.id + '.')),
+      ),
+    );
+  }
+
+  /** "Alle neuen Personen anlegen": only those without an answer; group and station stay "später". */
+  protected createAllNew(): void {
+    const qs = (this.preview()?.questions ?? []).filter((q) => q.type === 'NEW_PERSON');
+    this.drafts.update((d) => {
+      const next = { ...d };
+      for (const q of qs) if (!next[q.id].action) next[q.id] = { ...next[q.id], action: 'CREATE' };
+      return next;
+    });
+  }
+
+  protected async startImport(): Promise<void> {
+    const p = this.preview();
+    const file = this.file();
+    if (!p || !file || !this.canSend()) return;
+    this.tried.set(true);
+    this.importError.set('');
+    this.conflict.set(false);
+    const open = Object.keys(this.check()).length;
+    if (open > 0) {
+      this.importError.set(
+        open === 1
+          ? 'Bitte die markierte Antwort prüfen.'
+          : `Bitte die ${open} markierten Antworten prüfen.`,
+      );
+      return;
+    }
+    this.importing.set(true);
+    try {
+      this.result.set(
+        await this.api.importPlan(file, this.previewMonth, toAnswers(p, this.drafts())),
+      );
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 409) {
+        this.conflict.set(true);
+        this.importError.set(uploadErrorMessage(error));
+      } else {
+        const fields = fieldErrors(error);
+        this.fromServer.set(serverErrors(fields));
+        this.importError.set(
+          fields.length > 0 ? 'Bitte die markierten Antworten prüfen.' : uploadErrorMessage(error),
+        );
+      }
+    } finally {
+      this.importing.set(false);
+    }
+  }
+
+  /** After a 409: read the same file again; answers to the same questions are kept. */
+  protected reloadPreview(): void {
+    const file = this.file();
+    if (file) this.read(file, this.previewMonth);
+  }
+
+  protected onPick(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = ''; // the same file may be picked again after a change in Excel
+    if (file) this.start(file);
+  }
+
+  protected onDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.dragging.set(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file) this.start(file);
+  }
+
+  protected onDragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.dragging.set(true);
+  }
+
+  protected onMonth(event: Event): void {
+    this.month.set((event.target as HTMLInputElement).value);
+  }
+
+  /** Same file again, with the month the PDL chose. */
+  protected sendMonth(): void {
+    const file = this.file();
+    if (file && this.month()) this.read(file, this.month());
+  }
+
+  protected reset(): void {
+    this.upload++;
+    this.file.set(null);
+    this.preview.set(null);
+    this.error.set('');
+    this.month.set('');
+    this.busy.set(false);
+    this.drafts.set({});
+    this.clearImport();
+    this.result.set(null);
+  }
+
+  private clearImport(): void {
+    this.tried.set(false);
+    this.fromServer.set({});
+    this.importError.set('');
+    this.conflict.set(false);
+  }
+
+  private start(file: File): void {
+    this.reset();
+    this.file.set(file);
+    if (!file.name.toLowerCase().endsWith('.xlsx')) {
+      this.error.set('Bitte eine Excel-Datei (.xlsx) wählen.');
+      return;
+    }
+    this.read(file);
+  }
+
+  private async read(file: File, month?: string): Promise<void> {
+    const id = ++this.upload;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const preview = await this.api.preview(file, month);
+      if (id !== this.upload) return;
+      this.previewMonth = month;
+      this.drafts.update((old) => draftsFor(preview.questions, old));
+      this.clearImport();
+      this.preview.set(preview);
+    } catch (error) {
+      if (id === this.upload) this.error.set(uploadErrorMessage(error));
+    } finally {
+      if (id === this.upload) this.busy.set(false);
+    }
+  }
+}

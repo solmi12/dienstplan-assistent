@@ -1,0 +1,119 @@
+:host {
+  display: block;
+}
+.question {
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-sm);
+  border: 1px dashed var(--c-accent);
+  background: var(--c-accent-soft);
+  &.invalid {
+    border-style: solid;
+    border-color: var(--c-danger);
+  }
+  p {
+    margin: 0;
+  }
+}
+.q-text {
+  font-weight: 600;
+}
+.q-detail {
+  margin-top: var(--s-1);
+  font-size: 0.9375rem;
+}
+.cell {
+  display: inline-block;
+  margin-right: var(--s-1);
+  padding: 0 var(--s-1);
+  border-radius: 4px;
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-border);
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+}
+.tag {
+  padding: 0 var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-border);
+  font-size: 0.75rem;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
+}
+.option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  font-size: 0.9375rem;
+  cursor: pointer;
+  &.on {
+    border-color: var(--c-primary);
+    background: var(--c-primary-soft);
+    color: var(--c-primary-strong);
+    font-weight: 600;
+  }
+  input {
+    accent-color: var(--c-primary);
+  }
+  &:focus-within {
+    outline: 2px solid var(--c-focus);
+    outline-offset: 1px;
+  }
+}
+.answer {
+  margin-top: var(--s-3);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-3) var(--s-4);
+  margin-top: var(--s-3);
+  padding: var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--c-surface);
+  &.col {
+    flex-direction: column;
+  }
+  .field {
+    min-width: 9rem;
+  }
+  .field.wide {
+    flex: 1 1 16rem;
+  }
+  .check {
+    align-self: center;
+  }
+}
+.sub {
+  display: grid;
+  gap: var(--s-1);
+  .options {
+    margin-top: 0;
+  }
+}
+.sub-title {
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+.error {
+  margin-top: var(--s-2);
+  color: var(--c-danger);
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+.hint-line {
+  margin-top: var(--s-2);
+  font-size: 0.8125rem;
+  color: var(--c-text-muted);
+}

@@ -1,0 +1,132 @@
+import { Component, computed, input, output } from '@angular/core';
+import { ContractPeriod, GROUP_LABELS, StaffGroup } from '../employees/employee';
+import { CATEGORIES, ShiftCategory, defaultBlocksDay } from '../shiftcodes/shift-code';
+import { ShiftCodeFormValue } from '../shiftcodes/shift-code-form-model';
+import {
+  ACTIONS,
+  Action,
+  AnswerDraft,
+  AnswerErrors,
+  StationOption,
+  key,
+  marksHint,
+  needsActivateChoice,
+  needsContractChoice,
+} from './import-answers';
+import { ImportQuestion, PersonPreview, contractLabel } from './import-preview';
+
+/** Fields that have their own input (and error) per action; MATCH fields are checked separately. */
+const SHOWN_FIELDS: Record<string, string[]> = {
+  CREATE: ['group', 'homeStationCode'],
+  SET: ['hours'],
+  DEFINE: ['label', 'end', 'start2', 'end2', 'breakMinutes', 'hours', 'blocksDay'],
+  CREATE_STATION: ['name'],
+};
+
+/**
+ * One question of the import with its answer inputs. Holds no state: every change goes out as a new
+ * draft (draftChange), the page keeps all drafts. The month question has its own input on the page.
+ */
+@Component({
+  selector: 'app-import-question',
+  templateUrl: './import-question.html',
+  styleUrl: './import-question.scss',
+})
+export class ImportQuestionCard {
+  readonly question = input.required<ImportQuestion>();
+  readonly draft = input.required<AnswerDraft>();
+  readonly errors = input<AnswerErrors>({});
+  readonly stations = input<StationOption[]>([]);
+  /** The file's person this question is about (for the contract and station hints), if any. */
+  readonly person = input<PersonPreview>();
+  readonly draftChange = output<AnswerDraft>();
+
+  protected readonly groups = Object.entries(GROUP_LABELS) as [StaffGroup, string][];
+  protected readonly categories = CATEGORIES;
+  protected readonly contractLabel = contractLabel;
+
+  protected readonly options = computed(() => ACTIONS[this.question().type] ?? []);
+  protected readonly marks = computed(() => marksHint(this.person()));
+  protected readonly askActivate = computed(() =>
+    needsActivateChoice(this.question(), this.draft()),
+  );
+  protected readonly askContract = computed(() =>
+    needsContractChoice(this.question(), this.draft()),
+  );
+  protected readonly candidate = computed(() =>
+    this.question().candidates?.find((c) => c.employeeId === this.draft().employeeId),
+  );
+  /** The file's contract as text: understood hours, else as written. */
+  protected readonly fileContract = computed(() => {
+    const p = this.person();
+    return p?.contract ? contractLabel(p.contract) : (p?.contractText ?? '');
+  });
+
+  /** Backend messages for a field that has no input here (e.g. activate of an active person): shown under the answer. */
+  protected readonly otherErrors = computed(() => {
+    const q = this.question();
+    const shown = SHOWN_FIELDS[this.draft().action ?? ''] ?? [];
+    const multi = (q.candidates?.length ?? 0) > 1;
+    return Object.entries(this.errors())
+      .filter(([k]) => k.startsWith(q.id + '.'))
+      .filter(([k]) => {
+        const field = k.slice(q.id.length + 1);
+        if (field === 'employeeId') return !multi;
+        if (field === 'activate') return !this.askActivate();
+        if (field === 'contract') return !this.askContract();
+        return !shown.includes(field);
+      })
+      .map(([, message]) => message);
+  });
+
+  protected errorOf(field?: string): string {
+    return this.errors()[key(this.question(), field)] ?? '';
+  }
+
+  /** Unique name for the radio groups of this question. */
+  protected name(part: string): string {
+    return `${this.question().id}-${part}`;
+  }
+
+  protected patch(change: Partial<AnswerDraft>): void {
+    this.draftChange.emit({ ...this.draft(), ...change });
+  }
+
+  protected patchCode(change: Partial<ShiftCodeFormValue>): void {
+    this.patch({ code: { ...this.draft().code!, ...change } });
+  }
+
+  protected choose(action: Action): void {
+    this.patch({ action });
+  }
+
+  protected toggleReplace(event: Event): void {
+    this.patch({ action: (event.target as HTMLInputElement).checked ? 'REPLACE' : null });
+  }
+
+  protected value(event: Event): string {
+    return (event.target as HTMLInputElement | HTMLSelectElement).value;
+  }
+
+  protected checked(event: Event): boolean {
+    return (event.target as HTMLInputElement).checked;
+  }
+
+  protected setGroup(event: Event): void {
+    this.patch({ group: (this.value(event) || null) as StaffGroup | null });
+  }
+
+  protected setStation(event: Event): void {
+    this.patch({ homeStationCode: this.value(event) || null });
+  }
+
+  protected setPeriod(event: Event): void {
+    this.patch({ period: this.value(event) as ContractPeriod });
+  }
+
+  /** A new category suggests its "Ganzer Tag" default again, like the shift-code form. */
+  protected setCategory(event: Event): void {
+    const category = this.value(event) as ShiftCategory;
+    this.patchCode({ category, blocksDay: defaultBlocksDay(category) });
+  }
+}

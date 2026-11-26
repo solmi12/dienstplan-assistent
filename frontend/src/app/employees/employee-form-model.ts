@@ -38,7 +38,8 @@ export function formValueFrom(employee: Employee | null, today: string): Employe
 }
 
 /** Hours as written: up to 4 digits, optional 1–2 decimals, point or German comma ("27,00"). */
-const HOURS_PATTERN = /^\d{1,4}([.,]\d{1,2})?$/;
+/** Contract hours as written, e.g. 40,00 or 104.00. */
+export const HOURS_PATTERN = /^\d{1,4}([.,]\d{1,2})?$/;
 
 /** Same checks as the backend (EmployeeRequest), German message next to the field. Empty = fine. */
 export function validatePerson(v: EmployeeFormValue): FormErrors {

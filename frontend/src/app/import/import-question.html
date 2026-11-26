@@ -1,0 +1,350 @@
+@let q = question();
+@let d = draft();
+<div class="question" [attr.data-type]="q.type" [class.invalid]="!!errorOf()">
+  <p class="q-text">{{ q.text }}</p>
+
+  @if (q.candidates?.length) {
+    <p class="q-detail">
+      In der App:
+      @for (c of q.candidates; track c.employeeId; let last = $last) {
+        <strong>{{ c.name }}</strong>
+        @if (!c.active) {
+          <span class="tag">inaktiv</span>
+        }
+        @if (!last) {
+          ,
+        }
+      }
+    </p>
+  }
+  @if (q.type === 'CONTRACT_CHANGED' && q.currentContract) {
+    <p class="q-detail">
+      Datei: <strong>{{ q.contractText }}</strong> · App:
+      <strong>{{ contractLabel(q.currentContract) }}</strong>
+    </p>
+  } @else if (q.contractText) {
+    <p class="q-detail">
+      In der Datei steht: <strong>{{ q.contractText }}</strong>
+    </p>
+  }
+  @if (q.cells?.length) {
+    <p class="q-detail">
+      {{ q.cells!.length === 1 ? 'Zelle' : 'Zellen' }}:
+      @for (c of q.cells; track c) {
+        <span class="cell">{{ c }}</span>
+      }
+    </p>
+  }
+
+  <ng-content />
+
+  @if (q.type === 'MONTH_EXISTS') {
+    <label class="check answer">
+      <input type="checkbox" [checked]="d.action === 'REPLACE'" (change)="toggleReplace($event)" />
+      Vorhandenen Plan dieses Monats ersetzen
+    </label>
+  } @else if (options().length) {
+    <div class="options" role="radiogroup" [attr.aria-label]="'Antwort: ' + q.text">
+      @for (o of options(); track o.action) {
+        <label class="option" [class.on]="d.action === o.action">
+          <input
+            type="radio"
+            [name]="name('action')"
+            [checked]="d.action === o.action"
+            (change)="choose(o.action)"
+          />
+          {{ o.label }}
+        </label>
+      }
+    </div>
+  }
+  @if (errorOf(); as e) {
+    <p class="error" role="alert">{{ e }}</p>
+  }
+  @for (e of otherErrors(); track e) {
+    <p class="error" role="alert">{{ e }}</p>
+  }
+
+  @switch (d.action) {
+    @case ('CREATE') {
+      <div class="fields">
+        <label class="field">
+          Gruppe
+          <select (change)="setGroup($event)" [attr.aria-invalid]="!!errorOf('group')">
+            <option value="" [selected]="!d.group">– später festlegen –</option>
+            @for (g of groups; track g[0]) {
+              <option [value]="g[0]" [selected]="d.group === g[0]">{{ g[1] }}</option>
+            }
+          </select>
+          @if (errorOf('group'); as e) {
+            <span class="error">{{ e }}</span>
+          } @else {
+            <span class="hint">Ohne Gruppe zählt die Person bei der Besetzung nicht.</span>
+          }
+        </label>
+        <label class="field">
+          Stammstation
+          <select (change)="setStation($event)" [attr.aria-invalid]="!!errorOf('homeStationCode')">
+            <option value="" [selected]="!d.homeStationCode">– später festlegen –</option>
+            @for (s of stations(); track s.code) {
+              <option [value]="s.code" [selected]="d.homeStationCode === s.code">
+                {{ s.label }}
+              </option>
+            }
+          </select>
+          @if (errorOf('homeStationCode'); as e) {
+            <span class="error">{{ e }}</span>
+          } @else if (marks()) {
+            <span class="hint">In der Datei: {{ marks() }}</span>
+          }
+        </label>
+      </div>
+    }
+    @case ('MATCH') {
+      @if ((q.candidates?.length ?? 0) > 1 || askActivate() || askContract()) {
+        <div class="fields col">
+          @if ((q.candidates?.length ?? 0) > 1) {
+            <div class="options" role="radiogroup" aria-label="Welche Person?">
+              @for (c of q.candidates; track c.employeeId) {
+                <label class="option" [class.on]="d.employeeId === c.employeeId">
+                  <input
+                    type="radio"
+                    [name]="name('employee')"
+                    [checked]="d.employeeId === c.employeeId"
+                    (change)="patch({ employeeId: c.employeeId, activate: null, contract: null })"
+                  />
+                  {{ c.name }}{{ c.active ? '' : ' (inaktiv)' }}
+                </label>
+              }
+            </div>
+            @if (errorOf('employeeId'); as e) {
+              <p class="error">{{ e }}</p>
+            }
+          }
+          @if (askActivate()) {
+            <div class="sub">
+              <span class="sub-title">{{ candidate()?.name }} ist inaktiv. Wieder aktivieren?</span>
+              <div class="options" role="radiogroup" aria-label="Wieder aktivieren?">
+                <label class="option" [class.on]="d.activate === true">
+                  <input
+                    type="radio"
+                    [name]="name('activate')"
+                    [checked]="d.activate === true"
+                    (change)="patch({ activate: true })"
+                  />
+                  Ja, aktivieren
+                </label>
+                <label class="option" [class.on]="d.activate === false">
+                  <input
+                    type="radio"
+                    [name]="name('activate')"
+                    [checked]="d.activate === false"
+                    (change)="patch({ activate: false })"
+                  />
+                  Nein
+                </label>
+              </div>
+              @if (errorOf('activate'); as e) {
+                <p class="error">{{ e }}</p>
+              }
+            </div>
+          }
+          @if (askContract()) {
+            <div class="sub">
+              <span class="sub-title">Welcher Vertrag gilt?</span>
+              <div class="options" role="radiogroup" aria-label="Welcher Vertrag gilt?">
+                <label class="option" [class.on]="d.contract === 'TAKE_FILE'">
+                  <input
+                    type="radio"
+                    [name]="name('contract')"
+                    [checked]="d.contract === 'TAKE_FILE'"
+                    (change)="patch({ contract: 'TAKE_FILE' })"
+                  />
+                  Aus der Datei: {{ fileContract() }}
+                </label>
+                <label class="option" [class.on]="d.contract === 'KEEP'">
+                  <input
+                    type="radio"
+                    [name]="name('contract')"
+                    [checked]="d.contract === 'KEEP'"
+                    (change)="patch({ contract: 'KEEP' })"
+                  />
+                  Bisherigen behalten{{
+                    candidate()?.contract ? ': ' + contractLabel(candidate()!.contract!) : ''
+                  }}
+                </label>
+              </div>
+              @if (errorOf('contract'); as e) {
+                <p class="error">{{ e }}</p>
+              }
+            </div>
+          }
+        </div>
+      }
+    }
+    @case ('SET') {
+      <div class="fields">
+        <label class="field">
+          Stunden
+          <input
+            inputmode="decimal"
+            placeholder="z. B. 38,50"
+            [value]="d.hours"
+            (input)="patch({ hours: value($event) })"
+            [attr.aria-invalid]="!!errorOf('hours')"
+          />
+          @if (errorOf('hours'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        </label>
+        <label class="field">
+          pro
+          <select (change)="setPeriod($event)">
+            <option value="WOCHE" [selected]="d.period === 'WOCHE'">Woche</option>
+            <option value="JAHR" [selected]="d.period === 'JAHR'">Jahr</option>
+          </select>
+        </label>
+      </div>
+    }
+    @case ('DEFINE') {
+      @let c = d.code!;
+      <div class="fields">
+        <label class="field wide">
+          Bezeichnung
+          <input
+            maxlength="100"
+            [value]="c.label"
+            (input)="patchCode({ label: value($event) })"
+            [attr.aria-invalid]="!!errorOf('label')"
+          />
+          @if (errorOf('label'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        </label>
+        <label class="field">
+          Art
+          <select (change)="setCategory($event)">
+            @for (cat of categories; track cat.key) {
+              <option [value]="cat.key" [selected]="c.category === cat.key">{{ cat.label }}</option>
+            }
+          </select>
+        </label>
+        <label class="field">
+          Beginn
+          <input type="time" [value]="c.start" (input)="patchCode({ start: value($event) })" />
+        </label>
+        <label class="field">
+          Ende
+          <input
+            type="time"
+            [value]="c.end"
+            (input)="patchCode({ end: value($event) })"
+            [attr.aria-invalid]="!!errorOf('end')"
+          />
+          @if (errorOf('end'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        </label>
+        <label class="check">
+          <input
+            type="checkbox"
+            [checked]="c.split"
+            (change)="patchCode({ split: checked($event) })"
+          />
+          Geteilter Dienst (zweiter Zeitraum)
+        </label>
+        @if (c.split) {
+          <label class="field">
+            Beginn 2
+            <input
+              type="time"
+              [value]="c.start2"
+              (input)="patchCode({ start2: value($event) })"
+              [attr.aria-invalid]="!!errorOf('start2')"
+            />
+            @if (errorOf('start2'); as e) {
+              <span class="error">{{ e }}</span>
+            }
+          </label>
+          <label class="field">
+            Ende 2
+            <input
+              type="time"
+              [value]="c.end2"
+              (input)="patchCode({ end2: value($event) })"
+              [attr.aria-invalid]="!!errorOf('end2')"
+            />
+            @if (errorOf('end2'); as e) {
+              <span class="error">{{ e }}</span>
+            }
+          </label>
+        }
+        <label class="field">
+          Pause (Min.)
+          <input
+            inputmode="numeric"
+            [value]="c.breakMinutes"
+            (input)="patchCode({ breakMinutes: value($event) })"
+            [attr.aria-invalid]="!!errorOf('breakMinutes')"
+          />
+          @if (errorOf('breakMinutes'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        </label>
+        <label class="field">
+          Bezahlte Stunden
+          <input
+            inputmode="decimal"
+            placeholder="wie in der Legende"
+            [value]="c.hours"
+            (input)="patchCode({ hours: value($event) })"
+            [attr.aria-invalid]="!!errorOf('hours')"
+          />
+          @if (errorOf('hours'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        </label>
+        <label class="check">
+          <input
+            type="checkbox"
+            [checked]="c.countsForCare"
+            (change)="patchCode({ countsForCare: checked($event) })"
+          />
+          Zählt für die Besetzung
+        </label>
+        <label class="check">
+          <input
+            type="checkbox"
+            [checked]="c.blocksDay"
+            (change)="patchCode({ blocksDay: checked($event) })"
+          />
+          Ganzer Tag – kein Dienst daneben
+        </label>
+        @if (errorOf('blocksDay'); as e) {
+          <span class="error">{{ e }}</span>
+        }
+      </div>
+      <p class="hint-line">
+        Wer den Code arbeiten darf und auf welcher Station, legen Sie danach unter Schichtcodes
+        fest.
+      </p>
+    }
+    @case ('CREATE_STATION') {
+      <div class="fields">
+        <label class="field wide">
+          Name der Station {{ q.code }}
+          <input
+            maxlength="100"
+            placeholder="z. B. Wohnbereich 3"
+            [value]="d.stationName"
+            (input)="patch({ stationName: value($event) })"
+            [attr.aria-invalid]="!!errorOf('name')"
+          />
+          @if (errorOf('name'); as e) {
+            <span class="error">{{ e }}</span>
+          }
+        </label>
+      </div>
+    }
+  }
+</div>
