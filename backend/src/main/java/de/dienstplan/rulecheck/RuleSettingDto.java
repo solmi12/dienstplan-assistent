@@ -14,9 +14,14 @@ import java.time.LocalDate;
  * @param weight    1–5 for a SOFT rule, else null
  * @param hours     the number for rules that have one (REST_TIME, MAX_HOURS_PER_DAY), else null
  * @param lawHours  the legal value (ArbZG) to show next to it, or null
+ * @param onlyPercent  PREFERENCE_LEARNING: share of shifts from which "kann nur" is suggested, else null
+ * @param likesPercent PREFERENCE_LEARNING: share from which "lieber" is suggested (below onlyPercent), else null
+ * @param minShifts    PREFERENCE_LEARNING: at least this many care shifts before any suggestion; null = not set
+ *                     (no minimum; no default number, set by the PDL)
  * @param validFrom since when this setting applies; null = default, never changed by the PDL
  * @param isDefault true = no setting saved, the default applies
  */
 record RuleSettingDto(String type, String label, String kind, boolean active, String strength, Integer weight,
-                      BigDecimal hours, BigDecimal lawHours, LocalDate validFrom, boolean isDefault) {
+                      BigDecimal hours, BigDecimal lawHours, Integer onlyPercent, Integer likesPercent,
+                      Integer minShifts, LocalDate validFrom, boolean isDefault) {
 }

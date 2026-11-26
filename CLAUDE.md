@@ -97,9 +97,17 @@ Full spec: docs/project-plan.pdf
     their refusals are shown at the question), then schedule (status CHOSEN), assignments (source IMPORT,
     station = first mark that is an active station, locked from the code), month_balance (Soll/Ist/Saldo as
     read), audit IMPORT, then RuleCheckService on the month. MATCH with activate=false = person skipped.
-    Known gaps: marks that are codes (FW next to a shift) and cells with only a mark are not stored
-    (one assignment per day); Saldo VM is not stored (no column). Later: legend sheet of the file,
-    "kann nur" suggestions.
+    Known gap: marks that are codes (FW next to a shift) and cells with only a mark are not stored
+    (one assignment per day). V11 month_balance.saldo_vm: Saldo VM stored as read.
+    After each import: "kann nur"/"lieber" learned for every employee from all imported months
+    (importer.PreferenceLearner, pure; kinds with equal counts are taken together, a tie is never split),
+    applied via employees.ShiftPreferenceService.applyLearned; response field preferenceSuggestions.
+    Later: legend sheet of the file.
+  - "Kann nur" / "lieber" (employees module, table preference ONLY / LIKES, V12 one LIKES per person):
+    GET /api/can-only and /api/likes (?unconfirmed=true; PDL+WBL), PUT /api/employees/{id}/can-only|likes
+    {shifts} (PDL, always confirmed afterwards), DELETE (PDL). Audit entities can_only / likes.
+    Rule setting PREFERENCE_LEARNING (kind LEARNING, params onlyPercent 90, likesPercent 70, minShifts
+    optional = no default; minShifts relayed by the coordinator session, NOT yet confirmed by the user here).
   - Fake data: ./mvnw test-compile exec:java -> target/fake-data/ (MediFox-style Excel, guessed layout,
     clean + "mit-fehlern" with 4 known violations). Uses the real legend from the CSV; its staffing
     numbers are TEST VALUES, not real. Code in src/test/java/de/dienstplan/devdata.
@@ -165,10 +173,15 @@ M7 Export + docs, M8 Pilot.
     days the Azubi counts as Helfer. Azubi mark comes from the Excel or the PDL.
   - Verwaltung codes (A1, ...) never count, even for a Fachkraft. But when a shift lacks a Fachkraft, the
     violation gets a hint naming Fachkräfte in Verwaltung that day ("Als Fachkraft einsetzen?"); PDL decides.
-- "Kann nur" (user decision 2026-11-25): which shifts a person can work (Früh/Spät/Nacht/Geteilt).
-  Learned from the imported month (only Früh -> "kann nur Früh", both -> both; Nacht the same) as a
-  suggestion; the PDL always confirms. Unconfirmed -> rule check asks "Bitte bestätigen"; confirmed -> hard.
-  Can change, but only via the PDL. (Replaces the plan's example "not before 08:00".)
+- "Kann nur" / "lieber" (user decision 2026-11-27, replaces the "only Früh -> kann nur Früh" reading of 2026-11-25):
+  learned per person from the care shifts (Früh/Spät/Nacht/Geteilt) of ALL imported months together,
+  recalculated after each import. The fewest kinds that together reach >= 90% -> suggestion "kann nur <kinds>"
+  (type ONLY, hard once confirmed); otherwise the fewest kinds reaching >= 70% -> "lieber <kinds>" (type LIKES,
+  soft); below that no suggestion. Example: 50% Früh + 50% Spät -> "kann nur Früh, Spät". All four kinds =
+  no restriction, no row. The PDL can change 90 and 70 (rule settings). Every suggestion needs the PDL to
+  confirm; confirmed rows are never touched by learning; unconfirmed rows are replaced or removed on
+  recalculation. Unconfirmed "kann nur" -> rule check asks "Bitte bestätigen"; confirmed -> hard.
+  "Lieber" is NOT reported by the rule check; shown on the employee page and used by the planner (M6) only.
 - Fixed entries (user decision 2026-11-25): per shift code the PDL sets "Ganzer Tag – kein Dienst daneben"
   (blocksDay; default yes for ABWESEND and SCHULE). UR/Kal + shift and Schule day + shift = hard violation;
   FW + shift is allowed (FW starts with no). The planner never changes locked cells (checked in M5/M6).

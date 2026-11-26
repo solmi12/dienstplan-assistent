@@ -100,7 +100,7 @@ class ImportApiTest {
 
     @AfterEach
     void cleanUp() {
-        for (String table : new String[] {"audit_log", "month_balance", "assignment", "schedule", "contract",
+        for (String table : new String[] {"audit_log", "preference", "rule", "month_balance", "assignment", "schedule", "contract",
                 "employee_building", "employee", "shift_code", "building", "app_user"}) {
             db.update("DELETE FROM " + table + " WHERE home_id = ?", homeA);
         }
@@ -119,6 +119,12 @@ class ImportApiTest {
                 .andExpect(jsonPath("$.skipped.cells[*].cell", contains("E6")))
                 .andExpect(jsonPath("$.skipped.cells[0].code").value("ALT"))
                 .andExpect(jsonPath("$.skipped.cells[0].name").value("Müller, Anna"))
+                .andExpect(jsonPath("$.preferenceSuggestions", hasSize(1)))
+                .andExpect(jsonPath("$.preferenceSuggestions[0].name").value("Müller, Anna"))
+                .andExpect(jsonPath("$.preferenceSuggestions[0].type").value("ONLY"))
+                .andExpect(jsonPath("$.preferenceSuggestions[0].shifts", contains("FRUEH")))
+                .andExpect(jsonPath("$.preferenceSuggestions[0].percent").value(100))
+                .andExpect(jsonPath("$.preferenceSuggestions[0].shiftCount").value(3))
                 .andExpect(jsonPath("$.ruleCheck.hardCount").isNumber())
                 .andExpect(jsonPath("$.ruleCheck.violations").isArray());
 
@@ -159,6 +165,8 @@ class ImportApiTest {
         assertThat(cells).allSatisfy(c -> assertThat(c.get("source")).isEqualTo("IMPORT"));
         assertThat(db.queryForObject("SELECT count(*) FROM month_balance WHERE home_id = ? AND month = DATE '2027-02-01'",
                 Integer.class, homeA)).isEqualTo(4);
+        assertThat(db.queryForMap("SELECT soll_hours::text AS soll, saldo_vm::text AS vm, saldo::text AS saldo FROM month_balance WHERE employee_id = ?", anna))
+                .containsEntry("soll", "160.00").containsEntry("vm", "0.00").containsEntry("saldo", "-160.00");
         assertThat(db.queryForObject("SELECT count(*) FROM audit_log WHERE home_id = ? AND action = 'IMPORT'",
                 Integer.class, homeA)).isEqualTo(1);
     }
@@ -256,6 +264,66 @@ class ImportApiTest {
         assertThat(db.queryForObject("SELECT count(*) FROM schedule WHERE home_id = ?", Integer.class, homeA)).isEqualTo(1);
         assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE home_id = ?", Integer.class, homeA)).isEqualTo(4);
         assertThat(db.queryForObject("SELECT count(*) FROM month_balance WHERE home_id = ?", Integer.class, homeA)).isEqualTo(4);
+    }
+
+    /** Thomas: Früh 14, Spät 2, Nacht 2, Geteilt 2 = Früh 70 %; "kann nur" would need all four -> "lieber Früh". */
+    private byte[] thomasMostlyFrueh() {
+        String code = """
+                INSERT INTO shift_code (home_id, code, label, category, kind, start_time, end_time, hours,
+                                        counts_for_care, locked, active, valid_from)
+                VALUES (?, ?, 'Test', ?, 'MAIN', '06:00', '13:00', 6.5, true, false, true, DATE '2000-01-01')""";
+        db.update(code, homeA, "S", "SPAET");
+        db.update(code, homeA, "N", "NACHT");
+        db.update(code, homeA, "G", "GETEILT");
+        db.update("UPDATE employee SET active = true WHERE id = ?", thomas);
+        return plan("Gesamtplanung Pflege Februar 2027", sheet -> {
+            person(sheet, 5, "Müller, Anna", "38,50 Std./Woche", null);
+            sheet.getRow(5).createCell(2).setCellValue("S");
+            person(sheet, 9, "Beispiel, Thomas", null, null);
+            String[] codes = {"F6", "F6", "F6", "F6", "F6", "F6", "F6", "F6", "F6", "F6", "F6", "F6", "F6", "F6",
+                    "S", "S", "N", "N", "G", "G"};
+            for (int d = 0; d < codes.length; d++) {
+                sheet.getRow(9).createCell(2 + d).setCellValue(codes[d]);
+            }
+        });
+    }
+
+    private static final String THOMAS_ANSWERS = "{\"answers\": [{\"questionId\": \"contract:10\", \"action\": \"LATER\"}]}";
+
+    @Test
+    void learnsLieberKeepsConfirmedAndReplacesOldSuggestions() throws Exception {
+        db.update("INSERT INTO preference (home_id, employee_id, type, value, strength, confirmed) VALUES (?, ?, 'ONLY', 'NACHT', 'HARD', true)",
+                homeA, anna);
+        db.update("INSERT INTO preference (home_id, employee_id, type, value, strength, confirmed) VALUES (?, ?, 'ONLY', 'SPAET', 'HARD', false)",
+                homeA, thomas);
+
+        importMonth(thomasMostlyFrueh(), THOMAS_ANSWERS)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.preferenceSuggestions[*].name", contains("Beispiel, Thomas")))
+                .andExpect(jsonPath("$.preferenceSuggestions[0].type").value("LIKES"))
+                .andExpect(jsonPath("$.preferenceSuggestions[0].shifts", contains("FRUEH")))
+                .andExpect(jsonPath("$.preferenceSuggestions[0].percent").value(70))
+                .andExpect(jsonPath("$.preferenceSuggestions[0].shiftCount").value(20));
+
+        // Anna: confirmed "kann nur Nacht" untouched (learning would say Spät)
+        assertThat(db.queryForMap("SELECT value, confirmed FROM preference WHERE employee_id = ? AND type = 'ONLY'", anna))
+                .containsEntry("value", "NACHT").containsEntry("confirmed", true);
+        // Thomas: old unconfirmed "kann nur Spät" removed, "lieber Früh" suggested
+        assertThat(db.queryForList("SELECT type, value, confirmed, strength FROM preference WHERE employee_id = ? ORDER BY type", thomas))
+                .containsExactly(Map.of("type", "LIKES", "value", "FRUEH", "confirmed", false, "strength", "SOFT"));
+    }
+
+    @Test
+    void pdlSettingDecidesTheLearning() throws Exception {
+        // minimum 30 shifts (a test value): Thomas has 20, Anna 1 -> nothing is suggested
+        db.update("""
+                INSERT INTO rule (home_id, type, params, strength, valid_from, active)
+                VALUES (?, 'PREFERENCE_LEARNING', '{"onlyPercent": 90, "likesPercent": 70, "minShifts": 30}', 'HARD', DATE '2000-01-01', true)""",
+                homeA);
+        importMonth(thomasMostlyFrueh(), THOMAS_ANSWERS)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.preferenceSuggestions", hasSize(0)));
+        assertThat(db.queryForObject("SELECT count(*) FROM preference WHERE home_id = ?", Integer.class, homeA)).isZero();
     }
 
     @Test

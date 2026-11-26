@@ -23,10 +23,18 @@ enum RuleType {
     GROUP_MISSING("Gruppe fehlt melden", Kind.RULE, Strength.HARD, null, null),
     CAN_ONLY("Kann nur (Früh / Spät / Nacht)", Kind.RULE, Strength.HARD, null, null),
     FIXED_ENTRY("Ganzer Tag (Urlaub, Krank, Schule): kein Dienst daneben", Kind.RULE, Strength.HARD, null, null),
-    AZUBI_COUNTS_AS_HELFER("Azubi zählt als Helfer", Kind.SWITCH, null, null, null);
+    AZUBI_COUNTS_AS_HELFER("Azubi zählt als Helfer", Kind.SWITCH, null, null, null),
+    PREFERENCE_LEARNING("Kann nur / lieber aus den Plänen lernen", Kind.LEARNING, null, null, null);
 
-    /** RULE = reports violations (hard or soft). SWITCH = only on/off, changes how others count. */
-    enum Kind { RULE, SWITCH }
+    /** Defaults of PREFERENCE_LEARNING (user decision 2026-11-27): "kann nur" from 90 %, "lieber" from 70 %. */
+    static final int DEFAULT_ONLY_PERCENT = 90;
+    static final int DEFAULT_LIKES_PERCENT = 70;
+
+    /**
+     * RULE = reports violations (hard or soft). SWITCH = only on/off, changes how others count.
+     * LEARNING = on/off plus two percentages; learns suggestions at import, reports nothing.
+     */
+    enum Kind { RULE, SWITCH, LEARNING }
 
     final String label;
     final Kind kind;
@@ -47,5 +55,9 @@ enum RuleType {
 
     boolean hasHours() {
         return defaultHours != null;
+    }
+
+    boolean hasPercents() {
+        return kind == Kind.LEARNING;
     }
 }

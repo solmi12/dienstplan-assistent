@@ -7,11 +7,22 @@ import de.dienstplan.rulecheck.RuleCheckResponse;
 
 /**
  * Answer of POST /api/imports: what was saved, what was left out, and the rule check of the saved month.
- *
+
  * @param month "2026-12"
  */
 public record ImportResult(UUID scheduleId, String month, Created created, Skipped skipped,
-                           RuleCheckResponse ruleCheck) {
+                           List<PreferenceSuggestion> preferenceSuggestions, RuleCheckResponse ruleCheck) {
+
+    /**
+     * A "kann nur" (ONLY) or "lieber" (LIKES) learned after this import (from all imported months) and
+     * written or changed by it; unconfirmed until the PDL confirms.
+     *
+     * @param percent    share of the suggested kinds among the person's care shifts, rounded down
+     * @param shiftCount the care shifts counted
+     */
+    public record PreferenceSuggestion(UUID employeeId, String name, String type, List<String> shifts, int percent,
+                                       int shiftCount) {
+    }
 
     public record Created(List<NewEmployee> employees, List<NewStation> stations, List<NewCode> codes) {
     }

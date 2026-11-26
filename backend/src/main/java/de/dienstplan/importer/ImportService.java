@@ -9,6 +9,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -31,6 +32,8 @@ import de.dienstplan.buildings.StationDto;
 import de.dienstplan.buildings.StationRequest;
 import de.dienstplan.buildings.StationService;
 import de.dienstplan.employees.ContractRequest;
+import de.dienstplan.employees.ShiftKind;
+import de.dienstplan.employees.ShiftPreferenceService;
 import de.dienstplan.employees.EmployeeDto;
 import de.dienstplan.employees.EmployeeRequest;
 import de.dienstplan.employees.EmployeeService;
@@ -46,6 +49,8 @@ import de.dienstplan.importer.ImportResult.NewEmployee;
 import de.dienstplan.importer.ImportResult.NewStation;
 import de.dienstplan.importer.ImportResult.SkippedCell;
 import de.dienstplan.importer.ImportResult.SkippedPerson;
+import de.dienstplan.rulecheck.LearningSettings;
+import de.dienstplan.rulecheck.LearningSettingsService;
 import de.dienstplan.rulecheck.RuleCheckRequest;
 import de.dienstplan.rulecheck.RuleCheckResponse;
 import de.dienstplan.rulecheck.RuleCheckService;
@@ -95,16 +100,21 @@ class ImportService {
     private final ShiftCodeService codes;
     private final EmployeeService employees;
     private final RuleCheckService ruleCheck;
+    private final ShiftPreferenceService preferences;
+    private final LearningSettingsService learning;
     private final JdbcTemplate jdbc;
     private final AuditLog audit;
 
     ImportService(ImportPreviewService previews, StationService stations, ShiftCodeService codes,
-                  EmployeeService employees, RuleCheckService ruleCheck, JdbcTemplate jdbc, AuditLog audit) {
+                  EmployeeService employees, RuleCheckService ruleCheck, ShiftPreferenceService preferences,
+                  LearningSettingsService learning, JdbcTemplate jdbc, AuditLog audit) {
         this.previews = previews;
         this.stations = stations;
         this.codes = codes;
         this.employees = employees;
         this.ruleCheck = ruleCheck;
+        this.preferences = preferences;
+        this.learning = learning;
         this.jdbc = jdbc;
         this.audit = audit;
     }
@@ -304,8 +314,43 @@ class ImportService {
         audit.record("IMPORT", "schedule", schedule, null, Map.of("month", month.toString(),
                 "assignments", rows.size(), "created", created, "skipped", skipped));
 
+        List<ImportResult.PreferenceSuggestion> suggestions = learnPreferences(home);
         RuleCheckResponse check = ruleCheck.check(new RuleCheckRequest(first, month.atEndOfMonth(), entries));
-        return new ImportResult(schedule, month.toString(), created, skipped, check);
+        return new ImportResult(schedule, month.toString(), created, skipped, suggestions, check);
+    }
+
+    // ---- "kann nur" / "lieber" ----
+
+    /**
+     * Recalculates the suggestions of every employee from all imported months (user decision 2026-11-27),
+     * with the PDL's setting valid today. Confirmed rows stay; unconfirmed ones are replaced or removed.
+     */
+    private List<ImportResult.PreferenceSuggestion> learnPreferences(UUID home) {
+        LearningSettings settings = learning.validOn(home, LocalDate.now());
+        if (!settings.active()) {
+            return List.of();
+        }
+        PreferenceLearner learner = new PreferenceLearner(settings.onlyPercent(), settings.likesPercent(), settings.minShifts());
+        Map<UUID, Map<ShiftKind, Integer>> counts = new HashMap<>();
+        jdbc.query("""
+                SELECT a.employee_id, s.category, count(*) AS n
+                FROM assignment a JOIN shift_code s ON s.id = a.shift_code_id
+                WHERE a.home_id = ? AND a.source = 'IMPORT' AND s.category IN ('FRUEH', 'SPAET', 'NACHT', 'GETEILT')
+                GROUP BY a.employee_id, s.category""", rs -> {
+            counts.computeIfAbsent(rs.getObject("employee_id", UUID.class), id -> new EnumMap<>(ShiftKind.class))
+                    .put(ShiftKind.valueOf(rs.getString("category")), rs.getInt("n"));
+        }, home);
+
+        List<ImportResult.PreferenceSuggestion> result = new ArrayList<>();
+        for (UUID employee : jdbc.queryForList("SELECT id FROM employee WHERE home_id = ? ORDER BY name", UUID.class, home)) {
+            PreferenceLearner.Suggestion s = learner.learn(counts.getOrDefault(employee, Map.of()));
+            ShiftPreferenceService.Learned learned = s == null ? null : new ShiftPreferenceService.Learned(s.type(), s.shifts());
+            for (ShiftPreferenceService.Written w : preferences.applyLearned(employee, learned)) {
+                result.add(new ImportResult.PreferenceSuggestion(employee, w.preference().name(), w.type().name(),
+                        w.preference().shifts().stream().map(Enum::name).toList(), s.percent(), s.shiftCount()));
+            }
+        }
+        return result;
     }
 
     // ---- answers ----
@@ -578,17 +623,18 @@ class ImportService {
         jdbc.update("DELETE FROM month_balance WHERE home_id = ? AND month = ?", home, first);
     }
 
-    /** Soll, Ist and Saldo as read (never calculated). Only when all three are in the file. */
+    /** Soll, Ist, Saldo and Saldo VM as read (never calculated). Only when Soll, Ist and Saldo are in the file. */
     private void saveBalance(UUID home, UUID employeeId, LocalDate first, PersonPreview p) {
         if (p.soll() == null || p.ist() == null || p.saldo() == null) {
             return;
         }
         jdbc.update("""
-                INSERT INTO month_balance (home_id, employee_id, month, soll_hours, ist_hours, saldo)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO month_balance (home_id, employee_id, month, soll_hours, ist_hours, saldo, saldo_vm)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (employee_id, month) DO UPDATE
-                SET soll_hours = EXCLUDED.soll_hours, ist_hours = EXCLUDED.ist_hours, saldo = EXCLUDED.saldo""",
-                home, employeeId, first, p.soll(), p.ist(), p.saldo());
+                SET soll_hours = EXCLUDED.soll_hours, ist_hours = EXCLUDED.ist_hours, saldo = EXCLUDED.saldo,
+                    saldo_vm = EXCLUDED.saldo_vm""",
+                home, employeeId, first, p.soll(), p.ist(), p.saldo(), p.saldoVm());
     }
 
     private record CodeVersion(UUID id, LocalDate validFrom, LocalDate validTo, boolean locked) {

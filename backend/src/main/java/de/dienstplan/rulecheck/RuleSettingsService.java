@@ -16,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 import de.dienstplan.audit.AuditLog;
 import de.dienstplan.rules.Strength;
 import de.dienstplan.tenant.TenantContext;
+import de.dienstplan.web.FieldProblemException;
 
 /**
  * The rule settings page: the whole catalogue as valid on a day, defaults where the PDL saved nothing.
@@ -51,7 +52,7 @@ class RuleSettingsService {
         RuleType type = Arrays.stream(RuleType.values()).filter(t -> t.name().equals(typeName)).findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Regel %s gibt es nicht".formatted(typeName)));
 
-        Strength strength = type.kind == RuleType.Kind.SWITCH ? Strength.HARD : request.strength();
+        Strength strength = type.kind != RuleType.Kind.RULE ? Strength.HARD : request.strength();
         if (strength == null) {
             throw badRequest("Hart oder weich fehlt");
         }
@@ -62,6 +63,20 @@ class RuleSettingsService {
         BigDecimal hours = type.hasHours() ? request.hours() : null;
         if (type.hasHours() && hours == null) {
             throw badRequest("Stunden fehlen");
+        }
+        Integer onlyPercent = type.hasPercents() ? request.onlyPercent() : null;
+        Integer likesPercent = type.hasPercents() ? request.likesPercent() : null;
+        Integer minShifts = type.hasPercents() ? request.minShifts() : null;
+        if (type.hasPercents()) {
+            if (onlyPercent == null) {
+                throw new FieldProblemException("onlyPercent", "Prozent für „Kann nur“ fehlt");
+            }
+            if (likesPercent == null) {
+                throw new FieldProblemException("likesPercent", "Prozent für „Lieber“ fehlt");
+            }
+            if (likesPercent >= onlyPercent) {
+                throw new FieldProblemException("likesPercent", "„Lieber“ muss unter „Kann nur“ liegen");
+            }
         }
 
         Optional<RuleSettingsRepository.Row> latest = repository.latest(home, type);
@@ -74,10 +89,11 @@ class RuleSettingsService {
         UUID id;
         if (latest.isPresent() && latest.get().validFrom().equals(request.validFrom())) {
             id = latest.get().id();
-            repository.update(id, request.active(), strength, weight, hours);
+            repository.update(id, request.active(), strength, weight, hours, onlyPercent, likesPercent, minShifts);
         } else {
             latest.ifPresent(row -> repository.endOn(row.id(), request.validFrom().minusDays(1)));
-            id = repository.insert(home, type, request.active(), strength, weight, hours, request.validFrom());
+            id = repository.insert(home, type, request.active(), strength, weight, hours, onlyPercent, likesPercent,
+                    minShifts, request.validFrom());
         }
 
         RuleSettingDto after = dto(type, repository.rowsValidOn(home, request.validFrom()).get(type));
@@ -89,12 +105,17 @@ class RuleSettingsService {
         boolean rule = type.kind == RuleType.Kind.RULE;
         if (row == null) {
             return new RuleSettingDto(type.name(), type.label, type.kind.name(), true, rule ? type.defaultStrength.name() : null, null,
-                    type.defaultHours, type.lawHours, null, true);
+                    type.defaultHours, type.lawHours, type.hasPercents() ? RuleType.DEFAULT_ONLY_PERCENT : null,
+                    type.hasPercents() ? RuleType.DEFAULT_LIKES_PERCENT : null, null, null, true);
         }
         return new RuleSettingDto(type.name(), type.label, type.kind.name(), row.active(),
                 rule ? row.strength().name() : null, rule ? row.weight() : null,
                 type.hasHours() ? (row.hours() != null ? row.hours() : type.defaultHours) : null,
-                type.lawHours, row.validFrom(), false);
+                type.lawHours,
+                type.hasPercents() ? (row.onlyPercent() != null ? row.onlyPercent() : RuleType.DEFAULT_ONLY_PERCENT) : null,
+                type.hasPercents() ? (row.likesPercent() != null ? row.likesPercent() : RuleType.DEFAULT_LIKES_PERCENT) : null,
+                type.hasPercents() ? row.minShifts() : null,
+                row.validFrom(), false);
     }
 
     private static ResponseStatusException badRequest(String message) {

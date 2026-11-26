@@ -17,6 +17,9 @@ import de.dienstplan.rules.Strength;
  * @param strength HARD or SOFT; needed for a RULE, ignored for a SWITCH
  * @param weight   1–5, needed when SOFT
  * @param hours    needed for rules with a number (REST_TIME, MAX_HOURS_PER_DAY), else ignored
+ * @param onlyPercent  needed for PREFERENCE_LEARNING ("kann nur" from this share), else ignored
+ * @param likesPercent needed for PREFERENCE_LEARNING ("lieber" from this share, below onlyPercent), else ignored
+ * @param minShifts    PREFERENCE_LEARNING, optional: at least this many care shifts; null = no minimum
  */
 record RuleSettingRequest(
         @NotNull(message = "An/Aus fehlt") Boolean active,
@@ -24,5 +27,8 @@ record RuleSettingRequest(
         @Min(value = 1, message = "Gewicht: 1 bis 5") @Max(value = 5, message = "Gewicht: 1 bis 5") Integer weight,
         @DecimalMin(value = "0", inclusive = false, message = "Stunden: mehr als 0")
         @DecimalMax(value = "24", message = "Stunden: höchstens 24") BigDecimal hours,
+        @Min(value = 1, message = "Prozent: 1 bis 100") @Max(value = 100, message = "Prozent: 1 bis 100") Integer onlyPercent,
+        @Min(value = 1, message = "Prozent: 1 bis 100") @Max(value = 100, message = "Prozent: 1 bis 100") Integer likesPercent,
+        @Min(value = 1, message = "Mindestens 1 Dienst (oder leer lassen)") Integer minShifts,
         @NotNull(message = "Gültig ab fehlt") LocalDate validFrom) {
 }

@@ -72,9 +72,10 @@ class RuleSettingsApiTest {
     void withoutSettingsEveryRuleHasItsDefault() throws Exception {
         mvc.perform(as(PDL_A, "PDL", get("/api/rule-settings")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(11)))
+                .andExpect(jsonPath("$", hasSize(12)))
                 .andExpect(jsonPath("$[*].type", contains("REST_TIME", "MAX_HOURS_PER_DAY", "MIN_FACHKRAFT", "MIN_STAFF", "IDEAL_STAFF",
-                        "ALLOWED_GROUP", "ALLOWED_BUILDING", "GROUP_MISSING", "CAN_ONLY", "FIXED_ENTRY", "AZUBI_COUNTS_AS_HELFER")))
+                        "ALLOWED_GROUP", "ALLOWED_BUILDING", "GROUP_MISSING", "CAN_ONLY", "FIXED_ENTRY", "AZUBI_COUNTS_AS_HELFER",
+                        "PREFERENCE_LEARNING")))
                 .andExpect(jsonPath("$[0].label").value("Ruhezeit zwischen zwei Diensten"))
                 .andExpect(jsonPath("$[0].kind").value("RULE"))
                 .andExpect(jsonPath("$[0].active").value(true))
@@ -91,7 +92,41 @@ class RuleSettingsApiTest {
                 .andExpect(jsonPath("$[4].weight").doesNotExist())
                 .andExpect(jsonPath("$[10].kind").value("SWITCH"))
                 .andExpect(jsonPath("$[10].active").value(true))
-                .andExpect(jsonPath("$[10].strength").doesNotExist());
+                .andExpect(jsonPath("$[10].strength").doesNotExist())
+                .andExpect(jsonPath("$[11].kind").value("LEARNING"))
+                .andExpect(jsonPath("$[11].onlyPercent").value(90))
+                .andExpect(jsonPath("$[11].likesPercent").value(70))
+                .andExpect(jsonPath("$[11].minShifts").doesNotExist())
+                .andExpect(jsonPath("$[0].onlyPercent").doesNotExist());
+    }
+
+    @Test
+    void pdlSetsTheLearningPercentsAndAMinimum() throws Exception {
+        change("PREFERENCE_LEARNING", "{\"active\": true, \"onlyPercent\": 95, \"likesPercent\": 75, \"minShifts\": 12, \"validFrom\": \"2026-12-01\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.onlyPercent").value(95))
+                .andExpect(jsonPath("$.likesPercent").value(75))
+                .andExpect(jsonPath("$.minShifts").value(12))
+                .andExpect(jsonPath("$.strength").doesNotExist());
+        change("PREFERENCE_LEARNING", "{\"active\": true, \"onlyPercent\": 95, \"likesPercent\": 75, \"validFrom\": \"2026-12-01\"}")
+                .andExpect(jsonPath("$.minShifts").doesNotExist()); // empty again = no minimum
+    }
+
+    @Test
+    void learningPercentsAreChecked() throws Exception {
+        change("PREFERENCE_LEARNING", "{\"active\": true, \"onlyPercent\": 70, \"likesPercent\": 70, \"validFrom\": \"2026-12-01\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("„Lieber“ muss unter „Kann nur“ liegen"))
+                .andExpect(jsonPath("$.errors[0].field").value("likesPercent"));
+        change("PREFERENCE_LEARNING", "{\"active\": true, \"onlyPercent\": 120, \"likesPercent\": 70, \"validFrom\": \"2026-12-01\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("onlyPercent"));
+        change("PREFERENCE_LEARNING", "{\"active\": true, \"onlyPercent\": 90, \"likesPercent\": 70, \"minShifts\": 0, \"validFrom\": \"2026-12-01\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("minShifts"));
+        change("PREFERENCE_LEARNING", "{\"active\": true, \"validFrom\": \"2026-12-01\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("onlyPercent"));
     }
 
     // ---- changing ----
