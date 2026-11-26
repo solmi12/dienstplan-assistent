@@ -32,12 +32,14 @@ class RuleSettingsRepository {
     }
 
     private final JdbcTemplate jdbc;
+    private final TemplateRuleRepository templateRules;
 
-    RuleSettingsRepository(JdbcTemplate jdbc) {
+    RuleSettingsRepository(JdbcTemplate jdbc, TemplateRuleRepository templateRules) {
         this.jdbc = jdbc;
+        this.templateRules = templateRules;
     }
 
-    /** The settings for the rules module, as valid on {@code day}. */
+    /** The settings for the rules module (also the PDL's template rules), as valid on {@code day}. */
     RuleSettings validOn(UUID home, LocalDate day) {
         RuleSettings settings = RuleSettings.defaults();
         Set<String> inactive = new HashSet<>();
@@ -59,7 +61,8 @@ class RuleSettingsRepository {
                 strengths.put(type, row.strength());
             }
         }
-        return settings.withRequirements(requirements(home)).withInactiveRules(inactive).withStrengths(strengths);
+        return settings.withRequirements(requirements(home)).withInactiveRules(inactive).withStrengths(strengths)
+                .withTemplateRules(templateRules.validOn(home, day).stream().map(TemplateRuleRepository::toRule).toList());
     }
 
     private static double hoursOr(Row row, RuleType type) {

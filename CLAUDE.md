@@ -43,7 +43,8 @@ Full spec: docs/project-plan.pdf
     V6 preference.confirmed + "kann nur" format (value 'FRUEH,SPAET', one ONLY per person),
     V7 shift_code.blocks_day ("Ganzer Tag – kein Dienst daneben"),
     V8 requirement per station and shift: min_fachkraft, min_helfer, ideal_fachkraft, ideal_helfer (no weekday),
-    V9 building.active (stations are deactivated, never deleted).
+    V9 building.active (stations are deactivated, never deleted),
+    V10 template_rule (rules the PDL adds from templates; versions by series_id + valid_from, RLS).
     Dev profile also runs db/devdata: R__dev_home.sql (dev home, fixed IDs a0000000-..., b0000000-...)
     and R__dev_legend (Java, loads docs/shift-codes.csv, only confirmed rows = no "?" in any field;
     removed codes are retired; re-runs when the CSV changes). Dev ignores missing dev seeds ("*:missing").
@@ -74,6 +75,9 @@ Full spec: docs/project-plan.pdf
     (Helfer places) hard, IDEAL_STAFF soft (weight to be set by PDL).
     Note: requirement has no valid_from yet, so old plans are checked with today's staffing.
     M2 hard rules all done. Later: "locked cell was changed" needs stored plans (M5/M6).
+  - Rule templates: GET /api/rule-templates (6 templates, suggestions only from the project plan),
+    GET /api/template-rules?date=, POST, PUT /{id} (new version from validFrom), POST /{id}/end {lastDay};
+    PDL changes, WBL reads, audit log. Loaded into the rule check (valid on plan start).
   - FakePlanRuleCheckTest: fake months through the real RuleChecker (ToRules maps them): clean months give
     nothing, "mit Fehlern" months give exactly the 4 injected errors.
   - Fake data: ./mvnw test-compile exec:java -> target/fake-data/ (MediFox-style Excel, guessed layout,
@@ -157,6 +161,12 @@ M7 Export + docs, M8 Pilot.
 - Buildings (user decision 2026-11-25): working in a building the person may not work in is a hard rule
   (ALLOWED_BUILDING; allowed = home building + buildings the PDL added, table employee_building).
   Person without any building is not checked. "Stay in home building" stays a soft planner rule (M6).
+- Rule templates (user decision 2026-11-26): the catalogue stays fixed, but the PDL adds rules from
+  templates as often as she wants, for everybody or one person, hard or soft, own numbers:
+  MAX_DAYS_IN_ROW (suggest 6), MAX_NIGHTS_IN_ROW (4), MAX_WEEKENDS_PER_MONTH (2), NEVER_ON_WEEKDAYS,
+  NOT_NEXT_DAY (after shift X not Y), FREE_DAYS_AFTER_NIGHTS. Weights always set by the PDL.
+  OPEN (not yet confirmed by user): a weekend = Sat + Sun, worked if either day, belongs to the month of
+  its Saturday; free days after nights count the day the last night ends as free.
 - Shift hours come from the MediFox legend and are never recalculated.
 - "Who may work it" (allowed qualifications) and "which building" are set by the PDL, only for codes where
   people work. Absences and marks (categories ABWESEND, MARKER) never need them (user decision 2026-11-25).

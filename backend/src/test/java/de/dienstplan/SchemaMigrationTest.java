@@ -23,13 +23,14 @@ class SchemaMigrationTest {
 
     private static final List<String> DATA_MODEL_TABLES = List.of(
             "home", "app_user", "building", "employee", "employee_building", "contract", "preference",
-            "shift_code", "requirement", "rule", "schedule", "assignment", "month_balance", "audit_log");
+            "shift_code", "requirement", "rule", "schedule", "assignment", "month_balance", "audit_log",
+            "template_rule");
 
     @Autowired
     AdminDb admin;
 
     @Test
-    void allFourteenTablesExist() {
+    void allDataModelTablesExist() {
         admin.inRollback(jdbc -> {
             List<String> tables = jdbc.queryForList("""
                     SELECT table_name FROM information_schema.tables
