@@ -19,7 +19,12 @@
     </label>
     <label class="search-field">
       <span>Suchen</span>
-      <input type="search" placeholder="Name oder Titel" [value]="search()" (input)="setSearch($event)" />
+      <input
+        type="search"
+        placeholder="Name oder Titel"
+        [value]="search()"
+        (input)="setSearch($event)"
+      />
     </label>
   </div>
 </header>
@@ -27,7 +32,9 @@
 @if (employees.isLoading()) {
   <section class="list" aria-label="Mitarbeitende werden geladen">
     @for (i of [0, 1, 2, 3, 4]; track i) {
-      <div class="skeleton-row"><span class="sk avatar"></span><span class="sk text"></span><span class="sk bar"></span></div>
+      <div class="skeleton-row">
+        <span class="sk avatar"></span><span class="sk text"></span><span class="sk bar"></span>
+      </div>
     }
   </section>
 } @else if (forbidden()) {
@@ -58,7 +65,20 @@
       Vertrag. Ohne Gruppe zählt die Person bei der Besetzung nicht. Das legt die PDL fest.
     </p>
   }
-  <p class="count" aria-live="polite">{{ rows().length }} {{ rows().length === 1 ? 'Person' : 'Personen' }}</p>
+  <app-can-only-review
+    [entries]="canOnly.hasValue() ? canOnly.value() : []"
+    [canEdit]="user.isPdl()"
+    (changed)="onCanOnlyChanged($event)"
+  />
+  <app-can-only-review
+    kind="LIKES"
+    [entries]="likes.hasValue() ? likes.value() : []"
+    [canEdit]="user.isPdl()"
+    (changed)="onLikesChanged($event)"
+  />
+  <p class="count" aria-live="polite">
+    {{ rows().length }} {{ rows().length === 1 ? 'Person' : 'Personen' }}
+  </p>
   <ul class="list rise-in">
     @for (e of rows(); track e.id) {
       <li class="row" [class.inactive]="!e.active">
@@ -77,6 +97,28 @@
           }
           @if (e.also) {
             <span class="tag" title="Arbeitet auch auf diesen Stationen">auch {{ e.also }}</span>
+          }
+          @if (e.canOnly) {
+            <span
+              class="tag"
+              [class.setup]="e.canOnlyOpen"
+              [title]="
+                e.canOnlyOpen
+                  ? 'Vorschlag aus dem Import, noch zu bestätigen'
+                  : 'Kann nur (bestätigt)'
+              "
+              >{{ e.canOnly }}{{ e.canOnlyOpen ? '?' : '' }}</span
+            >
+          }
+          @if (e.likes) {
+            <span
+              class="tag"
+              [class.setup]="e.likesOpen"
+              [title]="
+                e.likesOpen ? 'Vorschlag aus dem Import, noch zu bestätigen' : 'Lieber (bestätigt)'
+              "
+              >{{ e.likes }}{{ e.likesOpen ? '?' : '' }}</span
+            >
           }
           @for (m of e.missing; track m) {
             <span class="tag setup" title="Noch von der PDL festzulegen">{{ m }}</span>
@@ -117,6 +159,10 @@
   <app-employee-form
     [employee]="e === 'new' ? null : e"
     [buildings]="buildings.value() ?? []"
+    [canOnly]="e === 'new' ? null : (canOnlyById().get(e.id) ?? null)"
+    (canOnlyChanged)="onCanOnlyChanged($event)"
+    [likes]="e === 'new' ? null : (likesById().get(e.id) ?? null)"
+    (likesChanged)="onLikesChanged($event)"
     (saved)="onSaved($event)"
     (closed)="editing.set(null)"
   />

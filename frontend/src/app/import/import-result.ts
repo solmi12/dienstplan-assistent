@@ -1,5 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { preferenceLabel } from '../canonly/can-only';
 import { Names } from '../rulecheck/violations';
 import { ViolationList } from '../rulecheck/violation-list';
 import { ImportResult } from './import-answers';
@@ -57,6 +58,25 @@ import { monthLabel } from './import-preview';
       </section>
     }
 
+    @if (suggestions().length) {
+      <section class="block rise-in">
+        <h2>„Kann nur“ und „lieber“ – Vorschläge</h2>
+        <p>
+          Aus den gespeicherten Plänen gelernt. Bitte bestätigen oder ändern. Bis dahin fragt die
+          Regelprüfung bei „kann nur“ nach; „lieber“ prüft sie nie.
+        </p>
+        <ul class="suggestions">
+          @for (s of suggestions(); track s.employeeId + s.type) {
+            <li>
+              <strong>{{ s.name }}</strong>: {{ label(s.type, s.shifts) }}?
+              <span class="sub">({{ s.percent }} % von {{ s.shiftCount }} Diensten)</span>
+            </li>
+          }
+        </ul>
+        <a class="btn primary" routerLink="/mitarbeitende">Vorschläge bestätigen</a>
+      </section>
+    }
+
     <section class="block rise-in">
       <h2>Regelprüfung</h2>
       <app-violation-list [result]="r.ruleCheck" [names]="names()" />
@@ -70,6 +90,8 @@ export class ImportResultView {
   readonly names = input<Names>({ people: new Map(), stations: new Map() });
   readonly again = output<void>();
 
+  protected readonly suggestions = computed(() => this.result().preferenceSuggestions ?? []);
+  protected readonly label = preferenceLabel;
   protected readonly month = computed(() => monthLabel(this.result().month));
   protected readonly skippedPeople = computed(() =>
     this.result()

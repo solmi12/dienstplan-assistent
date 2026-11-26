@@ -11,8 +11,11 @@ export interface RuleSetting {
   type: string;
   /** German name from the backend */
   label: string;
-  /** RULE reports violations; SWITCH is only on/off and changes how others count */
-  kind: 'RULE' | 'SWITCH';
+  /**
+   * RULE reports violations; SWITCH is only on/off and changes how others count;
+   * LEARNING sets how the import learns "kann nur" / "lieber" (PREFERENCE_LEARNING)
+   */
+  kind: 'RULE' | 'SWITCH' | 'LEARNING';
   active: boolean;
   /** null for a SWITCH */
   strength: Strength | null;
@@ -22,6 +25,11 @@ export interface RuleSetting {
   hours: number | null;
   /** The legal value (ArbZG), shown next to it; null = none */
   lawHours: number | null;
+  /** LEARNING only (else null/missing): share of a person's care shifts for a suggestion, 1–100 */
+  onlyPercent?: number | null;
+  likesPercent?: number | null;
+  /** LEARNING only: shifts a person needs before a suggestion comes; null = "nicht festgelegt" */
+  minShifts?: number | null;
   /** Since when this setting applies; null = default, never changed */
   validFrom: string | null;
   isDefault: boolean;
@@ -47,4 +55,13 @@ export function differsFromLaw(s: Pick<RuleSetting, 'hours' | 'lawHours'>): bool
 /** Rules whose numbers are set per station and shift under "Besetzung". */
 export function usesStaffingNumbers(type: string): boolean {
   return type === 'MIN_STAFF' || type === 'MIN_FACHKRAFT' || type === 'IDEAL_STAFF';
+}
+
+/** "Kann nur ab 90 % · lieber ab 70 % · mind. 20 Dienste" (or "Mindestzahl nicht festgelegt"). */
+export function learningText(
+  s: Pick<RuleSetting, 'onlyPercent' | 'likesPercent' | 'minShifts'>,
+): string {
+  const min =
+    s.minShifts != null ? `mind. ${s.minShifts} Dienste` : 'Mindestzahl Dienste nicht festgelegt';
+  return `Kann nur ab ${s.onlyPercent ?? '–'} % · lieber ab ${s.likesPercent ?? '–'} % · ${min}`;
 }

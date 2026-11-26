@@ -50,6 +50,7 @@ export function ruleTitle(rule: string): string {
 const RULE_FIXES: Record<string, string> = {
   GROUP_MISSING: 'Gruppe festlegen',
   ALLOWED_BUILDING: 'Stationen der Person prüfen',
+  CAN_ONLY: '„Kann nur“ prüfen',
 };
 
 /** One person (or one station for shift rules) inside a rule, with all their violations of it. */

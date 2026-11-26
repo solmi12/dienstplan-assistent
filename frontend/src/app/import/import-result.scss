@@ -53,3 +53,11 @@
   font-family: ui-monospace, monospace;
   font-size: 0.8125rem;
 }
+.suggestions {
+  margin: 0 0 var(--s-3);
+  padding-left: var(--s-5);
+  .sub {
+    color: var(--c-text-muted);
+    font-size: 0.875rem;
+  }
+}

@@ -13,6 +13,11 @@ export interface RuleSettingRequest {
   weight: number | null;
   /** Needed for rules with a number, else ignored */
   hours: number | null;
+  /** Only for PREFERENCE_LEARNING (kind LEARNING): 1–100, likes below only */
+  onlyPercent?: number;
+  likesPercent?: number;
+  /** Only for PREFERENCE_LEARNING: ≥ 1, or null = "nicht festgelegt" (no minimum) */
+  minShifts?: number | null;
   /** "YYYY-MM-DD"; the setting before ends the day before */
   validFrom: string;
 }
@@ -24,6 +29,8 @@ export class RuleSettingsApi {
   private readonly url = `${inject(APP_SETTINGS).apiUrl}/rule-settings`;
 
   change(type: string, request: RuleSettingRequest): Promise<RuleSetting> {
-    return firstValueFrom(this.http.put<RuleSetting>(`${this.url}/${encodeURIComponent(type)}`, request));
+    return firstValueFrom(
+      this.http.put<RuleSetting>(`${this.url}/${encodeURIComponent(type)}`, request),
+    );
   }
 }

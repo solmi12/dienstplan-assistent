@@ -1,11 +1,32 @@
-import { Component, ElementRef, OnInit, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, ReactiveFormsModule } from '@angular/forms';
 import { map } from 'rxjs';
+import { CanOnly, Preference } from '../canonly/can-only';
+import { CanOnlyEditor } from '../canonly/can-only-editor';
 import { Icon } from '../shared/icon';
 import { errorMessage } from '../shiftcodes/shift-code-api';
 import { todayIso } from '../shiftcodes/shift-code';
-import { Building, Employee, GROUP_LABELS, StaffGroup, contractDates, contractHours, formatDate } from './employee';
+import {
+  Building,
+  Employee,
+  GROUP_LABELS,
+  StaffGroup,
+  contractDates,
+  contractHours,
+  formatDate,
+} from './employee';
 import { EmployeeApi, fieldErrors } from './employee-api';
 import {
   EmployeeFormValue,
@@ -28,7 +49,7 @@ import {
  */
 @Component({
   selector: 'app-employee-form',
-  imports: [ReactiveFormsModule, Icon],
+  imports: [ReactiveFormsModule, Icon, CanOnlyEditor],
   templateUrl: './employee-form.html',
   styleUrl: '../shared/drawer-form.scss',
 })
@@ -37,6 +58,12 @@ export class EmployeeForm implements OnInit {
   readonly buildings = input<Building[]>([]);
   readonly saved = output<string>();
   readonly closed = output<void>();
+  /** "Kann nur" of this person (null = none); changed right here, the form stays open. */
+  readonly canOnly = input<CanOnly | null>(null);
+  readonly canOnlyChanged = output<string>();
+  /** "Lieber" of this person (null = none); not in the rule check, used by the planner. */
+  readonly likes = input<Preference | null>(null);
+  readonly likesChanged = output<string>();
 
   private readonly api = inject(EmployeeApi);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
@@ -163,7 +190,12 @@ export class EmployeeForm implements OnInit {
   }
 
   /** Shows the given errors, or calls the backend; on success emits `saved` and closes. */
-  private async run(errors: FormErrors, action: () => Promise<unknown>, message: string, contractOnly = false) {
+  private async run(
+    errors: FormErrors,
+    action: () => Promise<unknown>,
+    message: string,
+    contractOnly = false,
+  ) {
     this.errors.set(errors);
     this.serverError.set('');
     if (Object.keys(errors).length > 0) return;
@@ -177,7 +209,11 @@ export class EmployeeForm implements OnInit {
       this.errors.set(fields);
       const hasFieldErrors = Object.keys(fields).length > 0;
       this.serverError.set(
-        other.length > 0 ? other.join(' ') : hasFieldErrors ? 'Bitte die markierten Felder prüfen.' : errorMessage(error),
+        other.length > 0
+          ? other.join(' ')
+          : hasFieldErrors
+            ? 'Bitte die markierten Felder prüfen.'
+            : errorMessage(error),
       );
       this.confirmDeactivate.set(false);
     } finally {

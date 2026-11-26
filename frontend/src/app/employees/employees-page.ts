@@ -13,6 +13,8 @@ import {
   matchesSearch,
   missingSetupLabels,
 } from './employee';
+import { CanOnly, Preference, canOnlyLabel, preferenceLabel } from '../canonly/can-only';
+import { CanOnlyReview } from '../canonly/can-only-review';
 import { EmployeeForm } from './employee-form';
 
 /** One line of the list, with everything already turned into display text. */
@@ -23,6 +25,13 @@ interface EmployeeView {
   group: string;
   building: string;
   buildingName: string;
+  /** "kann nur Früh", or '' without a restriction */
+  canOnly: string;
+  /** a suggestion from the import that the PDL has not confirmed yet */
+  canOnlyOpen: boolean;
+  /** "lieber Spät", or '' */
+  likes: string;
+  likesOpen: boolean;
   /** Codes of the stations the person also works in, e.g. "NB" */
   also: string;
   contract: string;
@@ -36,7 +45,7 @@ interface EmployeeView {
 /** The staff of the user's home (GET /api/employees). PDL and WBL see it; the PDL can also add and change people. */
 @Component({
   selector: 'app-employees-page',
-  imports: [EmployeeForm, Icon],
+  imports: [EmployeeForm, Icon, CanOnlyReview],
   templateUrl: './employees-page.html',
   styleUrl: './employees-page.scss',
 })
@@ -83,6 +92,18 @@ export class EmployeesPage {
     });
   }
 
+  /** "Kann nur" of all active people (no entry = can work everything). */
+  protected readonly canOnly = httpResource<CanOnly[]>(() => `${this.settings.apiUrl}/can-only`);
+  /** "Lieber" of all active people (shown and used by the planner, not in the rule check). */
+  protected readonly likes = httpResource<Preference[]>(() => `${this.settings.apiUrl}/likes`);
+  protected readonly likesById = computed(
+    () => new Map((this.likes.hasValue() ? this.likes.value() : []).map((c) => [c.employeeId, c])),
+  );
+  protected readonly canOnlyById = computed(
+    () =>
+      new Map((this.canOnly.hasValue() ? this.canOnly.value() : []).map((c) => [c.employeeId, c])),
+  );
+
   /** 403 = the user is neither PDL nor WBL. */
   protected readonly forbidden = computed(
     () => (this.employees.error() as { status?: number })?.status === 403,
@@ -105,6 +126,14 @@ export class EmployeesPage {
         contractDates: e.contract ? contractDates(e.contract, today) : '',
         missing: missingSetupLabels(e.missingSetup ?? []),
         active: e.active,
+        canOnly: this.canOnlyById().has(e.id)
+          ? canOnlyLabel(this.canOnlyById().get(e.id)!.shifts)
+          : '',
+        canOnlyOpen: this.canOnlyById().get(e.id)?.confirmed === false,
+        likes: this.likesById().has(e.id)
+          ? preferenceLabel('LIKES', this.likesById().get(e.id)!.shifts)
+          : '',
+        likesOpen: this.likesById().get(e.id)?.confirmed === false,
         source: e,
       };
     });
@@ -118,8 +147,22 @@ export class EmployeesPage {
     () => this.all().filter((e) => e.missing.length > 0).length,
   );
 
+  protected onCanOnlyChanged(message: string): void {
+    this.canOnly.reload();
+    this.showNotice(message);
+  }
+
+  protected onLikesChanged(message: string): void {
+    this.likes.reload();
+    this.showNotice(message);
+  }
+
   protected onSaved(message: string): void {
     this.employees.reload();
+    this.showNotice(message);
+  }
+
+  private showNotice(message: string): void {
     this.notice.set(message);
     clearTimeout(this.noticeTimer);
     this.noticeTimer = setTimeout(() => this.notice.set(''), 4000);

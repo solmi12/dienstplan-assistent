@@ -140,6 +140,30 @@
         }
       </fieldset>
 
+      @if (employee(); as emp) {
+        <fieldset>
+          <legend>Kann nur</legend>
+          <app-can-only-editor
+            [employeeId]="emp.id"
+            [entry]="canOnly()"
+            [canEdit]="true"
+            (changed)="canOnlyChanged.emit($event)"
+          />
+          <span class="hint">Welche Dienste die Person arbeiten kann. Die Regelprüfung achtet darauf.</span>
+        </fieldset>
+        <fieldset>
+          <legend>Lieber</legend>
+          <app-can-only-editor
+            kind="LIKES"
+            [employeeId]="emp.id"
+            [entry]="likes()"
+            [canEdit]="true"
+            (changed)="likesChanged.emit($event)"
+          />
+          <span class="hint">Welche Dienste die Person lieber arbeitet. Die Planung berücksichtigt das, die Regelprüfung nicht.</span>
+        </fieldset>
+      }
+
       @if (serverError(); as e) {
         <p class="server-error" role="alert">{{ e }}</p>
       }

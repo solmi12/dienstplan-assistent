@@ -10,7 +10,7 @@
     <div class="body">
       <label class="check">
         <input type="checkbox" formControlName="active" />
-        {{ isRule() ? 'Regel ist an (wird geprüft)' : 'Eingeschaltet' }}
+        {{ isRule() ? 'Regel ist an (wird geprüft)' : isLearning() ? 'Vorschläge aus den Plänen lernen' : 'Eingeschaltet' }}
       </label>
 
       @if (isRule()) {
@@ -52,6 +52,38 @@
             <span class="hint">Gesetz (ArbZG): {{ lawText() }}</span>
           }
         </label>
+      }
+
+      @if (isLearning()) {
+        <fieldset>
+          <legend>Ab wann ein Vorschlag kommt</legend>
+          <span class="hint">Anteil der Pflegedienste einer Person über alle gespeicherten Monate. Vorschläge bestätigt immer die PDL.</span>
+          <div class="row">
+            <label class="field">
+              „Kann nur“ ab … %
+              <input inputmode="numeric" formControlName="onlyPercent" [attr.aria-invalid]="!!errorOf('onlyPercent')" />
+              @if (errorOf('onlyPercent'); as e) {
+                <span class="error">{{ e }}</span>
+              }
+            </label>
+            <label class="field">
+              „Lieber“ ab … %
+              <input inputmode="numeric" formControlName="likesPercent" [attr.aria-invalid]="!!errorOf('likesPercent')" />
+              @if (errorOf('likesPercent'); as e) {
+                <span class="error">{{ e }}</span>
+              }
+            </label>
+          </div>
+          <label class="field">
+            Mindestens … Dienste, bevor ein Vorschlag kommt
+            <input inputmode="numeric" formControlName="minShifts" placeholder="nicht festgelegt" [attr.aria-invalid]="!!errorOf('minShifts')" />
+            @if (errorOf('minShifts'); as e) {
+              <span class="error">{{ e }}</span>
+            } @else {
+              <span class="hint">Leer = nicht festgelegt (kein Minimum).</span>
+            }
+          </label>
+        </fieldset>
       }
 
       <label class="field">

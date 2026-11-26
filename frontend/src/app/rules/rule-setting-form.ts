@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { map } from 'rxjs';
 import { Icon } from '../shared/icon';
 import { errorMessage } from '../shiftcodes/shift-code-api';
+import { fieldErrors } from '../employees/employee-api';
 import { RuleSetting, hoursText } from './rule-setting';
 import { RuleSettingsApi } from './rule-settings-api';
 import { FormErrors, RuleSettingFormValue, formValueFrom, toRequest, validateForm, versionHint } from './rule-setting-form-model';
@@ -34,6 +35,9 @@ export class RuleSettingForm implements OnInit {
     strength: 'HARD',
     weight: '',
     hours: '',
+    onlyPercent: '',
+    likesPercent: '',
+    minShifts: '',
     validFrom: '',
   });
   protected readonly errors = signal<FormErrors>({});
@@ -44,6 +48,7 @@ export class RuleSettingForm implements OnInit {
     initialValue: this.form.getRawValue(),
   });
   protected readonly isRule = computed(() => this.setting().kind === 'RULE');
+  protected readonly isLearning = computed(() => this.setting().kind === 'LEARNING');
   protected readonly hasHours = computed(() => this.isRule() && this.setting().hours != null);
   protected readonly soft = computed(() => this.value().strength === 'SOFT');
   protected readonly lawText = computed(() => hoursText(this.setting().lawHours));
@@ -75,7 +80,13 @@ export class RuleSettingForm implements OnInit {
       this.saved.emit(`„${this.setting().label}“ gespeichert`);
       this.close();
     } catch (error) {
-      this.serverError.set(errorMessage(error));
+      // 400 with a field (e.g. likesPercent): show it next to the input
+      const fields: FormErrors = {};
+      for (const { field, message } of fieldErrors(error)) {
+        if (field in value) fields[field as keyof RuleSettingFormValue] ??= message;
+      }
+      this.errors.set(fields);
+      this.serverError.set(Object.keys(fields).length > 0 ? 'Bitte die markierten Felder prüfen.' : errorMessage(error));
     } finally {
       this.busy.set(false);
     }

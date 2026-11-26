@@ -2,6 +2,7 @@ import { Building, ContractPeriod, StaffGroup } from '../employees/employee';
 import { HOURS_PATTERN } from '../employees/employee-form-model';
 import { ShiftCodeFormValue, toRequest, validateForm } from '../shiftcodes/shift-code-form-model';
 import { defaultBlocksDay } from '../shiftcodes/shift-code';
+import { PreferenceSuggestion } from '../canonly/can-only';
 import { RuleCheckResult } from '../rulecheck/violations';
 import { validateStation } from '../stations/station-api';
 import { ImportPreview, ImportQuestion, PersonPreview, QuestionType } from './import-preview';
@@ -332,4 +333,9 @@ export interface ImportResult {
     cells: { cell: string; code: string; name: string }[];
   };
   ruleCheck: RuleCheckResult;
+  /**
+   * "Kann nur" / "lieber" rows this import wrote or changed (learned over all saved months; confirmed
+   * rows are never touched). The PDL confirms them on the staff page.
+   */
+  preferenceSuggestions?: PreferenceSuggestion[];
 }

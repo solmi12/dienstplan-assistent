@@ -9,6 +9,10 @@ export interface RuleSettingFormValue {
   weight: string;
   /** As typed, e.g. "11" or "10,5" */
   hours: string;
+  /** LEARNING: whole percents as typed; minShifts '' = "nicht festgelegt" */
+  onlyPercent: string;
+  likesPercent: string;
+  minShifts: string;
   validFrom: string;
 }
 
@@ -21,6 +25,9 @@ export function formValueFrom(setting: RuleSetting, from: string): RuleSettingFo
     strength: setting.strength ?? 'HARD',
     weight: setting.weight != null ? String(setting.weight) : '',
     hours: setting.hours != null ? String(setting.hours).replace('.', ',') : '',
+    onlyPercent: setting.onlyPercent != null ? String(setting.onlyPercent) : '',
+    likesPercent: setting.likesPercent != null ? String(setting.likesPercent) : '',
+    minShifts: setting.minShifts != null ? String(setting.minShifts) : '',
     validFrom: from,
   };
 }
@@ -31,7 +38,8 @@ const HOURS_PATTERN = /^\d{1,2}([.,]\d{1,2})?$/;
 export function validateForm(v: RuleSettingFormValue, setting: RuleSetting): FormErrors {
   const e: FormErrors = {};
   const isRule = setting.kind === 'RULE';
-  if (isRule && v.strength === 'SOFT' && !v.weight) e.weight = 'Eine weiche Regel braucht ein Gewicht (1 bis 5)';
+  if (isRule && v.strength === 'SOFT' && !v.weight)
+    e.weight = 'Eine weiche Regel braucht ein Gewicht (1 bis 5)';
   if (isRule && setting.hours != null) {
     const h = v.hours.trim();
     if (!h) e.hours = 'Stunden fehlen';
@@ -42,10 +50,34 @@ export function validateForm(v: RuleSettingFormValue, setting: RuleSetting): For
       else if (n > 24) e.hours = 'Stunden: höchstens 24';
     }
   }
+  if (setting.kind === 'LEARNING') Object.assign(e, validateLearning(v));
   if (!v.validFrom) e.validFrom = 'Gültig ab fehlt';
   else if (setting.validFrom && v.validFrom < setting.validFrom) {
     e.validFrom = `Nicht vor dem ${germanDate(setting.validFrom)} (dann beginnt die jetzige Einstellung)`;
   }
+  return e;
+}
+
+function percentError(typed: string): string {
+  const t = typed.trim();
+  if (!t) return 'Prozent fehlen';
+  if (!/^\d{1,3}$/.test(t) || Number(t) < 1 || Number(t) > 100) return 'Prozent: 1 bis 100';
+  return '';
+}
+
+/** Same checks as the backend for PREFERENCE_LEARNING. */
+function validateLearning(v: RuleSettingFormValue): FormErrors {
+  const e: FormErrors = {};
+  const only = percentError(v.onlyPercent);
+  const likes = percentError(v.likesPercent);
+  if (only) e.onlyPercent = only;
+  if (likes) e.likesPercent = likes;
+  if (!only && !likes && Number(v.likesPercent) >= Number(v.onlyPercent)) {
+    e.likesPercent = '„Lieber“ muss unter „Kann nur“ liegen';
+  }
+  const min = v.minShifts.trim();
+  if (min && (!/^\d+$/.test(min) || Number(min) < 1))
+    e.minShifts = 'Ganze Zahl ab 1, oder leer lassen';
   return e;
 }
 
@@ -58,14 +90,25 @@ export function toRequest(v: RuleSettingFormValue, setting: RuleSetting): RuleSe
     strength: isRule ? v.strength : null,
     weight: soft ? Number(v.weight) : null,
     hours: isRule && setting.hours != null ? Number(v.hours.trim().replace(',', '.')) : null,
+    ...(setting.kind === 'LEARNING'
+      ? {
+          onlyPercent: Number(v.onlyPercent.trim()),
+          likesPercent: Number(v.likesPercent.trim()),
+          minShifts: v.minShifts.trim() ? Number(v.minShifts.trim()) : null,
+        }
+      : {}),
     validFrom: v.validFrom,
   };
 }
 
 /** What saving will do, shown under "Gültig ab". */
-export function versionHint(v: Pick<RuleSettingFormValue, 'validFrom'>, setting: RuleSetting): string {
+export function versionHint(
+  v: Pick<RuleSettingFormValue, 'validFrom'>,
+  setting: RuleSetting,
+): string {
   if (!v.validFrom) return '';
-  if (setting.validFrom && v.validFrom === setting.validFrom) return 'Ändert die Einstellung ab diesem Tag direkt.';
+  if (setting.validFrom && v.validFrom === setting.validFrom)
+    return 'Ändert die Einstellung ab diesem Tag direkt.';
   return `Gilt ab ${germanDate(v.validFrom)}. Bis dahin gilt die bisherige Einstellung.`;
 }
 

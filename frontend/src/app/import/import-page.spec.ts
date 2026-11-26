@@ -278,6 +278,24 @@ describe('ImportPage', () => {
           codes: [],
         },
         skipped: { people: [], cells: [{ cell: 'C6', code: 'F9', name: 'Muster, Anna' }] },
+        preferenceSuggestions: [
+          {
+            employeeId: 'e6',
+            name: 'Muster, Anna',
+            type: 'ONLY',
+            shifts: ['SPAET'],
+            percent: 92,
+            shiftCount: 25,
+          },
+          {
+            employeeId: 'e9',
+            name: 'Beispiel, Ben',
+            type: 'LIKES',
+            shifts: ['FRUEH'],
+            percent: 74,
+            shiftCount: 19,
+          },
+        ],
         ruleCheck: {
           hardCount: 1,
           softCount: 0,
@@ -297,6 +315,12 @@ describe('ImportPage', () => {
       await settle();
       const result = el().querySelector('app-import-result')!;
       expect(result.textContent).toContain('Dezember 2026 ist importiert.');
+      const suggestions = [...result.querySelectorAll('.suggestions li')].map(
+        (li) => li.textContent,
+      );
+      expect(suggestions[0]).toContain('kann nur Spät?');
+      expect(suggestions[0]).toContain('(92 % von 25 Diensten)');
+      expect(suggestions[1]).toContain('lieber Früh?');
       expect(result.textContent).toContain('C6');
       const rule = result.querySelector('app-violation-list .rule')!;
       expect(rule.textContent).toContain('Gruppe fehlt');

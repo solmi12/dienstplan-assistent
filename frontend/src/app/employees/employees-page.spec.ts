@@ -11,6 +11,8 @@ describe('EmployeesPage', () => {
   let fixture: ComponentFixture<EmployeesPage>;
   let httpMock: HttpTestingController;
   const url = `${TEST_SETTINGS.apiUrl}/employees`;
+  const canOnlyUrl = `${TEST_SETTINGS.apiUrl}/can-only`;
+  const likesUrl = `${TEST_SETTINGS.apiUrl}/likes`;
   const el = () => fixture.nativeElement as HTMLElement;
   const rows = () => [...el().querySelectorAll('.row')] as HTMLElement[];
 
@@ -35,7 +37,12 @@ describe('EmployeesPage', () => {
   afterEach(() => httpMock.verify());
 
   /** Answers the open requests and waits until the page is rendered. */
-  async function answer(people: object[], buildings = TEST_BUILDINGS) {
+  async function answer(
+    people: object[],
+    buildings = TEST_BUILDINGS,
+    canOnly: object[] = [],
+    likes: object[] = [],
+  ) {
     httpMock
       .expectOne(
         (r) =>
@@ -43,6 +50,8 @@ describe('EmployeesPage', () => {
           r.params.get('includeInactive') === 'true',
       )
       .flush(buildings);
+    for (const r of httpMock.match(canOnlyUrl)) r.flush(canOnly);
+    for (const r of httpMock.match(likesUrl)) r.flush(likes);
     httpMock.expectOne((r) => r.url === url).flush(people);
     await fixture.whenStable();
   }
@@ -134,6 +143,8 @@ describe('EmployeesPage', () => {
       )
       .flush('no', { status: 403, statusText: 'Forbidden' });
     httpMock.expectOne((r) => r.url === url).flush('no', { status: 403, statusText: 'Forbidden' });
+    httpMock.expectOne(canOnlyUrl).flush('no', { status: 403, statusText: 'Forbidden' });
+    httpMock.expectOne(likesUrl).flush('no', { status: 403, statusText: 'Forbidden' });
     await fixture.whenStable();
     expect(el().querySelector('.state-title')?.textContent).toContain('Keine Berechtigung');
   });
@@ -149,6 +160,8 @@ describe('EmployeesPage', () => {
     httpMock
       .expectOne((r) => r.url === url)
       .flush('down', { status: 503, statusText: 'Service Unavailable' });
+    httpMock.expectOne(canOnlyUrl).flush([]);
+    httpMock.expectOne(likesUrl).flush([]);
     await fixture.whenStable();
     expect(el().querySelector('.state-title')?.textContent).toContain(
       'konnten nicht geladen werden',
@@ -205,5 +218,37 @@ describe('EmployeesPage', () => {
     await answer([employee({ name: 'Muster, Anna' })]);
     fixture.detectChanges();
     expect(el().querySelector('app-employee-form')).toBeNull();
+  });
+
+  it('shows "kann nur" per person and the suggestions still to confirm', async () => {
+    await answer(
+      [employee({ name: 'Muster, Anna' }), employee({ name: 'Beispiel, Bert' })],
+      TEST_BUILDINGS,
+      [
+        { employeeId: 'Muster, Anna', name: 'Muster, Anna', shifts: ['FRUEH'], confirmed: true },
+        {
+          employeeId: 'Beispiel, Bert',
+          name: 'Beispiel, Bert',
+          shifts: ['NACHT'],
+          confirmed: false,
+        },
+      ],
+      [{ employeeId: 'Muster, Anna', name: 'Muster, Anna', shifts: ['SPAET'], confirmed: false }],
+    );
+    fixture.detectChanges();
+    const tagsOf = (name: string) =>
+      [
+        ...rows()
+          .find((r) => r.textContent?.includes(name))!
+          .querySelectorAll('.tag'),
+      ].map((t) => t.textContent?.trim());
+    expect(tagsOf('Beispiel, Bert')).toContain('kann nur Nacht?'); // still a suggestion
+    expect(tagsOf('Muster, Anna')).toContain('kann nur Früh');
+    expect(tagsOf('Muster, Anna')).toContain('lieber Spät?');
+    const [only, likes] = [...el().querySelectorAll('app-can-only-review')];
+    expect(only.textContent).toContain('„Kann nur“ – bitte bestätigen');
+    expect(only.querySelectorAll('li').length).toBe(1);
+    expect(likes.textContent).toContain('„Lieber“ – bitte bestätigen');
+    expect(likes.textContent).toContain('die Regelprüfung prüft es nicht');
   });
 });

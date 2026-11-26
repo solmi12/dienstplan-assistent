@@ -1,0 +1,66 @@
+@let e = entry();
+@if (!editing()) {
+  <div class="view">
+    <span class="value" [class.open]="e && !e.confirmed">
+      {{ label() }}
+      @if (e) {
+        <span class="state">{{ e.confirmed ? 'bestätigt' : 'Vorschlag aus dem Import' }}</span>
+      }
+    </span>
+    @if (canEdit()) {
+      <span class="buttons">
+        @if (e && !e.confirmed) {
+          <button type="button" class="btn primary small" [disabled]="busy()" (click)="confirm()">
+            Bestätigen
+          </button>
+        }
+        <button type="button" class="btn small" [disabled]="busy()" (click)="startEdit()">
+          {{ e ? 'Ändern' : 'Festlegen' }}
+        </button>
+        @if (e) {
+          <button
+            type="button"
+            class="btn ghost small"
+            [class.danger]="confirmRemove()"
+            [disabled]="busy()"
+            (click)="remove()"
+          >
+            {{ confirmRemove() ? 'Wirklich entfernen?' : 'Entfernen' }}
+          </button>
+        }
+      </span>
+    }
+  </div>
+} @else {
+  <div class="edit">
+    <fieldset class="choices">
+      <legend>{{ kind() === 'ONLY' ? 'Kann nur' : 'Lieber' }}</legend>
+      @for (s of shifts; track s.key) {
+        <label class="check">
+          <input
+            type="checkbox"
+            [checked]="chosen().includes(s.key)"
+            (change)="toggle(s.key, $event)"
+          />
+          {{ s.label }}
+        </label>
+      }
+    </fieldset>
+    <span class="buttons">
+      <button type="button" class="btn primary small" [disabled]="busy()" (click)="saveEdit()">
+        {{ busy() ? 'Speichert …' : 'Speichern' }}
+      </button>
+      <button
+        type="button"
+        class="btn ghost small"
+        [disabled]="busy()"
+        (click)="editing.set(false)"
+      >
+        Abbrechen
+      </button>
+    </span>
+  </div>
+}
+@if (error(); as err) {
+  <p class="error" role="alert">{{ err }}</p>
+}
