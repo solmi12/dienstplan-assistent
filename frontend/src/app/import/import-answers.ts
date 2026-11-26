@@ -2,6 +2,7 @@ import { Building, ContractPeriod, StaffGroup } from '../employees/employee';
 import { HOURS_PATTERN } from '../employees/employee-form-model';
 import { ShiftCodeFormValue, toRequest, validateForm } from '../shiftcodes/shift-code-form-model';
 import { defaultBlocksDay } from '../shiftcodes/shift-code';
+import { RuleCheckResult } from '../rulecheck/violations';
 import { validateStation } from '../stations/station-api';
 import { ImportPreview, ImportQuestion, PersonPreview, QuestionType } from './import-preview';
 
@@ -331,24 +332,4 @@ export interface ImportResult {
     cells: { cell: string; code: string; name: string }[];
   };
   ruleCheck: RuleCheckResult;
-}
-
-/** Same as POST /api/rule-check (backend RuleCheckResponse). */
-export interface RuleCheckResult {
-  hardCount: number;
-  softCount: number;
-  /** sorted by date, then rule type */
-  violations: Violation[];
-}
-
-export interface Violation {
-  rule: string;
-  strength: 'HARD' | 'SOFT';
-  date: string;
-  employeeId: string | null;
-  buildingId: string | null;
-  /** German text for the PDL */
-  message: string;
-  /** a question or suggestion for the PDL, or null */
-  hint: string | null;
 }

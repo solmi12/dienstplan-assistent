@@ -1,5 +1,5 @@
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { CurrentUser } from '../auth/current-user';
 import { Icon } from '../shared/icon';
 import { APP_SETTINGS } from '../settings';
@@ -49,6 +49,13 @@ export class EmployeesPage {
   protected readonly notice = signal('');
   private noticeTimer?: ReturnType<typeof setTimeout>;
 
+  /**
+   * ?person=<id> (link from a rule check, e.g. "Gruppe festlegen"): opens that person's form once
+   * the list is loaded. Only once, so closing the form does not open it again.
+   */
+  readonly person = input<string>();
+  private personOpened = false;
+
   protected readonly showInactive = signal(false);
   protected readonly search = signal('');
 
@@ -63,8 +70,23 @@ export class EmployeesPage {
     params: { includeInactive: 'true' },
   }));
 
+  constructor() {
+    effect(() => {
+      const id = this.person();
+      const list = this.employees.hasValue() ? this.employees.value() : undefined;
+      if (!id || !list || this.personOpened || !this.user.isPdl()) return;
+      const e = list.find((x) => x.id === id);
+      if (e) {
+        this.personOpened = true;
+        this.editing.set(e);
+      }
+    });
+  }
+
   /** 403 = the user is neither PDL nor WBL. */
-  protected readonly forbidden = computed(() => (this.employees.error() as { status?: number })?.status === 403);
+  protected readonly forbidden = computed(
+    () => (this.employees.error() as { status?: number })?.status === 403,
+  );
 
   private readonly all = computed(() => {
     const byId = new Map((this.buildings.value() ?? []).map((b) => [b.id, b]));
@@ -88,9 +110,13 @@ export class EmployeesPage {
     });
   });
 
-  protected readonly rows = computed(() => this.all().filter((e) => matchesSearch(e, this.search())));
+  protected readonly rows = computed(() =>
+    this.all().filter((e) => matchesSearch(e, this.search())),
+  );
   /** How many people still need a group or contract from the PDL (whole list, not only the search hits). */
-  protected readonly needSetup = computed(() => this.all().filter((e) => e.missing.length > 0).length);
+  protected readonly needSetup = computed(
+    () => this.all().filter((e) => e.missing.length > 0).length,
+  );
 
   protected onSaved(message: string): void {
     this.employees.reload();

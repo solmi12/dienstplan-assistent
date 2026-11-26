@@ -1,13 +1,14 @@
 import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { formatDate } from '../employees/employee';
+import { Names } from '../rulecheck/violations';
+import { ViolationList } from '../rulecheck/violation-list';
 import { ImportResult } from './import-answers';
 import { monthLabel } from './import-preview';
 
 /** What the import saved and skipped, and the rule check of the imported month. */
 @Component({
   selector: 'app-import-result',
-  imports: [RouterLink],
+  imports: [RouterLink, ViolationList],
   template: `
     @let r = result();
     <section class="done rise-in" role="status">
@@ -58,35 +59,15 @@ import { monthLabel } from './import-preview';
 
     <section class="block rise-in">
       <h2>Regelprüfung</h2>
-      @if (!r.ruleCheck.violations.length) {
-        <p class="clean">Keine Regelverstöße im importierten Plan.</p>
-      } @else {
-        <p class="counts">
-          <span class="badge hard">{{ r.ruleCheck.hardCount }} harte</span>
-          <span class="badge soft">{{ r.ruleCheck.softCount }} weiche</span>
-          Verstöße
-        </p>
-        <ul class="violations">
-          @for (v of r.ruleCheck.violations; track $index) {
-            <li class="violation" [class.hard]="v.strength === 'HARD'">
-              <span class="date">{{ date(v.date) }}</span>
-              <span class="kind">{{ v.strength === 'HARD' ? 'Hart' : 'Weich' }}</span>
-              <span class="msg">
-                {{ v.message }}
-                @if (v.hint) {
-                  <span class="hint">{{ v.hint }}</span>
-                }
-              </span>
-            </li>
-          }
-        </ul>
-      }
+      <app-violation-list [result]="r.ruleCheck" [names]="names()" />
     </section>
   `,
   styleUrl: './import-result.scss',
 })
 export class ImportResultView {
   readonly result = input.required<ImportResult>();
+  /** Names for the ids in the rule check (people of the file and the app, stations). */
+  readonly names = input<Names>({ people: new Map(), stations: new Map() });
   readonly again = output<void>();
 
   protected readonly month = computed(() => monthLabel(this.result().month));
@@ -95,5 +76,4 @@ export class ImportResultView {
       .skipped.people.map((p) => p.name)
       .join(', '),
   );
-  protected readonly date = formatDate;
 }

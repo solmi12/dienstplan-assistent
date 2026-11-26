@@ -1,0 +1,76 @@
+@let r = result();
+@if (!r.violations.length) {
+  <p class="clean">Keine Regelverstöße.</p>
+} @else {
+  <p class="counts">
+    <span class="badge hard">{{ r.hardCount }} harte</span>
+    <span class="badge soft">{{ r.softCount }} weiche</span>
+    Verstöße in {{ groups().length }} {{ groups().length === 1 ? 'Regel' : 'Regeln' }}
+  </p>
+  <div class="rules">
+    @for (g of groups(); track g.rule) {
+      <details class="rule" [class.hard]="g.hard > 0" [open]="g.subjects.length <= openUpTo">
+        <summary>
+          <span class="rule-title">{{ g.title }}</span>
+          <span class="rule-count">
+            {{ g.count }}×
+            @if (g.hard && g.soft) {
+              <span class="sub">({{ g.hard }} hart, {{ g.soft }} weich)</span>
+            } @else {
+              <span class="sub">{{ g.hard ? 'hart' : 'weich' }}</span>
+            }
+          </span>
+          <span class="rule-who">
+            {{ g.subjects.length }}
+            {{
+              g.subjects[0].isPerson
+                ? g.subjects.length === 1
+                  ? 'Person'
+                  : 'Personen'
+                : g.subjects.length === 1
+                  ? 'Station'
+                  : 'Stationen'
+            }}
+          </span>
+        </summary>
+        <ul class="subjects">
+          @for (s of g.subjects; track s.id) {
+            <li class="subject">
+              <details>
+                <summary>
+                  <span class="s-name">{{ s.name }}</span>
+                  <span class="s-count">{{ s.count }}×</span>
+                  <span class="s-days">{{ s.days }}</span>
+                  @if (g.fix && s.isPerson && s.id && canFix()) {
+                    <a class="fix" routerLink="/mitarbeitende" [queryParams]="{ person: s.id }">{{
+                      g.fix
+                    }}</a>
+                  }
+                </summary>
+                <ul class="singles">
+                  @for (v of s.violations; track $index) {
+                    <li>
+                      <span class="date">{{ date(v.date) }}</span>
+                      <span>
+                        {{ v.message }}
+                        @if (v.hint) {
+                          <span class="hint">{{ v.hint }}</span>
+                        }
+                      </span>
+                    </li>
+                  }
+                </ul>
+              </details>
+              @if (s.messages.length === 1) {
+                <p class="s-msg">{{ s.messages[0] }}</p>
+              }
+              @for (h of s.hints; track h) {
+                <p class="s-hint">{{ h }}</p>
+              }
+            </li>
+          }
+        </ul>
+      </details>
+    }
+  </div>
+}

@@ -36,14 +36,25 @@ describe('EmployeesPage', () => {
 
   /** Answers the open requests and waits until the page is rendered. */
   async function answer(people: object[], buildings = TEST_BUILDINGS) {
-    httpMock.expectOne((r) => r.url === `${TEST_SETTINGS.apiUrl}/buildings` && r.params.get("includeInactive") === "true").flush(buildings);
+    httpMock
+      .expectOne(
+        (r) =>
+          r.url === `${TEST_SETTINGS.apiUrl}/buildings` &&
+          r.params.get('includeInactive') === 'true',
+      )
+      .flush(buildings);
     httpMock.expectOne((r) => r.url === url).flush(people);
     await fixture.whenStable();
   }
 
   it('shows each person with title, group, building and contract hours as stored', async () => {
     await answer([
-      employee({ name: 'Muster, Anna', title: 'Pflegefachkraft', group: 'FACHKRAFT', homeBuildingId: 'b2' }),
+      employee({
+        name: 'Muster, Anna',
+        title: 'Pflegefachkraft',
+        group: 'FACHKRAFT',
+        homeBuildingId: 'b2',
+      }),
     ]);
     const row = rows()[0];
     expect(row.querySelector('.name')?.textContent).toContain('Muster, Anna');
@@ -57,7 +68,13 @@ describe('EmployeesPage', () => {
 
   it('flags a missing group and contract and counts them, without guessing', async () => {
     await answer([
-      employee({ name: 'Beispiel, Bert', group: null, contract: null, missingSetup: ['GROUP', 'CONTRACT'], needsSetup: true }),
+      employee({
+        name: 'Beispiel, Bert',
+        group: null,
+        contract: null,
+        missingSetup: ['GROUP', 'CONTRACT'],
+        needsSetup: true,
+      }),
       employee({ name: 'Muster, Anna' }),
     ]);
     const bert = rows()[0];
@@ -69,13 +86,23 @@ describe('EmployeesPage', () => {
   });
 
   it('shows when a contract starts later', async () => {
-    const contract = { id: 'c', name: 'Teilzeit', hours: '20.00', period: 'WOCHE' as const, validFrom: '2999-01-01', validTo: null };
+    const contract = {
+      id: 'c',
+      name: 'Teilzeit',
+      hours: '20.00',
+      period: 'WOCHE' as const,
+      validFrom: '2999-01-01',
+      validTo: null,
+    };
     await answer([employee({ contract })]);
     expect(rows()[0].querySelector('.dates')?.textContent).toContain('ab 01.01.2999');
   });
 
   it('filters by the search field', async () => {
-    await answer([employee({ name: 'Muster, Anna' }), employee({ name: 'Beispiel, Bert', title: 'Pflegehilfskraft' })]);
+    await answer([
+      employee({ name: 'Muster, Anna' }),
+      employee({ name: 'Beispiel, Bert', title: 'Pflegehilfskraft' }),
+    ]);
     const input = el().querySelector('input[type=search]') as HTMLInputElement;
     input.value = 'hilf';
     input.dispatchEvent(new Event('input'));
@@ -99,17 +126,33 @@ describe('EmployeesPage', () => {
   });
 
   it('explains a missing permission (403) instead of a connection error', async () => {
-    httpMock.expectOne((r) => r.url === `${TEST_SETTINGS.apiUrl}/buildings` && r.params.get("includeInactive") === "true").flush('no', { status: 403, statusText: 'Forbidden' });
+    httpMock
+      .expectOne(
+        (r) =>
+          r.url === `${TEST_SETTINGS.apiUrl}/buildings` &&
+          r.params.get('includeInactive') === 'true',
+      )
+      .flush('no', { status: 403, statusText: 'Forbidden' });
     httpMock.expectOne((r) => r.url === url).flush('no', { status: 403, statusText: 'Forbidden' });
     await fixture.whenStable();
     expect(el().querySelector('.state-title')?.textContent).toContain('Keine Berechtigung');
   });
 
   it('offers a retry when loading fails', async () => {
-    httpMock.expectOne((r) => r.url === `${TEST_SETTINGS.apiUrl}/buildings` && r.params.get("includeInactive") === "true").flush([]);
-    httpMock.expectOne((r) => r.url === url).flush('down', { status: 503, statusText: 'Service Unavailable' });
+    httpMock
+      .expectOne(
+        (r) =>
+          r.url === `${TEST_SETTINGS.apiUrl}/buildings` &&
+          r.params.get('includeInactive') === 'true',
+      )
+      .flush([]);
+    httpMock
+      .expectOne((r) => r.url === url)
+      .flush('down', { status: 503, statusText: 'Service Unavailable' });
     await fixture.whenStable();
-    expect(el().querySelector('.state-title')?.textContent).toContain('konnten nicht geladen werden');
+    expect(el().querySelector('.state-title')?.textContent).toContain(
+      'konnten nicht geladen werden',
+    );
     (el().querySelector('.state button') as HTMLButtonElement).click();
     fixture.detectChanges(); // sends the reload
     httpMock.expectOne((r) => r.url === url).flush([employee({})]);
@@ -142,5 +185,25 @@ describe('EmployeesPage', () => {
   it('shows the stations a person also works in', async () => {
     await answer([employee({ homeBuildingId: 'b1', otherBuildingIds: ['b2'] })]);
     expect(rows()[0].textContent).toContain('auch NB');
+  });
+
+  it('opens the form of the person named in ?person= (link from the rule check), once', async () => {
+    fixture.componentRef.setInput('person', 'Beispiel, Bert');
+    await answer([
+      employee({ name: 'Muster, Anna' }),
+      employee({ name: 'Beispiel, Bert', group: null }),
+    ]);
+    fixture.detectChanges();
+    expect(el().querySelector('app-employee-form h2')?.textContent).toContain(
+      'Beispiel, Bert bearbeiten',
+    );
+  });
+
+  it('opens no form from ?person= for a WBL', async () => {
+    isPdl.set(false);
+    fixture.componentRef.setInput('person', 'Muster, Anna');
+    await answer([employee({ name: 'Muster, Anna' })]);
+    fixture.detectChanges();
+    expect(el().querySelector('app-employee-form')).toBeNull();
   });
 });

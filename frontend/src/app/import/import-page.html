@@ -15,7 +15,7 @@
   </section>
 } @else {
   @if (result(); as r) {
-    <app-import-result [result]="r" (again)="reset()" />
+    <app-import-result [result]="r" [names]="names()" (again)="reset()" />
   } @else if (!preview()) {
     <label
       class="drop rise-in"

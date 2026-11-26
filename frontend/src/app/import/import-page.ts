@@ -4,6 +4,7 @@ import { CurrentUser } from '../auth/current-user';
 import { Building } from '../employees/employee';
 import { fieldErrors } from '../employees/employee-api';
 import { APP_SETTINGS } from '../settings';
+import { Names } from '../rulecheck/violations';
 import { Icon } from '../shared/icon';
 import { ImportApi } from './import-api';
 import {
@@ -129,6 +130,22 @@ export class ImportPage {
   protected readonly canSend = computed(
     () => !!this.preview()?.canImport && !this.monthMissing() && !this.importing() && !this.busy(),
   );
+
+  /** Names for the rule check of the result: created people, people of the file and the app, stations. */
+  protected readonly names = computed<Names>(() => {
+    const people = new Map<string, string>();
+    for (const p of this.preview()?.people ?? [])
+      if (p.employeeId) people.set(p.employeeId, p.name);
+    for (const q of this.preview()?.questions ?? []) {
+      for (const c of q.candidates ?? []) people.set(c.employeeId, c.name);
+    }
+    const r = this.result();
+    for (const e of r?.created.employees ?? []) people.set(e.id, e.name);
+    const stations = new Map<string, string>();
+    for (const b of this.buildings.value() ?? []) stations.set(b.id, `${b.name} (${b.code})`);
+    for (const s of r?.created.stations ?? []) stations.set(s.id, `${s.name} (${s.code})`);
+    return { people, stations };
+  });
 
   protected personOf(q: ImportQuestion): PersonPreview | undefined {
     return q.row === null ? undefined : this.people().get(q.row);

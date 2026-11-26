@@ -1,0 +1,74 @@
+import { violation } from '../testing/test-violations';
+import { Violation, compactDays, groupViolations, ruleTitle } from './violations';
+
+const names = {
+  people: new Map([
+    ['e1', 'Muster, Anna'],
+    ['e2', 'Beispiel, Ben'],
+  ]),
+  stations: new Map([['b1', 'Altbau (AB)']]),
+};
+
+describe('violation groups', () => {
+  it('writes days short, joining following days', () => {
+    expect(compactDays(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-08'])).toBe(
+      '1.–3., 8. Dez.',
+    );
+    expect(compactDays(['2026-12-05', '2026-12-05'])).toBe('5. Dez.');
+    expect(compactDays(['2026-12-31', '2027-01-01'])).toBe('31.12.2026, 01.01.2027');
+    expect(compactDays([])).toBe('');
+  });
+
+  it('groups by rule and person, hard first, the most first, and loses nothing', () => {
+    const list: Violation[] = [
+      ...['01', '02', '03'].map((d) => violation({ date: `2026-12-${d}`, employeeId: 'e2' })),
+      violation({ date: '2026-12-04', employeeId: 'e1' }),
+      violation({
+        rule: 'IDEAL_STAFF',
+        strength: 'SOFT',
+        employeeId: null,
+        buildingId: 'b1',
+        message: 'Früh: 1 Helfer weniger als besser',
+      }),
+      violation({
+        rule: 'IDEAL_STAFF',
+        strength: 'SOFT',
+        employeeId: null,
+        buildingId: 'b1',
+        date: '2026-12-02',
+        message: 'Früh: 1 Helfer weniger als besser',
+      }),
+      violation({ rule: 'REST_TIME', employeeId: 'e1', hint: 'Spät vor Früh?' }),
+    ];
+    const groups = groupViolations(list, names);
+    expect(groups.map((g) => [g.rule, g.count])).toEqual([
+      ['GROUP_MISSING', 4],
+      ['REST_TIME', 1],
+      ['IDEAL_STAFF', 2],
+    ]);
+    expect(groups.reduce((n, g) => n + g.count, 0)).toBe(list.length);
+
+    const missing = groups[0];
+    expect(missing.title).toBe('Gruppe fehlt');
+    expect(missing.fix).toBe('Gruppe festlegen');
+    expect(missing.subjects.map((s) => [s.name, s.count, s.days])).toEqual([
+      ['Beispiel, Ben', 3, '1.–3. Dez.'],
+      ['Muster, Anna', 1, '4. Dez.'],
+    ]);
+    expect(missing.subjects[0].messages).toEqual(['Gruppe fehlt – bitte festlegen']);
+
+    expect(groups[1].subjects[0].hints).toEqual(['Spät vor Früh?']);
+    const staffing = groups[2];
+    expect([staffing.hard, staffing.soft, staffing.fix]).toEqual([0, 2, null]);
+    expect(staffing.subjects).toMatchObject([
+      { id: 'b1', name: 'Altbau (AB)', isPerson: false, count: 2 },
+    ]);
+  });
+
+  it('keeps rules and people it does not know by name', () => {
+    const [g] = groupViolations([violation({ rule: 'SOMETHING_NEW', employeeId: 'x9' })], names);
+    expect(g.title).toBe('SOMETHING_NEW');
+    expect(g.subjects[0].name).toBe('Unbekannte Person');
+    expect(ruleTitle('MAX_NIGHTS_IN_ROW')).toBe('Zu viele Nächte am Stück');
+  });
+});

@@ -298,8 +298,10 @@ describe('ImportPage', () => {
       const result = el().querySelector('app-import-result')!;
       expect(result.textContent).toContain('Dezember 2026 ist importiert.');
       expect(result.textContent).toContain('C6');
-      expect(result.querySelector('.violation.hard')?.textContent).toContain('01.12.2026');
-      expect(result.querySelector('.violation.hard')?.textContent).toContain('Gruppe fehlt');
+      const rule = result.querySelector('app-violation-list .rule')!;
+      expect(rule.textContent).toContain('Gruppe fehlt');
+      expect(rule.textContent).toContain('Beispiel, Ben'); // name of a created person
+      expect(rule.querySelector('a.fix')?.getAttribute('href')).toBe('/mitarbeitende?person=e9');
       expect(el().querySelector('.questions')).toBeNull();
     });
 
