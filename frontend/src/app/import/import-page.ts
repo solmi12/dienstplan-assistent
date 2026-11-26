@@ -30,6 +30,17 @@ import {
 } from './import-preview';
 import { ImportQuestionCard } from './import-question';
 import { ImportResultView } from './import-result';
+import { ImportQueueView } from './import-queue-view';
+import { ImportRunBar } from './import-run-bar';
+import {
+  QueueItem,
+  afterFirstRead,
+  importable,
+  itemMonthLabel,
+  monthParam,
+  newItem,
+  sortByMonth,
+} from './import-queue';
 
 /**
  * Excel import of a MediFox plan, for the PDL:
@@ -39,7 +50,14 @@ import { ImportResultView } from './import-result';
  */
 @Component({
   selector: 'app-import-page',
-  imports: [Icon, ImportPlanTable, ImportQuestionCard, ImportResultView],
+  imports: [
+    Icon,
+    ImportPlanTable,
+    ImportQuestionCard,
+    ImportResultView,
+    ImportQueueView,
+    ImportRunBar,
+  ],
   templateUrl: './import-page.html',
   styleUrl: './import-page.scss',
 })
@@ -69,6 +87,25 @@ export class ImportPage {
   /** 409: file or data changed since the preview. */
   protected readonly conflict = signal(false);
   protected readonly result = signal<ImportResult | null>(null);
+
+  /**
+   * Multi-file import: the files (sorted oldest month first) and where we are. 'order' = list before the
+   * start, 'run' = one file after the other with the normal preview/answers/import, 'summary' = the end.
+   * Empty queue = single-file import as before.
+   */
+  protected readonly queue = signal<QueueItem[]>([]);
+  protected readonly phase = signal<'order' | 'run' | 'summary'>('order');
+  /** key of the file being imported in the run */
+  private readonly current = signal<number | null>(null);
+  protected readonly inQueue = computed(() => this.queue().length > 0);
+  /** "Datei 2 von 3: November 2026" while running. */
+  protected readonly progressLabel = computed(() => {
+    const run = this.queue().filter((i) => importable([i]).length > 0);
+    const index = run.findIndex((i) => i.key === this.current());
+    if (index < 0) return '';
+    return `Datei ${index + 1} von ${run.length}: ${itemMonthLabel(run[index])}`;
+  });
+  private nextKey = 0;
 
   /** Stations for "Stammstation"; loaded only once there is a preview. */
   private readonly buildings = httpResource<Building[]>(() =>
@@ -189,9 +226,13 @@ export class ImportPage {
     }
     this.importing.set(true);
     try {
-      this.result.set(
-        await this.api.importPlan(file, this.previewMonth, toAnswers(p, this.drafts())),
+      const result = await this.api.importPlan(
+        file,
+        this.previewMonth,
+        toAnswers(p, this.drafts()),
       );
+      this.result.set(result);
+      this.updateItem(this.current(), { status: 'done', result });
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 409) {
         this.conflict.set(true);
@@ -216,16 +257,15 @@ export class ImportPage {
 
   protected onPick(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = [...(input.files ?? [])];
     input.value = ''; // the same file may be picked again after a change in Excel
-    if (file) this.start(file);
+    this.pickFiles(files);
   }
 
   protected onDrop(event: DragEvent): void {
     event.preventDefault();
     this.dragging.set(false);
-    const file = event.dataTransfer?.files?.[0];
-    if (file) this.start(file);
+    this.pickFiles([...(event.dataTransfer?.files ?? [])]);
   }
 
   protected onDragOver(event: DragEvent): void {
@@ -243,7 +283,101 @@ export class ImportPage {
     if (file && this.month()) this.read(file, this.month());
   }
 
+  /** One file = as before; several = the queue. */
+  private pickFiles(files: File[]): void {
+    if (files.length === 1) this.start(files[0]);
+    else if (files.length > 1) this.startQueue(files);
+  }
+
+  private async startQueue(files: File[]): Promise<void> {
+    this.reset();
+    const wrong = files.filter((f) => !f.name.toLowerCase().endsWith('.xlsx'));
+    const items = files.filter((f) => !wrong.includes(f)).map((f) => newItem(this.nextKey++, f));
+    if (wrong.length) {
+      this.error.set(`Nicht übernommen (keine .xlsx): ${wrong.map((f) => f.name).join(', ')}`);
+    }
+    if (items.length === 0) return;
+    this.queue.set(items);
+    this.phase.set('order');
+    const id = this.upload;
+    // first read only to learn each month; one after the other so the server is not flooded
+    for (const item of items) {
+      let next: QueueItem;
+      try {
+        next = afterFirstRead(item, await this.api.preview(item.file));
+      } catch (error) {
+        next = { ...item, reading: false, problem: uploadErrorMessage(error) };
+      }
+      if (id !== this.upload) return; // the PDL started over
+      this.queue.update((q) => sortByMonth(q.map((i) => (i.key === item.key ? next : i))));
+    }
+  }
+
+  protected onQueueMonth(change: { key: number; month: string }): void {
+    this.queue.update((q) =>
+      sortByMonth(q.map((i) => (i.key === change.key ? { ...i, chosenMonth: change.month } : i))),
+    );
+  }
+
+  protected onQueueRemove(key: number): void {
+    this.queue.update((q) => q.filter((i) => i.key !== key));
+    if (this.queue().length === 0) this.reset();
+  }
+
+  protected startRun(): void {
+    this.phase.set('run');
+    this.runNext();
+  }
+
+  /** The next waiting file, read fresh now (after the earlier imports), or the summary at the end. */
+  protected runNext(): void {
+    const next = importable(this.queue()).find((i) => i.status === 'waiting');
+    this.clearFile();
+    if (!next) {
+      this.current.set(null);
+      this.phase.set('summary');
+      return;
+    }
+    this.current.set(next.key);
+    this.file.set(next.file);
+    this.read(next.file, monthParam(next));
+  }
+
+  protected skipFile(): void {
+    this.updateItem(this.current(), { status: 'skipped' });
+    this.runNext();
+  }
+
+  /** Stops the run; files already imported stay imported. */
+  protected cancelRun(): void {
+    this.queue.update((q) =>
+      q.map((i) => (i.status === 'waiting' ? { ...i, status: 'cancelled' } : i)),
+    );
+    this.current.set(null);
+    this.clearFile();
+    this.phase.set('summary');
+  }
+
+  /** "Weitere Datei importieren" of the result: the next file in a queue, else start over. */
+  protected afterResult(): void {
+    if (this.inQueue()) this.runNext();
+    else this.reset();
+  }
+
+  private updateItem(key: number | null, change: Partial<QueueItem>): void {
+    if (key === null) return;
+    this.queue.update((q) => q.map((i) => (i.key === key ? { ...i, ...change } : i)));
+  }
+
   protected reset(): void {
+    this.queue.set([]);
+    this.current.set(null);
+    this.phase.set('order');
+    this.clearFile();
+  }
+
+  /** Forgets the current file (preview, answers, result), not the queue. */
+  private clearFile(): void {
     this.upload++;
     this.file.set(null);
     this.preview.set(null);

@@ -1,0 +1,105 @@
+:host {
+  display: block;
+}
+.queue {
+  padding: var(--s-4) var(--s-5);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  box-shadow: var(--shadow-sm);
+  h2 {
+    margin: 0 0 var(--s-1);
+    font-size: 1.25rem;
+  }
+}
+.note {
+  margin: 0 0 var(--s-3);
+  color: var(--c-text-muted);
+  font-size: 0.9375rem;
+}
+.files {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding-left: var(--s-5);
+}
+.file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--c-surface-2);
+  &.bad {
+    background: color-mix(in srgb, var(--c-danger) 8%, var(--c-surface));
+  }
+}
+.f-name {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.f-month {
+  font-weight: 600;
+  color: var(--c-primary-strong);
+}
+.f-state {
+  color: var(--c-text-muted);
+}
+.f-problem {
+  color: var(--c-danger);
+  font-weight: 500;
+}
+.f-warn {
+  flex-basis: 100%;
+  font-size: 0.875rem;
+  color: var(--c-text-muted);
+}
+.go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+  .note {
+    flex: 1;
+    margin: 0;
+  }
+}
+.table-scroll {
+  overflow-x: auto;
+}
+.sum {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  th,
+  td {
+    padding: var(--s-2) var(--s-3);
+    border-bottom: 1px solid var(--c-border);
+    text-align: left;
+    white-space: nowrap;
+  }
+  thead th {
+    font-size: 0.8125rem;
+    color: var(--c-text-muted);
+  }
+  tbody th {
+    font-weight: 600;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  tr:not(.ok) td,
+  tr:not(.ok) th {
+    color: var(--c-text-muted);
+  }
+  .hard {
+    color: var(--c-danger);
+    font-weight: 600;
+  }
+}

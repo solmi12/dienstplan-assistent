@@ -1,0 +1,109 @@
+@if (mode() === 'order') {
+  <section class="queue rise-in" aria-label="Dateien">
+    <h2>{{ items().length }} Dateien</h2>
+    <p class="note">
+      Die Monate werden nacheinander importiert, der älteste zuerst. So sind Personen aus einem
+      früheren Monat im nächsten schon bekannt. Jede Datei zeigt vorher ihre Fragen.
+    </p>
+    <ol class="files">
+      @for (i of items(); track i.key) {
+        <li class="file" [class.bad]="!!i.problem">
+          <span class="f-name">{{ i.file.name }}</span>
+          @if (i.reading) {
+            <span class="f-state" aria-live="polite">wird gelesen …</span>
+          } @else if (i.problem) {
+            <span class="f-problem">Kann nicht importiert werden: {{ i.problem }}</span>
+          } @else if (i.fileMonth) {
+            <span class="f-month">{{ label(i) }}</span>
+          } @else {
+            <label class="field f-input">
+              Monat (fehlt in der Datei)
+              <input type="month" [value]="i.chosenMonth" (input)="setMonth(i, $event)" />
+            </label>
+          }
+          @if (!i.problem && monthOf(i) && twice().has(monthOf(i))) {
+            <span class="f-warn"
+              >Monat doppelt: die spätere Datei ersetzt den Plan der früheren.</span
+            >
+          }
+          <button
+            type="button"
+            class="btn ghost"
+            (click)="remove.emit(i.key)"
+            [attr.aria-label]="i.file.name + ' entfernen'"
+          >
+            Entfernen
+          </button>
+        </li>
+      }
+    </ol>
+    <div class="go">
+      @if (blocker(); as b) {
+        <span class="note">{{ b }}</span>
+      }
+      <button type="button" class="btn ghost" (click)="restart.emit()">Andere Dateien</button>
+      <button type="button" class="btn primary" [disabled]="!!blocker()" (click)="start.emit()">
+        Import starten ({{ count() }} {{ count() === 1 ? 'Datei' : 'Dateien' }})
+      </button>
+    </div>
+  </section>
+} @else {
+  <section class="queue rise-in" role="status" aria-label="Zusammenfassung">
+    <h2>
+      {{ done().length }} von {{ items().length }}
+      {{ items().length === 1 ? 'Datei' : 'Dateien' }} importiert
+    </h2>
+    @if (done().length) {
+      <p class="note">
+        Zusammen {{ totals().employees }} neue Personen · {{ totals().hard }} harte und
+        {{ totals().soft }} weiche Regelverstöße.
+      </p>
+    }
+    <div class="table-scroll">
+      <table class="sum">
+        <thead>
+          <tr>
+            <th scope="col">Datei</th>
+            <th scope="col">Monat</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="num">Neu</th>
+            <th scope="col" class="num">Nicht übernommen</th>
+            <th scope="col" class="num">Regelprüfung</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (i of items(); track i.key) {
+            <tr [class.ok]="i.status === 'done'">
+              <th scope="row">{{ i.file.name }}</th>
+              <td>{{ label(i) }}</td>
+              <td>{{ statusLabel(i) }}</td>
+              @if (i.result; as r) {
+                <td class="num">
+                  {{ r.created.employees.length }} Pers. · {{ r.created.stations.length }} Stat. ·
+                  {{ r.created.codes.length }} Codes
+                </td>
+                <td class="num">
+                  {{ r.skipped.people.length }} Pers. · {{ r.skipped.cells.length }} Zellen
+                </td>
+                <td class="num">
+                  <span class="hard">{{ r.ruleCheck.hardCount }} hart</span> ·
+                  {{ r.ruleCheck.softCount }} weich
+                </td>
+              } @else {
+                <td class="num">–</td>
+                <td class="num">–</td>
+                <td class="num">–</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="go">
+      <a class="btn" routerLink="/mitarbeitende">Zu den Mitarbeitenden</a>
+      <button type="button" class="btn primary" (click)="restart.emit()">
+        Weitere Dateien importieren
+      </button>
+    </div>
+  </section>
+}

@@ -38,9 +38,9 @@ describe('ImportPage', () => {
 
   afterEach(() => httpMock.verify());
 
-  function pick(file: File) {
+  function pick(...files: File[]) {
     const input = el().querySelector('input[type=file]') as HTMLInputElement;
-    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
     input.dispatchEvent(new Event('change'));
     fixture.detectChanges();
   }
@@ -363,6 +363,143 @@ describe('ImportPage', () => {
         }),
       );
       expect(el().querySelector('.send')).toBeNull();
+    });
+  });
+
+  describe('several files', () => {
+    const done = (month: string) => ({
+      scheduleId: 's-' + month,
+      month,
+      created: { employees: [{ id: 'e6', name: 'Muster, Anna' }], stations: [], codes: [] },
+      skipped: { people: [], cells: [] },
+      ruleCheck: { hardCount: 2, softCount: 1, violations: [] },
+    });
+    const button = (text: string) =>
+      [...el().querySelectorAll('button')].find((b) =>
+        b.textContent?.includes(text),
+      ) as HTMLButtonElement;
+    const files = () => [...el().querySelectorAll('.files li')].map((li) => li.textContent);
+    const importButton = () =>
+      [...el().querySelectorAll('.send button')].find((b) =>
+        b.textContent?.includes('Importieren'),
+      ) as HTMLButtonElement;
+
+    async function firstReads() {
+      pick(xlsx('nov.xlsx'), xlsx('okt.xlsx'), xlsx('ohne-monat.xlsx'), xlsx('kaputt.xlsx'));
+      await answer(preview({ month: '2026-11' }));
+      await answer(preview({ month: '2026-10' }));
+      await answer(
+        preview({ month: null, questions: [question({ id: 'month', type: 'MONTH_MISSING' })] }),
+      );
+      await answer(
+        preview({
+          canImport: false,
+          people: [],
+          problems: [{ level: 'ERROR', cell: null, message: 'Aufbau der Datei nicht erkannt' }],
+        }),
+      );
+    }
+
+    it('reads each file once, sorts by month and asks for a missing month', async () => {
+      await firstReads();
+      const list = files();
+      expect(list[0]).toContain('okt.xlsx');
+      expect(list[0]).toContain('Oktober 2026');
+      expect(list[1]).toContain('November 2026');
+      expect(list[2]).toContain('Monat (fehlt in der Datei)');
+      expect(list[3]).toContain('Aufbau der Datei nicht erkannt');
+      expect(button('Import starten').disabled).toBe(true);
+      expect(el().textContent).toContain('Bei einer Datei fehlt der Monat.');
+
+      const month = el().querySelector('.files input[type=month]') as HTMLInputElement;
+      month.value = '2026-12';
+      month.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(button('Import starten').disabled).toBe(false);
+      expect(button('Import starten').textContent).toContain('3 Dateien');
+    });
+
+    it('runs the files oldest first, each with a fresh preview, and sums up at the end', async () => {
+      await firstReads();
+      const month = el().querySelector('.files input[type=month]') as HTMLInputElement;
+      month.value = '2026-12';
+      month.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      button('Import starten').click();
+      fixture.detectChanges();
+
+      // 1: Oktober, read again now
+      let req = httpMock.expectOne(url);
+      expect((req.request.body as FormData).get('file')).toHaveProperty('name', 'okt.xlsx');
+      req.flush(preview({ month: '2026-10' }));
+      await settle();
+      expect(el().querySelector('app-import-run-bar')?.textContent).toContain(
+        'Datei 1 von 3: Oktober 2026',
+      );
+      importButton().click();
+      httpMock.expectOne(importUrl).flush(done('2026-10'));
+      await settle();
+      expect(el().querySelector('app-import-result')?.textContent).toContain(
+        'Oktober 2026 ist importiert.',
+      );
+      button('Weiter').click();
+      fixture.detectChanges();
+
+      // 2: November, skipped
+      req = httpMock.expectOne(url);
+      expect((req.request.body as FormData).get('file')).toHaveProperty('name', 'nov.xlsx');
+      req.flush(preview({ month: '2026-11' }));
+      await settle();
+      expect(el().querySelector('app-import-run-bar')?.textContent).toContain('Datei 2 von 3');
+      button('Datei überspringen').click();
+      fixture.detectChanges();
+
+      // 3: the file without a month, sent with the PDL's month
+      req = httpMock.expectOne(url);
+      expect((req.request.body as FormData).get('month')).toBe('2026-12');
+      req.flush(preview({ month: '2026-12' }));
+      await settle();
+      importButton().click();
+      const imp = httpMock.expectOne(importUrl);
+      expect((imp.request.body as FormData).get('month')).toBe('2026-12');
+      imp.flush(done('2026-12'));
+      await settle();
+      button('Weiter').click();
+      fixture.detectChanges();
+
+      const summary = el().querySelector('app-import-queue-view')!;
+      expect(summary.textContent).toContain('2 von 4 Dateien importiert');
+      expect(summary.textContent).toContain('Zusammen 2 neue Personen · 4 harte und 2 weiche');
+      const rows = [...summary.querySelectorAll('tbody tr')].map((r) => r.textContent);
+      expect(rows[0]).toContain('importiert');
+      expect(rows[1]).toContain('übersprungen');
+      expect(rows[3]).toContain('nicht importierbar');
+    });
+
+    it('stops on "Import abbrechen" and keeps what was imported', async () => {
+      await firstReads();
+      (el().querySelector('.files li:nth-child(3) button') as HTMLButtonElement).click(); // remove the file without month
+      fixture.detectChanges();
+      button('Import starten').click();
+      fixture.detectChanges();
+      httpMock.expectOne(url).flush(preview({ month: '2026-10' }));
+      await settle();
+      button('Import abbrechen').click();
+      fixture.detectChanges();
+      const rows = [...el().querySelectorAll('app-import-queue-view tbody tr')].map(
+        (r) => r.textContent,
+      );
+      expect(rows.length).toBe(3);
+      expect(rows[0]).toContain('abgebrochen');
+      expect(rows[1]).toContain('abgebrochen');
+    });
+
+    it('keeps the single-file import when only one file is chosen', async () => {
+      pick(xlsx());
+      await answer(preview({}));
+      expect(el().querySelector('app-import-queue-view')).toBeNull();
+      expect(el().querySelector('app-import-run-bar')).toBeNull();
+      expect(el().textContent).toContain('Andere Datei');
     });
   });
 });

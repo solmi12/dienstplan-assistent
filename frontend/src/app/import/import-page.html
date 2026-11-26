@@ -14,9 +14,33 @@
     <p>Einen Dienstplan importieren darf nur die PDL.</p>
   </section>
 } @else {
-  @if (result(); as r) {
-    <app-import-result [result]="r" [names]="names()" (again)="reset()" />
-  } @else if (!preview()) {
+  @if (inQueue() && phase() !== 'run') {
+    <app-import-queue-view
+      [items]="queue()"
+      [mode]="phase() === 'summary' ? 'summary' : 'order'"
+      (monthChange)="onQueueMonth($event)"
+      (remove)="onQueueRemove($event)"
+      (start)="startRun()"
+      (restart)="reset()"
+    />
+  }
+  @if (inQueue() && phase() === 'run') {
+    <app-import-run-bar
+      [label]="progressLabel()"
+      [reading]="busy() && !preview() ? (file()?.name ?? '') : ''"
+      [imported]="!!result()"
+      [importing]="importing()"
+      (skip)="skipFile()"
+      (next)="runNext()"
+      (cancel)="cancelRun()"
+    />
+  }
+
+  @if (inQueue() && phase() !== 'run') {
+    <!-- queue view above -->
+  } @else if (result(); as r) {
+    <app-import-result [result]="r" [names]="names()" (again)="afterResult()" />
+  } @else if (!preview() && !inQueue()) {
     <label
       class="drop rise-in"
       [class.over]="dragging()"
@@ -28,6 +52,7 @@
       <input
         type="file"
         accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        multiple
         (change)="onPick($event)"
         [disabled]="busy()"
       />
@@ -35,8 +60,10 @@
       @if (busy()) {
         <span class="drop-title" aria-live="polite">„{{ file()?.name }}“ wird gelesen …</span>
       } @else {
-        <span class="drop-title">Excel-Datei hierher ziehen oder <u>auswählen</u></span>
-        <span class="drop-hint">Höchstens 10 MB</span>
+        <span class="drop-title">Excel-Dateien hierher ziehen oder <u>auswählen</u></span>
+        <span class="drop-hint"
+          >Eine oder mehrere Dateien (je ein Monat), höchstens 10 MB pro Datei</span
+        >
       }
     </label>
   }
@@ -45,12 +72,14 @@
     <p class="alert rise-in" role="alert">{{ error() }}</p>
   }
 
-  @if (!result() && preview(); as p) {
+  @if (!result() && (!inQueue() || phase() === 'run') && preview(); as p) {
     <section class="summary rise-in" aria-label="Zusammenfassung">
       <div class="file">
         <app-icon name="upload" [size]="18" />
         <span class="file-name">{{ file()?.name }}</span>
-        <button type="button" class="btn ghost" (click)="reset()">Andere Datei</button>
+        @if (!inQueue()) {
+          <button type="button" class="btn ghost" (click)="reset()">Andere Datei</button>
+        }
       </div>
       <dl class="facts">
         <div>
