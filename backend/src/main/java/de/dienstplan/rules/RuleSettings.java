@@ -17,18 +17,21 @@ import java.util.Set;
  *                            (user decision 2026-11-25). An Azubi never counts as Fachkraft
  * @param inactiveRules       rule types the PDL turned off, e.g. "REST_TIME"; their violations are not reported
  * @param strengths           rule types the PDL set to a strength other than the rule's own (e.g. CAN_ONLY: SOFT)
+ * @param templateRules       rules the PDL added from templates (MAX_DAYS_IN_ROW, ...), each with its own strength
  */
 public record RuleSettings(double restTimeHours, double maxHoursPerDay, List<Requirement> requirements,
-                           boolean azubiCountsAsHelfer, Set<String> inactiveRules, Map<String, Strength> strengths) {
+                           boolean azubiCountsAsHelfer, Set<String> inactiveRules, Map<String, Strength> strengths,
+                           List<TemplateRule> templateRules) {
 
     public RuleSettings {
         requirements = List.copyOf(requirements);
         inactiveRules = Set.copyOf(inactiveRules);
         strengths = Map.copyOf(strengths);
+        templateRules = List.copyOf(templateRules);
     }
 
     public static RuleSettings defaults() {
-        return new RuleSettings(11, 10, List.of(), true, Set.of(), Map.of());
+        return new RuleSettings(11, 10, List.of(), true, Set.of(), Map.of(), List.of());
     }
 
     public boolean isActive(String ruleType) {
@@ -41,26 +44,30 @@ public record RuleSettings(double restTimeHours, double maxHoursPerDay, List<Req
     }
 
     public RuleSettings withRestTimeHours(double hours) {
-        return new RuleSettings(hours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths);
+        return new RuleSettings(hours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths, templateRules);
     }
 
     public RuleSettings withMaxHoursPerDay(double hours) {
-        return new RuleSettings(restTimeHours, hours, requirements, azubiCountsAsHelfer, inactiveRules, strengths);
+        return new RuleSettings(restTimeHours, hours, requirements, azubiCountsAsHelfer, inactiveRules, strengths, templateRules);
     }
 
     public RuleSettings withRequirements(List<Requirement> list) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, list, azubiCountsAsHelfer, inactiveRules, strengths);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, list, azubiCountsAsHelfer, inactiveRules, strengths, templateRules);
     }
 
     public RuleSettings withAzubiCountsAsHelfer(boolean counts) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, counts, inactiveRules, strengths);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, counts, inactiveRules, strengths, templateRules);
     }
 
     public RuleSettings withInactiveRules(Set<String> ruleTypes) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, ruleTypes, strengths);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, ruleTypes, strengths, templateRules);
     }
 
     public RuleSettings withStrengths(Map<String, Strength> byRuleType) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, byRuleType);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, byRuleType, templateRules);
+    }
+
+    public RuleSettings withTemplateRules(List<TemplateRule> rules) {
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths, rules);
     }
 }

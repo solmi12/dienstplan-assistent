@@ -19,6 +19,26 @@ final class GermanText {
         return value.toPlainString().replace('.', ',') + " h";
     }
 
+    private static final String[] WEEKDAYS_LONG = {"Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag",
+            "Samstag", "Sonntag"};
+    private static final String[] MONTHS = {"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
+            "September", "Oktober", "November", "Dezember"};
+
+    /** "Mittwoch". */
+    static String weekday(java.time.DayOfWeek day) {
+        return WEEKDAYS_LONG[day.getValue() - 1];
+    }
+
+    /** "Dezember 2026". */
+    static String month(java.time.YearMonth month) {
+        return MONTHS[month.getMonthValue() - 1] + " " + month.getYear();
+    }
+
+    /** "Mo 07.12. – So 13.12." */
+    static String range(LocalDate from, LocalDate to) {
+        return day(from) + " – " + day(to);
+    }
+
     private GermanText() {
     }
 }

@@ -33,6 +33,7 @@ final class TestPlan {
     static final ShiftCode A3  = code("A3",  "Administration Normal",  Category.VERWALTUNG, "08:00-16:30",               "8.00",  false, false);
     static final ShiftCode UR  = code("UR",  "Urlaub (GW)",            Category.ABWESEND,   "08:00-08:00",               null,    false, true);
     static final ShiftCode X   = code("X",   "Frei",                   Category.MARKER,     "12:00-12:00",               null,    false, false);
+    static final ShiftCode WF  = code("WF",  "Wunsch Frei",            Category.MARKER,     "12:00-12:00",               null,    false, false);
     static final ShiftCode KAL = code("Kal", "Krank außerhalb Lfz",    Category.ABWESEND,   "12:00-12:00",               null,    false, true);
     static final ShiftCode SAF = code("SAF", "Schule Anerkennung Fachkräfte", Category.SCHULE, "08:00-16:30",         "8.00",  false, true);
     /** FW may go together with a shift (user decision 2026-11-25): not a whole day. */
