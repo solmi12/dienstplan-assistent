@@ -155,12 +155,11 @@
 			<artifactId>testcontainers-postgresql</artifactId>
 			<scope>test</scope>
 		</dependency>
-		<!-- Excel. Test scope for now (fake-data generator); becomes compile scope with the importer in M3. -->
+		<!-- Excel: the importer (M3) reads the MediFox export; the fake-data generator writes test files. -->
 		<dependency>
 			<groupId>org.apache.poi</groupId>
 			<artifactId>poi-ooxml</artifactId>
 			<version>${poi.version}</version>
-			<scope>test</scope>
 		</dependency>
 	</dependencies>
 	<dependencyManagement>
