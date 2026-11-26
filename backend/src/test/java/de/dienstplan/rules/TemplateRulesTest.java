@@ -102,35 +102,38 @@ class TemplateRulesTest {
                 .isEmpty();
     }
 
-    // ---- max weekends per month ----
+    // ---- max Saturdays / Sundays per month (each counted alone) ----
 
-    private final TemplateRule maxTwoWeekends = new TemplateRule.MaxWeekendsPerMonth(null, null, Strength.SOFT, 2);
+    private final TemplateRule maxTwo = new TemplateRule.MaxWeekendsPerMonth(null, null, Strength.SOFT, 2);
 
     @Test
-    void threeWorkedWeekendsWithLimitTwo() {
-        // Sat 05., Sun 13., Sat 19.: three weekends
-        assertThat(check(december(anna, 5, 13, 19), maxTwoWeekends)).singleElement().satisfies(v -> {
+    void threeSaturdaysWithLimitTwo() {
+        // Saturdays 05., 12., 19.12.
+        assertThat(check(december(anna, 5, 12, 19), maxTwo)).singleElement().satisfies(v -> {
             assertThat(v.rule()).isEqualTo("MAX_WEEKENDS_PER_MONTH");
             assertThat(v.date()).isEqualTo(LocalDate.parse("2026-12-19"));
-            assertThat(v.message()).isEqualTo("Anna Test: 3 Wochenenden im Dezember 2026 gearbeitet, höchstens 2");
+            assertThat(v.message()).isEqualTo("Anna Test: 3 Samstage im Dezember 2026 gearbeitet, höchstens 2");
         });
     }
 
     @Test
-    void saturdayAndSundayAreOneWeekend() {
-        assertThat(check(december(anna, 5, 6, 12, 13), maxTwoWeekends)).isEmpty();
+    void saturdaysAndSundaysAreCountedSeparately() {
+        // 2 Saturdays and 2 Sundays: each within the limit
+        assertThat(check(december(anna, 5, 6, 12, 13), maxTwo)).isEmpty();
+        // 3 Sundays (06., 13., 20.12.), only 1 Saturday
+        assertThat(check(december(anna, 5, 6, 13, 20), maxTwo)).extracting(Violation::message)
+                .containsExactly("Anna Test: 3 Sonntage im Dezember 2026 gearbeitet, höchstens 2");
     }
 
     @Test
-    void sundayBelongsToTheWeekendOfItsSaturday() {
-        // Sat 31.01.2027 + Sun 01.02.2027 is one weekend of January
-        TestPlan plan = plan("2027-01-01", "2027-02-28").assign(anna, "2027-02-07", F6).assign(anna, "2027-02-14", F6)
-                .assign(anna, "2027-02-01", F6); // Monday, no weekend
-        assertThat(check(plan, maxTwoWeekends)).isEmpty();
-        TestPlan sunday = plan("2027-01-01", "2027-02-28").assign(anna, "2027-01-31", F6).assign(anna, "2027-02-07", F6)
-                .assign(anna, "2027-02-14", F6);
-        // 31.01. is a Sunday of January's weekend (Sat 30.01.); February keeps 2 weekends
-        assertThat(check(sunday, maxTwoWeekends)).isEmpty();
+    void eachDayCountsInItsOwnMonth() {
+        // Sat 30.01.2027 counts in January, Sun 31.01. too; February has its own count
+        TestPlan plan = plan("2027-01-01", "2027-02-28").assign(anna, "2027-01-30", F6).assign(anna, "2027-01-31", F6)
+                .assign(anna, "2027-02-06", F6).assign(anna, "2027-02-13", F6);
+        assertThat(check(plan, maxTwo)).isEmpty();
+        TestPlan third = plan.assign(anna, "2027-02-20", F6);
+        assertThat(check(third, maxTwo)).extracting(Violation::message)
+                .containsExactly("Anna Test: 3 Samstage im Februar 2027 gearbeitet, höchstens 2");
     }
 
     // ---- never on weekdays ----

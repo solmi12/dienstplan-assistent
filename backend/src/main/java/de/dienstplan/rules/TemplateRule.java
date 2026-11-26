@@ -55,8 +55,8 @@ public sealed interface TemplateRule {
     }
 
     /**
-     * At most {@code weekends} worked weekends per calendar month. A weekend = Saturday and the Sunday
-     * after it; it is worked if the person works on either day; it belongs to the month of its Saturday.
+     * At most {@code weekends} worked Saturdays and at most {@code weekends} worked Sundays per calendar
+     * month, each counted alone in its own month (user decision 2026-11-26).
      */
     record MaxWeekendsPerMonth(UUID id, UUID employeeId, Strength strength, int weekends) implements TemplateRule {
         public MaxWeekendsPerMonth {

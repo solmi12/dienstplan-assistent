@@ -73,27 +73,25 @@ final class TemplateRules implements Rule {
         }
     }
 
+    /** Saturdays and Sundays are counted separately, each in its own month (user decision 2026-11-26). */
     private static List<Violation> weekends(TemplateRule.MaxWeekendsPerMonth r, Employee e,
                                             Map<LocalDate, List<Assignment>> days) {
-        // worked weekends by month, each weekend named by its Saturday
-        Map<YearMonth, List<LocalDate>> worked = new TreeMap<>();
-        for (LocalDate day : sortedDays(days)) {
-            if (isWorking(days.get(day)) && isWeekend(day)) {
-                LocalDate saturday = day.getDayOfWeek() == DayOfWeek.SATURDAY ? day : day.minusDays(1);
-                List<LocalDate> list = worked.computeIfAbsent(YearMonth.from(saturday), m -> new ArrayList<>());
-                if (!list.contains(saturday)) {
-                    list.add(saturday);
+        List<Violation> result = new ArrayList<>();
+        for (DayOfWeek weekday : List.of(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)) {
+            Map<YearMonth, List<LocalDate>> worked = new TreeMap<>();
+            for (LocalDate day : sortedDays(days)) {
+                if (day.getDayOfWeek() == weekday && isWorking(days.get(day))) {
+                    worked.computeIfAbsent(YearMonth.from(day), m -> new ArrayList<>()).add(day);
                 }
             }
+            worked.forEach((month, list) -> {
+                if (list.size() > r.weekends()) {
+                    result.add(violation(r, e, list.get(r.weekends()), "%s: %d %s im %s gearbeitet, höchstens %d".formatted(
+                            e.name(), list.size(), weekday == DayOfWeek.SATURDAY ? "Samstage" : "Sonntage",
+                            GermanText.month(month), r.weekends())));
+                }
+            });
         }
-        List<Violation> result = new ArrayList<>();
-        worked.forEach((month, saturdays) -> {
-            if (saturdays.size() > r.weekends()) {
-                result.add(violation(r, e, saturdays.get(r.weekends()),
-                        "%s: %d Wochenenden im %s gearbeitet, höchstens %d".formatted(
-                                e.name(), saturdays.size(), GermanText.month(month), r.weekends())));
-            }
-        });
         return result;
     }
 
@@ -176,9 +174,5 @@ final class TemplateRules implements Rule {
 
     private static Optional<Assignment> shiftOf(List<Assignment> entries, Category category) {
         return entries.stream().filter(a -> a.code().countsForCare() && a.code().category() == category).findFirst();
-    }
-
-    private static boolean isWeekend(LocalDate day) {
-        return day.getDayOfWeek() == DayOfWeek.SATURDAY || day.getDayOfWeek() == DayOfWeek.SUNDAY;
     }
 }

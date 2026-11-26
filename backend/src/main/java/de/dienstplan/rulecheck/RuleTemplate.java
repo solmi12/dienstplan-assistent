@@ -11,7 +11,7 @@ enum RuleTemplate {
 
     MAX_DAYS_IN_ROW("Max. Tage am Stück", Param.COUNT, "Tage", 1, 6, Strength.SOFT),
     MAX_NIGHTS_IN_ROW("Max. Nächte am Stück", Param.COUNT, "Nächte", 1, 4, Strength.SOFT),
-    MAX_WEEKENDS_PER_MONTH("Max. Wochenenden im Monat", Param.COUNT, "Wochenenden", 0, 2, Strength.SOFT),
+    MAX_WEEKENDS_PER_MONTH("Max. Samstage und Sonntage im Monat (je einzeln)", Param.COUNT, "Samstage / Sonntage", 0, 2, Strength.SOFT),
     NEVER_ON_WEEKDAYS("Nie an Wochentagen", Param.WEEKDAYS, null, 0, null, null),
     NOT_NEXT_DAY("Nach Dienst X nicht Dienst Y am nächsten Tag", Param.SHIFTS, null, 0, null, null),
     FREE_DAYS_AFTER_NIGHTS("Freie Tage nach Nachtdiensten", Param.COUNT, "Tage", 1, null, null);

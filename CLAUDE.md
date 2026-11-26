@@ -80,6 +80,10 @@ Full spec: docs/project-plan.pdf
     PDL changes, WBL reads, audit log. Loaded into the rule check (valid on plan start).
   - FakePlanRuleCheckTest: fake months through the real RuleChecker (ToRules maps them): clean months give
     nothing, "mit Fehlern" months give exactly the 4 injected errors.
+  - importer (M3, in progress): MediFoxPlanReader reads the Excel into ImportedMonth (pure, layout in one
+    class, columns found by header text). Layout = docs/test-dienstplan-2026-12.xlsx, a TEST ASSUMPTION built
+    like the MediFox print (3 rows per person: code / station AB-NB or mark FW / contract), not a real export.
+    docs/*.xlsx is git-ignored (sheet "Dienstliste" = private legend extract); tests skip if it is missing.
   - Fake data: ./mvnw test-compile exec:java -> target/fake-data/ (MediFox-style Excel, guessed layout,
     clean + "mit-fehlern" with 4 known violations). Uses the real legend from the CSV; its staffing
     numbers are TEST VALUES, not real. Code in src/test/java/de/dienstplan/devdata.
@@ -165,8 +169,9 @@ M7 Export + docs, M8 Pilot.
   templates as often as she wants, for everybody or one person, hard or soft, own numbers:
   MAX_DAYS_IN_ROW (suggest 6), MAX_NIGHTS_IN_ROW (4), MAX_WEEKENDS_PER_MONTH (2), NEVER_ON_WEEKDAYS,
   NOT_NEXT_DAY (after shift X not Y), FREE_DAYS_AFTER_NIGHTS. Weights always set by the PDL.
-  OPEN (not yet confirmed by user): a weekend = Sat + Sun, worked if either day, belongs to the month of
-  its Saturday; free days after nights count the day the last night ends as free.
+  MAX_WEEKENDS_PER_MONTH counts worked Saturdays and worked Sundays separately, each day in its own month
+  (user decision 2026-11-26). Free days after nights: the day the last night ends counts as free if no
+  shift starts on it (confirmed 2026-11-26).
 - Shift hours come from the MediFox legend and are never recalculated.
 - "Who may work it" (allowed qualifications) and "which building" are set by the PDL, only for codes where
   people work. Absences and marks (categories ABWESEND, MARKER) never need them (user decision 2026-11-25).

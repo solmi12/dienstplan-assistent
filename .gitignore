@@ -22,3 +22,5 @@ frontend/.angular/
 docs/shift-codes.csv
 docs/samples/
 docs/*.jpeg
+# Test Excel files contain an extract of the private legend (sheet "Dienstliste"), like docs/shift-codes.csv.
+docs/*.xlsx
