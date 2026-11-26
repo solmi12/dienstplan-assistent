@@ -134,7 +134,9 @@ export function mapServerErrors(
   const fields: FormErrors = {};
   const other: string[] = [];
   for (const { field, message } of errors) {
-    const key = SERVER_FIELDS[contractOnly ? `contract.${field}` : field];
+    // A list entry ("otherBuildingIds[0]") belongs to the list's field.
+    const path = field.replace(/\[\d+\]$/, '');
+    const key = SERVER_FIELDS[contractOnly ? `contract.${path}` : path];
     if (key && !fields[key]) fields[key] = message;
     else if (!key) other.push(message);
   }

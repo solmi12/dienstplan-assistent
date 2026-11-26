@@ -102,12 +102,14 @@ describe('mapServerErrors', () => {
       { field: 'name', message: 'Name fehlt' },
       { field: 'contract.hours', message: 'Stunden wie geschrieben, z. B. 40.00' },
       { field: 'homeBuildingId', message: 'Gebäude nicht gefunden' },
+      { field: 'otherBuildingIds[0]', message: 'Station nicht gefunden' },
       { field: 'somethingElse', message: 'Unbekannt' },
     ]);
     expect(fields).toEqual({
       name: 'Name fehlt',
       hours: 'Stunden wie geschrieben, z. B. 40.00',
       building: 'Gebäude nicht gefunden',
+      otherBuildings: 'Station nicht gefunden',
     });
     expect(other).toEqual(['Unbekannt']);
   });
