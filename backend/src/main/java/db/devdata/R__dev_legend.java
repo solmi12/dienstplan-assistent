@@ -20,13 +20,21 @@ public class R__dev_legend extends BaseJavaMigration {
      */
     static final LocalDate VALID_FROM = LocalDate.of(2000, 1, 1);
 
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(R__dev_legend.class);
+
+    /** Without the CSV a fixed checksum: as soon as the CSV is there, the checksum changes and the seed runs. */
     @Override
     public Integer getChecksum() {
-        return LegendCsv.checksum();
+        return LegendCsv.available() ? LegendCsv.checksum() : 0;
     }
 
+    /** Without docs/shift-codes.csv (git-ignored) nothing is loaded and nothing is retired; the backend still starts. */
     @Override
     public void migrate(Context context) throws Exception {
+        if (!LegendCsv.available()) {
+            LOG.warn("docs/shift-codes.csv fehlt (git-ignored): Dev-Legende nicht geladen, vorhandene Dienste bleiben unverändert");
+            return;
+        }
         LegendCsv.loadInto(context.getConnection(), DEV_HOME, VALID_FROM, LegendCsv.read());
     }
 }

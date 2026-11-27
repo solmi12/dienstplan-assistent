@@ -152,6 +152,14 @@ public final class LegendCsv {
         return value.isEmpty() ? null : Time.valueOf(LocalTime.parse(value));
     }
 
+    /**
+     * Whether docs/shift-codes.csv is on the classpath. It is git-ignored (real legend), so a clean checkout
+     * (CI, new worktree) has none: the dev seed and the tests that need it then skip.
+     */
+    public static boolean available() {
+        return LegendCsv.class.getClassLoader().getResource(RESOURCE) != null;
+    }
+
     private static byte[] bytes() {
         try (InputStream in = LegendCsv.class.getClassLoader().getResourceAsStream(RESOURCE)) {
             if (in == null) {

@@ -23,6 +23,14 @@ class FakeDataGeneratorTest {
 
     private static final YearMonth DECEMBER = YearMonth.of(2026, 12);
 
+    /** docs/shift-codes.csv is git-ignored (real legend): without it (CI, clean checkout) these tests are skipped. */
+    @org.junit.jupiter.api.BeforeAll
+    static void legendPresent() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(db.devdata.LegendCsv.available(),
+                "docs/shift-codes.csv not present (git-ignored): tests with the real legend skipped");
+    }
+
+
     @Test
     void has30WorkersInBothBuildingsWithAllQualifications() {
         FakePlan plan = FakeDataGenerator.generate(DECEMBER, 42);

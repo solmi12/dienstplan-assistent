@@ -17,6 +17,14 @@ class FakePlanRuleCheckTest {
 
     private final RuleChecker checker = new RuleChecker();
 
+    /** docs/shift-codes.csv is git-ignored (real legend): without it (CI, clean checkout) these tests are skipped. */
+    @org.junit.jupiter.api.BeforeAll
+    static void legendPresent() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(db.devdata.LegendCsv.available(),
+                "docs/shift-codes.csv not present (git-ignored): tests with the real legend skipped");
+    }
+
+
     @ParameterizedTest(name = "{0}, seed {1}")
     @CsvSource({"2026-12, 42", "2026-12, 7", "2027-01, 42", "2027-02, 1", "2027-03, 2027"})
     void cleanPlanPassesTheRealRuleCheck(String month, long seed) {
