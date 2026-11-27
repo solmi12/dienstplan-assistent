@@ -90,7 +90,7 @@ class BuildingApiTest {
 
     @Test
     void stationWithoutNumbersShowsStaffingMissing() throws Exception {
-        db.update("INSERT INTO requirement (home_id, building_id, category, min_fachkraft, min_helfer) VALUES (?, ?, 'FRUEH', 1, 2)",
+        db.update("INSERT INTO requirement (home_id, building_id, category, min_fachkraft, min_helfer, valid_from) VALUES (?, ?, 'FRUEH', 1, 2, DATE '2000-01-01')",
                 homeA, altbauA);
         mvc.perform(as(PDL_A, "PDL", get("/api/buildings")))
                 .andExpect(jsonPath("$[0].staffingMissing").value(false))

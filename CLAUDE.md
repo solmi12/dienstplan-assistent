@@ -72,12 +72,14 @@ Full spec: docs/project-plan.pdf
     GET /api/rule-settings?date= (PDL+WBL), PUT /api/rule-settings/{type} (PDL, audit log): fixed catalogue
     RuleType with defaults (no row = default: on, hard, 11 h / 10 h, Azubi switch on). PDL sets on/off,
     hard/soft + weight 1-5, hours, validFrom (previous setting ends the day before; earlier = 409).
-    GET /api/staffing-requirements (PDL+WBL), PUT (PDL, whole list replaces the old one, audit log):
-    per station (buildingId, null = all) and shift FRUEH/SPAET/NACHT/GETEILT: minFachkraft, minHelfer,
-    idealFachkraft, idealHelfer (optional, not below min). No default numbers. Rules MIN_FACHKRAFT, MIN_STAFF
-    (Helfer places) hard, IDEAL_STAFF soft (weight to be set by PDL).
-    Note: requirement has no valid_from yet, so old plans are checked with today's staffing (to be fixed, see
-    decisions 2026-11-27 below).
+    GET /api/staffing-requirements?date= (PDL+WBL) -> {validFrom, validTo, requirements[]}; PUT (PDL)
+    {validFrom, requirements}: the whole list from validFrom on, the open list ends the day before, same date
+    replaces, earlier than the latest change = 409, [] = no staffing from then on; audit log. Lines per station
+    (buildingId, null = all) and shift FRUEH/SPAET/NACHT/GETEILT: minFachkraft, minHelfer, idealFachkraft,
+    idealHelfer (optional, not below min). No default numbers. Rules MIN_FACHKRAFT, MIN_STAFF (Helfer places)
+    hard, IDEAL_STAFF soft (weight to be set by PDL). V14 requirement.valid_from/valid_to (existing rows from
+    2000-01-01 = unchanged behaviour). Rule check uses the list valid on the plan start; station staffingMissing
+    = no line valid today or later. Frontend staffing page: view any day, save from "Gültig ab".
     M2 hard rules all done. Later: "locked cell was changed" needs stored plans (M5/M6).
   - WEEKENDS (rules.WeekendsRule, user decision 2026-11-27): per care worker (FACHKRAFT/HELFER/AZUBI) and month at
     least minFreeWeekends free and minWorkedWeekends worked weekends, default 1/1, HARD, params JSON in rule.params

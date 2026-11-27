@@ -1,5 +1,18 @@
 import { TEST_BUILDINGS, station } from '../testing/test-employees';
-import { StaffingCells, StaffingLine, rowKey, sameGrid, stationTables, toGrid, toLines, validateGrid } from './staffing';
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  StaffingCells,
+  StaffingLine,
+  firstOfNextMonth,
+  periodText,
+  rowKey,
+  sameGrid,
+  stationTables,
+  toGrid,
+  toLines,
+  validFromError,
+  validateGrid,
+} from './staffing';
 
 const cells = (o: Partial<StaffingCells> = {}): StaffingCells => ({
   minFachkraft: '1',
@@ -77,5 +90,31 @@ describe('sameGrid', () => {
     expect(sameGrid({ a: cells() }, { a: cells({ minHelfer: ' 2' }) })).toBe(true);
     expect(sameGrid({}, { a: cells({ minFachkraft: '', minHelfer: '' }) })).toBe(true);
     expect(sameGrid({ a: cells() }, {})).toBe(false);
+  });
+});
+
+describe('valid from (lists per period)', () => {
+  it('describes the period of a list', () => {
+    expect(periodText({ validFrom: '2026-12-01', validTo: null })).toBe('Gültig ab 01.12.2026');
+    expect(periodText({ validFrom: '2026-12-01', validTo: '2027-01-31' })).toBe('Gültig ab 01.12.2026 bis 31.01.2027');
+    expect(periodText({ validFrom: null, validTo: null })).toBe('');
+  });
+
+  it('suggests the 1st of next month, also over the year end', () => {
+    expect(firstOfNextMonth('2026-11-27')).toBe('2026-12-01');
+    expect(firstOfNextMonth('2026-12-01')).toBe('2027-01-01');
+    expect(firstOfNextMonth('2027-01-31')).toBe('2027-02-01');
+  });
+
+  it('takes the message for "Gültig ab" from a 400 field or a 409', () => {
+    const http = (status: number, error: object) => new HttpErrorResponse({ status, error });
+    expect(validFromError(http(400, { detail: 'x', errors: [{ field: 'validFrom', message: 'Gültig ab fehlt' }] }))).toBe(
+      'Gültig ab fehlt',
+    );
+    expect(validFromError(http(409, { detail: 'Es gibt schon eine Besetzung ab 01.01.2027.' }))).toBe(
+      'Es gibt schon eine Besetzung ab 01.01.2027.',
+    );
+    expect(validFromError(http(400, { detail: 'x', errors: [{ field: 'requirements[0].minHelfer', message: 'y' }] }))).toBe('');
+    expect(validFromError(http(500, {}))).toBe('');
   });
 });

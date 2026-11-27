@@ -1,4 +1,7 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Building } from '../employees/employee';
+import { fieldErrors } from '../employees/employee-api';
+import { germanDate } from './rule-setting-form-model';
 
 /** The shifts staffing is set for (backend StaffingShift). */
 export type StaffingShift = 'FRUEH' | 'SPAET' | 'NACHT' | 'GETEILT';
@@ -24,6 +27,49 @@ export interface StaffingLine {
   /** null = not set */
   idealFachkraft: number | null;
   idealHelfer: number | null;
+}
+
+/**
+ * The staffing list valid on a day (GET /api/staffing-requirements?date=). Old plans are always checked
+ * with the list valid then. validFrom null = nothing saved for that day; validTo null = open (no later list).
+ */
+export interface StaffingList {
+  validFrom: string | null;
+  validTo: string | null;
+  requirements: StaffingLine[];
+}
+
+/** PUT /api/staffing-requirements: the whole new list from a day on (the open list ends the day before). */
+export interface StaffingSave {
+  validFrom: string;
+  requirements: StaffingLine[];
+}
+
+/** "Gültig ab 01.12.2026 bis 31.12.2026", "Gültig ab 01.12.2026"; '' when nothing was saved for that day. */
+export function periodText(list: Pick<StaffingList, 'validFrom' | 'validTo'>): string {
+  if (!list.validFrom) return '';
+  const to = list.validTo ? ` bis ${germanDate(list.validTo)}` : '';
+  return `Gültig ab ${germanDate(list.validFrom)}${to}`;
+}
+
+/** "2026-11-27" -> "2026-12-01": the suggested "Gültig ab" for a new list. */
+export function firstOfNextMonth(isoDay: string): string {
+  const [y, m] = isoDay.split('-').map(Number);
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+}
+
+/**
+ * The message for the "Gültig ab" field from a failed save: the 400 field error "validFrom", or the
+ * 409 detail ("Es gibt schon eine Besetzung ab …"). '' when the error is about something else.
+ */
+export function validFromError(error: unknown): string {
+  const field = fieldErrors(error).find((f) => f.field === 'validFrom');
+  if (field) return field.message;
+  if (error instanceof HttpErrorResponse && error.status === 409) {
+    const detail = typeof error.error === 'object' && error.error !== null ? error.error.detail : undefined;
+    return typeof detail === 'string' && detail ? detail : 'Gültig ab liegt vor einer gespeicherten Besetzung.';
+  }
+  return '';
 }
 
 /** The four inputs of one table row, as typed. All empty = this shift is not set for this station. */

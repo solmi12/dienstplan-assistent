@@ -76,7 +76,9 @@ class StaffingApiTest {
     void emptyAtStart() throws Exception {
         mvc.perform(as(PDL_A, "PDL", get("/api/staffing-requirements")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(0)));
+                .andExpect(jsonPath("$.validFrom").doesNotExist())
+                .andExpect(jsonPath("$.validTo").doesNotExist())
+                .andExpect(jsonPath("$.requirements", hasSize(0)));
     }
 
     @Test
@@ -87,28 +89,30 @@ class StaffingApiTest {
                 line(altbau, "SPAET", 1, 2, 1, 3),
                 line(altbau, "FRUEH", 1, 2, 2, 3)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(4)));
+                .andExpect(jsonPath("$.requirements", hasSize(4)));
 
-        mvc.perform(as(WBL_A, "WBL", get("/api/staffing-requirements")))
+        mvc.perform(as(WBL_A, "WBL", get("/api/staffing-requirements").param("date", "2026-12-01")))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.validFrom").value("2026-12-01"))
+                .andExpect(jsonPath("$.validTo").doesNotExist())
                 // Altbau, Neubau, then all stations; inside Früh, Spät, Nacht, Geteilt
-                .andExpect(jsonPath("$[*].buildingId", contains(altbau.toString(), altbau.toString(), neubau.toString(), null)))
-                .andExpect(jsonPath("$[*].category", contains("FRUEH", "SPAET", "FRUEH", "NACHT")))
-                .andExpect(jsonPath("$[0].minFachkraft").value(1))
-                .andExpect(jsonPath("$[0].minHelfer").value(2))
-                .andExpect(jsonPath("$[0].idealFachkraft").value(2))
-                .andExpect(jsonPath("$[0].idealHelfer").value(3))
-                .andExpect(jsonPath("$[2].idealFachkraft").doesNotExist())
-                .andExpect(jsonPath("$[0].id").isNotEmpty());
+                .andExpect(jsonPath("$.requirements[*].buildingId", contains(altbau.toString(), altbau.toString(), neubau.toString(), null)))
+                .andExpect(jsonPath("$.requirements[*].category", contains("FRUEH", "SPAET", "FRUEH", "NACHT")))
+                .andExpect(jsonPath("$.requirements[0].minFachkraft").value(1))
+                .andExpect(jsonPath("$.requirements[0].minHelfer").value(2))
+                .andExpect(jsonPath("$.requirements[0].idealFachkraft").value(2))
+                .andExpect(jsonPath("$.requirements[0].idealHelfer").value(3))
+                .andExpect(jsonPath("$.requirements[2].idealFachkraft").doesNotExist())
+                .andExpect(jsonPath("$.requirements[0].id").isNotEmpty());
     }
 
     @Test
     void saveReplacesTheOldList() throws Exception {
         save("[%s, %s]".formatted(line(altbau, "FRUEH", 1, 2, null, null), line(altbau, "SPAET", 1, 2, null, null)));
         save("[%s]".formatted(line(altbau, "FRUEH", 2, 3, null, null)))
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].minHelfer").value(3));
-        save("[]").andExpect(jsonPath("$", hasSize(0)));
+                .andExpect(jsonPath("$.requirements", hasSize(1)))
+                .andExpect(jsonPath("$.requirements[0].minHelfer").value(3));
+        save("[]").andExpect(jsonPath("$.requirements", hasSize(0)));
         assertThat(db.queryForObject("SELECT count(*) FROM requirement WHERE home_id = ?", Integer.class, homeA)).isZero();
     }
 
@@ -135,7 +139,81 @@ class StaffingApiTest {
     @Test
     void otherHomeDoesNotSeeTheList() throws Exception {
         save("[%s]".formatted(line(altbau, "FRUEH", 1, 2, null, null)));
-        mvc.perform(as(PDL_B, "PDL", get("/api/staffing-requirements"))).andExpect(jsonPath("$", hasSize(0)));
+        mvc.perform(as(PDL_B, "PDL", get("/api/staffing-requirements").param("date", "2026-12-01")))
+                .andExpect(jsonPath("$.requirements", hasSize(0)));
+    }
+
+    // ---- valid from (user decision 2026-11-27: old plans keep the numbers valid then) ----
+
+    @Test
+    void laterListEndsTheOneBefore() throws Exception {
+        save("[%s]".formatted(line(altbau, "FRUEH", 1, 2, null, null)));
+        saveFrom("2027-01-01", "[%s]".formatted(line(altbau, "FRUEH", 2, 3, null, null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.validFrom").value("2027-01-01"))
+                .andExpect(jsonPath("$.requirements[0].minHelfer").value(3));
+
+        listOn("2026-11-30").andExpect(jsonPath("$.validFrom").doesNotExist()).andExpect(jsonPath("$.requirements", hasSize(0)));
+        listOn("2026-12-31")
+                .andExpect(jsonPath("$.validFrom").value("2026-12-01"))
+                .andExpect(jsonPath("$.validTo").value("2026-12-31"))
+                .andExpect(jsonPath("$.requirements[0].minHelfer").value(2));
+        listOn("2027-01-01")
+                .andExpect(jsonPath("$.validFrom").value("2027-01-01"))
+                .andExpect(jsonPath("$.validTo").doesNotExist())
+                .andExpect(jsonPath("$.requirements[0].minHelfer").value(3));
+    }
+
+    @Test
+    void ruleCheckUsesTheListValidOnThePlanStart() throws Exception {
+        save("[%s]".formatted(line(altbau, "FRUEH", 0, 2, null, null)));
+        saveFrom("2027-01-01", "[%s]".formatted(line(altbau, "FRUEH", 0, 3, null, null)));
+        ruleCheck("2026-12-17", "2026-12-17")
+                .andExpect(jsonPath("$.violations[0].message").value("Do 17.12., Früh Altbau: 0 Helfer, mindestens 2"));
+        ruleCheck("2027-01-07", "2027-01-07")
+                .andExpect(jsonPath("$.violations[0].message").value("Do 07.01., Früh Altbau: 0 Helfer, mindestens 3"));
+        // before the first list: no staffing known, nothing reported
+        ruleCheck("2026-11-19", "2026-11-19").andExpect(jsonPath("$.violations", hasSize(0)));
+    }
+
+    @Test
+    void emptyListFromADateEndsTheStaffing() throws Exception {
+        save("[%s]".formatted(line(altbau, "FRUEH", 1, 2, null, null)));
+        saveFrom("2027-01-01", "[]")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.validFrom").value("2027-01-01"))
+                .andExpect(jsonPath("$.requirements", hasSize(0)));
+        listOn("2026-12-31").andExpect(jsonPath("$.validTo").value("2026-12-31")).andExpect(jsonPath("$.requirements", hasSize(1)));
+        listOn("2027-02-01").andExpect(jsonPath("$.validFrom").value("2027-01-01")).andExpect(jsonPath("$.requirements", hasSize(0)));
+        // the empty list counts as the latest change
+        saveFrom("2026-12-15", "[]").andExpect(status().isConflict());
+    }
+
+    @Test
+    void sameDateReplacesThatList() throws Exception {
+        save("[%s]".formatted(line(altbau, "FRUEH", 1, 2, null, null)));
+        saveFrom("2027-01-01", "[%s]".formatted(line(altbau, "FRUEH", 2, 3, null, null)));
+        saveFrom("2027-01-01", "[%s]".formatted(line(altbau, "FRUEH", 2, 4, null, null)))
+                .andExpect(jsonPath("$.requirements[0].minHelfer").value(4));
+        listOn("2026-12-31").andExpect(jsonPath("$.requirements[0].minHelfer").value(2));
+        assertThat(db.queryForObject("SELECT count(*) FROM requirement WHERE home_id = ?", Integer.class, homeA)).isEqualTo(2);
+    }
+
+    @Test
+    void earlierThanTheLatestListIsAConflict() throws Exception {
+        saveFrom("2027-01-01", "[%s]".formatted(line(altbau, "FRUEH", 1, 2, null, null)));
+        save("[%s]".formatted(line(altbau, "FRUEH", 1, 3, null, null)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Es gibt schon eine Besetzung ab 01.01.2027. Gültig ab darf nicht davor liegen."));
+    }
+
+    @Test
+    void validFromIsNeeded() throws Exception {
+        mvc.perform(as(PDL_A, "PDL", put("/api/staffing-requirements").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requirements\":[]}")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("validFrom"))
+                .andExpect(jsonPath("$.errors[0].message").value("Gültig ab fehlt"));
     }
 
     // ---- invalid ----
@@ -186,7 +264,7 @@ class StaffingApiTest {
     @Test
     void wblMayReadButNotChange() throws Exception {
         mvc.perform(as(WBL_A, "WBL", put("/api/staffing-requirements").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"requirements\":[]}")))
+                        .content("{\"validFrom\":\"2026-12-01\",\"requirements\":[]}")))
                 .andExpect(status().isForbidden());
     }
 
@@ -197,9 +275,23 @@ class StaffingApiTest {
                 .formatted(station == null ? "null" : "\"" + station + "\"", category, minFk, minHelfer, idealFk, idealHelfer);
     }
 
+    /** Saves from 01.12.2026. */
     private ResultActions save(String lines) throws Exception {
+        return saveFrom("2026-12-01", lines);
+    }
+
+    private ResultActions saveFrom(String validFrom, String lines) throws Exception {
         return mvc.perform(as(PDL_A, "PDL", put("/api/staffing-requirements").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"requirements\":" + lines + "}")));
+                .content("{\"validFrom\":\"" + validFrom + "\",\"requirements\":" + lines + "}")));
+    }
+
+    private ResultActions listOn(String date) throws Exception {
+        return mvc.perform(as(PDL_A, "PDL", get("/api/staffing-requirements").param("date", date)));
+    }
+
+    private ResultActions ruleCheck(String from, String to) throws Exception {
+        return mvc.perform(as(PDL_A, "PDL", post("/api/rule-check").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"from\":\"%s\",\"to\":\"%s\",\"assignments\":[]}".formatted(from, to))));
     }
 
     private static MockHttpServletRequestBuilder as(UUID user, String role, MockHttpServletRequestBuilder request) {

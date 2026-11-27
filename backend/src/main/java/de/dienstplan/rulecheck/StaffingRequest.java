@@ -1,5 +1,6 @@
 package de.dienstplan.rulecheck;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -7,8 +8,12 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
-/** The whole staffing list of the home; replaces the saved one. An empty list removes all lines. */
+/**
+ * The whole staffing list of the home from {@code validFrom} on; the list before it ends the day before.
+ * An empty list = no staffing from that day on.
+ */
 record StaffingRequest(
+        @NotNull(message = "Gültig ab fehlt") LocalDate validFrom,
         @NotNull(message = "Liste fehlt (leere Liste erlaubt)")
         List<@Valid @NotNull(message = "Zeile fehlt") Line> requirements) {
 

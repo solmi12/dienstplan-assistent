@@ -23,7 +23,8 @@ public class StationService {
 
     private static final String SELECT = """
             SELECT b.id, b.code, b.name, b.active,
-                   NOT EXISTS (SELECT 1 FROM requirement r WHERE r.building_id = b.id) AS staffing_missing
+                   NOT EXISTS (SELECT 1 FROM requirement r WHERE r.building_id = b.id
+                               AND (r.valid_to IS NULL OR r.valid_to >= CURRENT_DATE)) AS staffing_missing
             FROM building b WHERE b.home_id = ?""";
 
     private final JdbcTemplate jdbc;

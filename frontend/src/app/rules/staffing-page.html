@@ -1,28 +1,37 @@
 <app-rules-tabs />
 
 <header class="head rise-in">
-  <h1>Besetzung</h1>
-  <p class="intro">
-    Wie viele Fachkräfte und Helfer jeder Dienst pro Station braucht, jeden Tag gleich. Unter dem
-    <strong>Minimum</strong> ist ein harter Verstoß, unter <strong>Besser</strong> ein weicher. Eine
-    zusätzliche Fachkraft darf einen Helferplatz füllen.
-  </p>
+  <div>
+    <h1>Besetzung</h1>
+    <p class="intro">
+      Wie viele Fachkräfte und Helfer jeder Dienst pro Station braucht, jeden Tag gleich. Unter dem
+      <strong>Minimum</strong> ist ein harter Verstoß, unter <strong>Besser</strong> ein weicher. Eine
+      zusätzliche Fachkraft darf einen Helferplatz füllen.
+    </p>
+  </div>
+  <label class="date-field">
+    <span>Besetzung am</span>
+    <input type="date" [value]="date()" (change)="setDate($event)" />
+  </label>
 </header>
 
-@if (lines.isLoading() || buildings.isLoading()) {
+@if (list.isLoading() || buildings.isLoading()) {
   <p class="state" aria-busy="true">Besetzung wird geladen …</p>
 } @else if (forbidden()) {
   <section class="state rise-in" role="alert">
     <p class="state-title">Keine Berechtigung</p>
     <p>Die Besetzung sehen nur PDL und Wohnbereichsleitung.</p>
   </section>
-} @else if (lines.error() || buildings.error()) {
+} @else if (list.error() || buildings.error()) {
   <section class="state rise-in" role="alert">
     <p class="state-title">Die Besetzung konnte nicht geladen werden.</p>
     <p>Bitte prüfen Sie die Verbindung zum Server.</p>
-    <button type="button" (click)="lines.reload(); buildings.reload()">Erneut versuchen</button>
+    <button type="button" (click)="list.reload(); buildings.reload()">Erneut versuchen</button>
   </section>
 } @else {
+  <p class="period" [class.none]="!period()">
+    {{ period() || 'Für diesen Tag ist noch keine Besetzung gespeichert.' }}
+  </p>
   <p class="legend-note">Leere Zeile = für diesen Dienst noch nicht festgelegt (wird nicht geprüft).</p>
 
   @for (t of tables(); track t.id ?? 'all'; let i = $index) {
@@ -77,6 +86,20 @@
 
   @if (user.isPdl()) {
     <footer class="actions">
+      <label class="valid-from">
+        <span>Gültig ab</span>
+        <input
+          type="date"
+          [value]="validFrom()"
+          (change)="setValidFrom($event)"
+          [attr.aria-invalid]="!!validFromError()"
+          aria-describedby="valid-from-note"
+        />
+        @if (validFromError(); as e) {
+          <span class="error">{{ e }}</span>
+        }
+      </label>
+      <p class="hint" id="valid-from-note">Ältere Pläne werden weiter mit der damals gültigen Besetzung geprüft.</p>
       @if (serverError(); as e) {
         <p class="server-error" role="alert">{{ e }}</p>
       }

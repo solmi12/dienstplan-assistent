@@ -3,7 +3,47 @@
   max-width: 1000px;
 }
 .head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-4);
   margin-bottom: var(--s-4);
+}
+/* "Besetzung am" (view) and "Gültig ab" (save) */
+.date-field,
+.valid-from {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--c-text-muted);
+}
+input[type='date'] {
+  width: auto;
+  padding: var(--s-2) var(--s-3);
+  background: var(--c-surface);
+  font-size: 1rem;
+  text-align: left;
+}
+.valid-from .error {
+  max-width: 20rem;
+  margin: 0;
+}
+.period {
+  margin: 0 0 var(--s-1);
+  font-weight: 600;
+  &.none {
+    color: var(--c-text-muted);
+    font-weight: 400;
+  }
+}
+.hint {
+  flex: 1 1 14rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--c-text-muted);
 }
 h1 {
   font-size: 2rem;
@@ -160,7 +200,7 @@ input {
   td {
     padding: var(--s-1);
   }
-  input {
+  input:not([type='date']) {
     width: 3rem;
   }
   .actions {

@@ -91,8 +91,22 @@ class RuleSettingsRepository {
                 strengths.put(type, row.strength());
             }
         }
-        return settings.withRequirements(requirements(home)).withInactiveRules(inactive).withStrengths(strengths)
+        return settings.withRequirements(requirements(home, day)).withInactiveRules(inactive).withStrengths(strengths)
                 .withTemplateRules(templateRules.validOn(home, day).stream().map(TemplateRuleRepository::toRule).toList());
+    }
+
+    /** Weights of the soft rules valid on {@code day}: catalogue rules and template rules. */
+    RuleWeights weightsValidOn(UUID home, LocalDate day) {
+        Map<String, Integer> catalogue = new HashMap<>();
+        for (Row row : rowsValidOn(home, day).values()) {
+            if (row.type().kind == RuleType.Kind.RULE && row.strength() == Strength.SOFT && row.weight() != null) {
+                catalogue.put(row.type().name(), row.weight());
+            }
+        }
+        List<RuleWeights.TemplateWeight> templates = templateRules.validOn(home, day).stream()
+                .filter(r -> r.strength() == Strength.SOFT && r.weight() != null)
+                .map(r -> new RuleWeights.TemplateWeight(r.template().name(), r.employeeId(), r.weight())).toList();
+        return new RuleWeights(catalogue, templates);
     }
 
     private static double hoursOr(Row row, RuleType type) {
@@ -164,13 +178,15 @@ class RuleSettingsRepository {
                 rs.getObject("valid_from", LocalDate.class), rs.getObject("valid_to", LocalDate.class));
     }
 
-    private List<Requirement> requirements(UUID home) {
+    /** Staffing rows valid on {@code day} (the plan start): old plans keep their numbers. */
+    private List<Requirement> requirements(UUID home, LocalDate day) {
         return jdbc.query("""
                         SELECT building_id, category, min_fachkraft, min_helfer, ideal_fachkraft, ideal_helfer
-                        FROM requirement WHERE home_id = ?""",
+                        FROM requirement
+                        WHERE home_id = ? AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)""",
                 (rs, n) -> new Requirement(rs.getObject("building_id", UUID.class),
                         Category.valueOf(rs.getString("category")), rs.getInt("min_fachkraft"), rs.getInt("min_helfer"),
                         rs.getObject("ideal_fachkraft", Integer.class), rs.getObject("ideal_helfer", Integer.class)),
-                home);
+                home, day, day);
     }
 }

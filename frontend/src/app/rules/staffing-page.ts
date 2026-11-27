@@ -6,6 +6,8 @@ import { Building } from '../employees/employee';
 import { fieldErrors } from '../employees/employee-api';
 import { APP_SETTINGS } from '../settings';
 import { errorMessage } from '../shiftcodes/shift-code-api';
+import { todayIso } from '../shiftcodes/shift-code';
+import { germanDate } from './rule-setting-form-model';
 import { RulesTabs } from './rules-tabs';
 import {
   CELL_FIELDS,
@@ -13,18 +15,25 @@ import {
   GridErrors,
   STAFFING_SHIFTS,
   StaffingLine,
+  StaffingList,
+  StaffingSave,
   cellsOf,
+  firstOfNextMonth,
+  periodText,
   rowKey,
   sameGrid,
   stationTables,
   toGrid,
   toLines,
+  validFromError,
   validateGrid,
 } from './staffing';
 
 /**
  * Staffing per station and shift, same every day (GET/PUT /api/staffing-requirements).
- * PDL and WBL see it; the PDL types the numbers into the tables and saves the whole list.
+ * Lists are valid from a day on: the page shows the list of a chosen day; the PDL saves a whole new list
+ * from a "Gültig ab" day (the list before ends the day before, old plans keep their staffing).
+ * PDL and WBL see it; the PDL types the numbers into the tables.
  */
 @Component({
   selector: 'app-staffing-page',
@@ -45,16 +54,24 @@ export class StaffingPage {
     { field: 'idealHelfer', ideal: true, label: 'Besser Helfer' },
   ];
 
-  protected readonly lines = httpResource<StaffingLine[]>(() => this.url);
+  /** The day whose list is shown. */
+  protected readonly date = signal(todayIso());
+  protected readonly list = httpResource<StaffingList>(() => ({ url: this.url, params: { date: this.date() } }));
+  private readonly lines = computed(() => this.list.value()?.requirements ?? []);
+  /** "Gültig ab 01.12.2026 bis 31.12.2026"; '' = nothing saved for the day */
+  protected readonly period = computed(() => (this.list.value() ? periodText(this.list.value()!) : ''));
+  /** "Gültig ab" of the next save; suggested: the 1st of next month. */
+  protected readonly validFrom = signal(firstOfNextMonth(todayIso()));
+  protected readonly validFromError = signal('');
   protected readonly buildings = httpResource<Building[]>(() => ({
     url: `${this.settings.apiUrl}/buildings`,
     params: { includeInactive: 'true' },
   }));
-  protected readonly forbidden = computed(() => (this.lines.error() as { status?: number })?.status === 403);
+  protected readonly forbidden = computed(() => (this.list.error() as { status?: number })?.status === 403);
 
-  protected readonly tables = computed(() => stationTables(this.buildings.value() ?? [], this.lines.value() ?? []));
-  /** As saved on the server. */
-  private readonly saved = computed(() => toGrid(this.lines.value() ?? []));
+  protected readonly tables = computed(() => stationTables(this.buildings.value() ?? [], this.lines()));
+  /** As saved on the server for the shown day. */
+  private readonly saved = computed(() => toGrid(this.lines()));
   /** What the PDL is typing; starts again from the server after every load. */
   protected readonly draft = linkedSignal(() => this.saved());
   protected readonly dirty = computed(() => !sameGrid(this.draft(), this.saved()));
@@ -80,29 +97,47 @@ export class StaffingPage {
     this.draft.update((grid) => ({ ...grid, [key]: { ...cellsOf(grid, key), [field]: value } }));
   }
 
+  protected setDate(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    if (value) this.date.set(value);
+  }
+
+  protected setValidFrom(event: Event): void {
+    this.validFrom.set((event.target as HTMLInputElement).value);
+    this.validFromError.set('');
+  }
+
   protected discard(): void {
     this.draft.set(this.saved());
     this.errors.set({});
     this.serverError.set('');
+    this.validFromError.set('');
   }
 
   protected async save(): Promise<void> {
     const errors = validateGrid(this.draft());
+    const validFrom = this.validFrom();
     this.errors.set(errors);
+    this.validFromError.set(validFrom ? '' : 'Gültig ab fehlt');
     this.serverError.set('');
-    if (Object.keys(errors).length > 0) {
+    if (Object.keys(errors).length > 0 || !validFrom) {
       this.serverError.set('Bitte die markierten Felder prüfen.');
       return;
     }
-    const requirements = toLines(this.draft(), this.tables());
+    const body: StaffingSave = { validFrom, requirements: toLines(this.draft(), this.tables()) };
     this.busy.set(true);
     try {
-      await firstValueFrom(this.http.put<StaffingLine[]>(this.url, { requirements }));
-      this.lines.reload();
-      this.showNotice('Besetzung gespeichert');
+      await firstValueFrom(this.http.put<StaffingList>(this.url, body));
+      // show the list just saved: it starts on validFrom
+      if (this.date() === validFrom) this.list.reload();
+      else this.date.set(validFrom);
+      this.showNotice(`Besetzung ab ${germanDate(validFrom)} gespeichert`);
     } catch (error) {
-      this.errors.set(serverGridErrors(error, requirements));
-      this.serverError.set(errorMessage(error));
+      this.errors.set(serverGridErrors(error, body.requirements));
+      const atDate = validFromError(error);
+      this.validFromError.set(atDate);
+      // a 409 is only about the date: its text stands at "Gültig ab", the bar only points there
+      this.serverError.set(atDate && fieldErrors(error).length === 0 ? 'Bitte „Gültig ab“ prüfen.' : errorMessage(error));
     } finally {
       this.busy.set(false);
     }
