@@ -21,9 +21,21 @@ import org.springframework.web.bind.annotation.RestController;
 class RuleSettingsController {
 
     private final RuleSettingsService service;
+    private final ImportSuggestionService suggestions;
 
-    RuleSettingsController(RuleSettingsService service) {
+    RuleSettingsController(RuleSettingsService service, ImportSuggestionService suggestions) {
         this.service = service;
+        this.suggestions = suggestions;
+    }
+
+    /**
+     * Suggestion for minShifts of PREFERENCE_LEARNING from all imported months (average care shifts per
+     * person and month, rounded down). Saves nothing; the PDL confirms with PUT /PREFERENCE_LEARNING.
+     */
+    @GetMapping("/PREFERENCE_LEARNING/suggestion")
+    @PreAuthorize("hasAnyRole('PDL', 'WBL')")
+    ImportSuggestionService.MinShiftsSuggestionDto minShiftsSuggestion() {
+        return suggestions.minShifts();
     }
 
     /** Every rule type as valid on {@code date} (default: today); defaults where nothing is saved. */

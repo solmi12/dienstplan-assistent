@@ -98,6 +98,18 @@ public class RuleCheckService {
                         v.date(), v.employeeId(), v.buildingId(), v.message(), v.hint())).toList());
     }
 
+    /**
+     * The current home's employees, codes, stations, settings and weights valid on {@code day}, for
+     * modules that run the rules themselves (Ersatz finden).
+     */
+    @Transactional(readOnly = true)
+    public HomeRules homeRules(LocalDate day) {
+        UUID home = TenantContext.currentHome()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
+        return new HomeRules(buildings(home), employees(home), shiftCodes(home), settings.validOn(home, day),
+                settings.weightsValidOn(home, day));
+    }
+
     private List<Building> buildings(UUID home) {
         return jdbc.query("SELECT id, code, name FROM building WHERE home_id = ? ORDER BY code",
                 (rs, n) -> new Building(rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("name")), home);

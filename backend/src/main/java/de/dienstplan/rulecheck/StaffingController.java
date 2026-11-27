@@ -19,9 +19,21 @@ import org.springframework.web.bind.annotation.RestController;
 class StaffingController {
 
     private final StaffingService service;
+    private final ImportSuggestionService suggestions;
 
-    StaffingController(StaffingService service) {
+    StaffingController(StaffingService service, ImportSuggestionService suggestions) {
         this.service = service;
+        this.suggestions = suggestions;
+    }
+
+    /**
+     * Suggestion from all imported months for the whole home: minimum = lowest, "better" = highest count
+     * seen per shift. Saves nothing; the PDL confirms with PUT.
+     */
+    @GetMapping("/suggestion")
+    @PreAuthorize("hasAnyRole('PDL', 'WBL')")
+    ImportSuggestionService.StaffingSuggestionDto suggestion() {
+        return suggestions.staffing();
     }
 
     /** The list valid on {@code date} (default: today); lines sorted by station (all-stations lines last), shift. */

@@ -80,6 +80,12 @@ Full spec: docs/project-plan.pdf
     hard, IDEAL_STAFF soft (weight to be set by PDL). V14 requirement.valid_from/valid_to (existing rows from
     2000-01-01 = unchanged behaviour). Rule check uses the list valid on the plan start; station staffingMissing
     = no line valid today or later. Frontend staffing page: view any day, save from "Gültig ab".
+    Suggestions from imports (read-only; the PDL confirms via the normal PUTs): GET
+    /api/staffing-requirements/suggestion -> {months, requirements[]} for the whole home (buildingId null), per
+    shift min = lowest, better = highest count seen over every day of all imported months (latest CHOSEN schedule
+    per month), counted like the staffing rules (rules.StaffCount, shared with StaffingRule).
+    GET /api/rule-settings/PREFERENCE_LEARNING/suggestion -> {months, minShifts} = average care shifts per person
+    and imported month (only person-months with care shifts), rounded down.
     M2 hard rules all done. Later: "locked cell was changed" needs stored plans (M5/M6).
   - WEEKENDS (rules.WeekendsRule, user decision 2026-11-27): per care worker (FACHKRAFT/HELFER/AZUBI) and month at
     least minFreeWeekends free and minWorkedWeekends worked weekends, default 1/1, HARD, params JSON in rule.params
