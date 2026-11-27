@@ -73,28 +73,25 @@ class ImportPreviewService {
         }
 
         YearMonth month = read.month();
-        boolean manual = hasManualEntries(home, month);
-        if (manual) {
-            List<ProblemDto> withManual = new ArrayList<>(problems);
-            withManual.add(new ProblemDto("ERROR", null, manualEntriesMessage(month)));
-            problems = List.copyOf(withManual);
-        }
         List<Question> questions = new ArrayList<>();
         if (monthImportedBefore(home, month)) {
             questions.add(new Question("month-exists", QuestionType.MONTH_EXISTS,
                     "%s wurde schon importiert. Ersetzen?".formatted(monthName(month)),
-                    null, null, null, null, null, null, null, null));
+                    null, null, null, null, null, null, null, null, null));
         }
 
         NameMatcher names = new NameMatcher(employees(home));
         Map<UUID, ContractDto> contracts = contractsOn(home, month.atDay(1));
         List<PersonPreview> people = new ArrayList<>();
+        Map<UUID, Map<LocalDate, AppEntry>> appEntries = appEntries(home, month);
         for (Person person : read.people()) {
-            people.add(person(person, names.match(person.name()), contracts, questions));
+            NameMatcher.Match match = names.match(person.name());
+            people.add(person(person, match, contracts, questions));
+            conflictQuestions(person, match, appEntries, questions);
         }
         codeQuestions(home, month, read.people(), questions);
 
-        return new ImportPreview(month.toString(), read.holidays(), people, questions, problems, !read.hasErrors() && !manual);
+        return new ImportPreview(month.toString(), read.holidays(), people, questions, problems, !read.hasErrors());
     }
 
     // ---- people ----
@@ -113,14 +110,14 @@ class ImportPreviewService {
                 if (!known.active()) {
                     questions.add(new Question("person:" + key, QuestionType.INACTIVE_PERSON,
                             "%s ist in der App deaktiviert. Wieder aktivieren?".formatted(p.name()),
-                            p.row(), p.name(), null, candidates(match, contracts, fromFile), null, null, null, null));
+                            p.row(), p.name(), null, candidates(match, contracts, fromFile), null, null, null, null, null));
                 }
                 ContractDto current = contracts.get(known.id());
                 if (fromFile != null && current != null && !sameContract(current, fromFile)) {
                     questions.add(new Question("contract:" + key, QuestionType.CONTRACT_CHANGED,
                             "%s: In der App steht %s, in der Datei %s. Datei übernehmen?"
                                     .formatted(p.name(), german(current), p.contractText()),
-                            p.row(), p.name(), null, null, p.contractText(), current, null, null));
+                            p.row(), p.name(), null, null, p.contractText(), current, null, null, null));
                 }
             }
             case SIMILAR -> {
@@ -128,14 +125,14 @@ class ImportPreviewService {
                 String others = String.join(" oder ", match.candidates().stream().map(Known::name).toList());
                 questions.add(new Question("person:" + key, QuestionType.SIMILAR_PERSON,
                         "Ist „%s“ dieselbe Person wie %s? Sonst wird sie neu angelegt.".formatted(p.name(), others),
-                        p.row(), p.name(), p.title(), candidates(match, contracts, fromFile), null, null, null, null));
+                        p.row(), p.name(), p.title(), candidates(match, contracts, fromFile), null, null, null, null, null));
             }
             default -> {
                 kind = Match.NEW;
                 questions.add(new Question("person:" + key, QuestionType.NEW_PERSON,
                         "Neue Person „%s“%s: anlegen? Bitte die Gruppe wählen (Fachkraft, Helfer, …) oder später festlegen."
                                 .formatted(p.name(), p.title() == null ? "" : " (" + p.title() + ")"),
-                        p.row(), p.name(), p.title(), null, null, null, null, null));
+                        p.row(), p.name(), p.title(), null, null, null, null, null, null));
             }
         }
         boolean needsContract = fromFile == null && (employeeId == null || !contracts.containsKey(employeeId));
@@ -145,7 +142,7 @@ class ImportPreviewService {
                             ? "%s: Vertragsstunden fehlen in der Datei. Wie viele Stunden pro Woche oder Jahr?"
                             : "%s: Vertrag „" + p.contractText() + "“ nicht verstanden. Wie viele Stunden pro Woche oder Jahr?")
                             .formatted(p.name()),
-                    p.row(), p.name(), null, null, p.contractText(), null, null, null));
+                    p.row(), p.name(), null, null, p.contractText(), null, null, null, null));
         }
         List<DayDto> days = p.days().stream().map(d -> new DayDto(d.date(), d.code(), d.marks(), d.cell())).toList();
         return new PersonPreview(p.row(), p.name(), p.title(), p.contractText(), fromFile, p.soll(), p.saldoVm(),
@@ -210,7 +207,7 @@ class ImportPreviewService {
     }
 
     private static Question codeQuestion(String id, QuestionType type, String text, String code, List<String> cells) {
-        return new Question(id, type, text, null, null, null, null, null, null, code, List.copyOf(cells));
+        return new Question(id, type, text, null, null, null, null, null, null, code, List.copyOf(cells), null);
     }
 
     // ---- database ----
@@ -232,20 +229,58 @@ class ImportPreviewService {
         return result;
     }
 
-    /**
-     * Entries the PDL made in the app (source MANUAL, e.g. Urlaub, Wunschfrei) in the month's plan. Until the
-     * import can merge them (next step), such a month is not imported: "Ersetzen" would delete them.
-     */
-    boolean hasManualEntries(UUID home, YearMonth month) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM schedule s JOIN assignment a ON a.schedule_id = s.id
-                               WHERE s.home_id = ? AND s.month = ? AND a.source = 'MANUAL')""",
-                Boolean.class, home, month.atDay(1)));
+    /** An entry the PDL made in the app (source MANUAL) in the month's plan. */
+    record AppEntry(String code, String label) {
     }
 
-    static String manualEntriesMessage(YearMonth month) {
-        return "Im Plan für %s gibt es schon Einträge aus der App (z. B. Urlaub, Wunschfrei). Die Datei kann noch nicht dazugeladen werden, sonst gingen diese Einträge verloren."
-                .formatted(monthName(month));
+    /** MANUAL entries of the month's plan (latest CHOSEN or PLANNING schedule), per employee and day. */
+    Map<UUID, Map<LocalDate, AppEntry>> appEntries(UUID home, YearMonth month) {
+        Map<UUID, Map<LocalDate, AppEntry>> result = new HashMap<>();
+        jdbc.query(APP_ENTRIES, rs -> {
+            result.computeIfAbsent(rs.getObject("employee_id", UUID.class), id -> new HashMap<>())
+                    .put(rs.getObject("date", LocalDate.class), new AppEntry(rs.getString("code"), rs.getString("label")));
+        }, home, month.atDay(1));
+        return result;
+    }
+
+    private static final String APP_ENTRIES = """
+            SELECT a.employee_id, a.date, c.code, c.label
+            FROM assignment a JOIN shift_code c ON c.id = a.shift_code_id
+            WHERE a.source = 'MANUAL' AND a.schedule_id = (
+                SELECT id FROM schedule WHERE home_id = ? AND month = ? AND status IN ('CHOSEN', 'PLANNING')
+                ORDER BY created_at DESC LIMIT 1)""";
+
+    /**
+     * One ENTRY_CONFLICT per cell where the file has a code and the employee has a different app entry that
+     * day (user decision 2026-11-28). KNOWN: the employee; SIMILAR: each candidate. Same code = no question.
+     */
+    private static void conflictQuestions(Person p, NameMatcher.Match match, Map<UUID, Map<LocalDate, AppEntry>> appEntries,
+                                          List<Question> questions) {
+        if (match.kind() == NameMatcher.Kind.NEW) {
+            return;
+        }
+        for (Known employee : match.candidates()) {
+            Map<LocalDate, AppEntry> own = appEntries.getOrDefault(employee.id(), Map.of());
+            for (var day : p.days()) {
+                AppEntry app = own.get(day.date());
+                if (day.code() == null || app == null || app.code().equalsIgnoreCase(day.code())) {
+                    continue;
+                }
+                questions.add(new Question("entry:%d:%s:%s".formatted(p.row(), day.date(), employee.id()), QuestionType.ENTRY_CONFLICT,
+                        "%s am %s: in der App %s (%s), in der Datei %s. Was soll gelten?".formatted(employee.name(),
+                                dayText(day.date()), app.code(), app.label(), day.code()),
+                        p.row(), p.name(), null, null, null, null, day.code(), List.of(day.cell()),
+                        new ImportPreview.EntryConflict(employee.id(), employee.name(), day.date(), app.code(), app.label(),
+                                day.code(), "KEEP_APP")));
+            }
+        }
+    }
+
+    private static final String[] WEEKDAYS = {"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"};
+
+    /** "Mi 03.02." */
+    private static String dayText(LocalDate date) {
+        return "%s %02d.%02d.".formatted(WEEKDAYS[date.getDayOfWeek().getValue() - 1], date.getDayOfMonth(), date.getMonthValue());
     }
 
     private boolean monthImportedBefore(UUID home, YearMonth month) {
@@ -258,7 +293,7 @@ class ImportPreviewService {
     // ---- small helpers ----
 
     private static Question question(String id, QuestionType type, String text) {
-        return new Question(id, type, text, null, null, null, null, null, null, null, null);
+        return new Question(id, type, text, null, null, null, null, null, null, null, null, null);
     }
 
     private static ContractDto contract(Contract c) {

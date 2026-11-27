@@ -90,7 +90,8 @@ class ImportService {
             QuestionType.CONTRACT_CHANGED, List.of("TAKE_FILE", "KEEP"),
             QuestionType.UNKNOWN_CODE, List.of("DEFINE", "SKIP"),
             QuestionType.UNKNOWN_MARK, List.of("CREATE_STATION", "IGNORE"),
-            QuestionType.INACTIVE_STATION, List.of("ACTIVATE", "IGNORE"));
+            QuestionType.INACTIVE_STATION, List.of("ACTIVATE", "IGNORE"),
+            QuestionType.ENTRY_CONFLICT, List.of("KEEP_APP", "TAKE_FILE"));
 
     private static final String HOURS = "\\d{1,4}(\\.\\d{1,2})?";
     private static final String CODE_HOURS = "\\d{1,2}(\\.\\d{1,2})?";
@@ -141,10 +142,6 @@ class ImportService {
         if (preview.month() == null) {
             throw new FieldProblemException("month", "In der Datei steht kein Monat. Bitte den Monat angeben.");
         }
-        if (previews.hasManualEntries(home, YearMonth.parse(preview.month()))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    ImportPreviewService.manualEntriesMessage(YearMonth.parse(preview.month())));
-        }
         if (!preview.canImport()) {
             String first = preview.problems().stream().filter(p -> "ERROR".equals(p.level()))
                     .map(ImportPreview.ProblemDto::message).findFirst().orElse("");
@@ -159,7 +156,9 @@ class ImportService {
         Map<String, Answer> byId = answersById(answers, questions, problems);
         for (Question q : questions.values()) {
             boolean contractQuestion = q.type() == QuestionType.CONTRACT_MISSING || q.type() == QuestionType.CONTRACT_CHANGED;
-            if (q.type() != QuestionType.MONTH_MISSING && !contractQuestion && !byId.containsKey(q.id())) {
+            // ENTRY_CONFLICT: needed only for the employee the person ends up as (checked with the people below)
+            if (q.type() != QuestionType.MONTH_MISSING && q.type() != QuestionType.ENTRY_CONFLICT && !contractQuestion
+                    && !byId.containsKey(q.id())) {
                 problems.add(new Problem(q.id(), subject(q) + ": Antwort fehlt"));
             }
         }
@@ -237,6 +236,29 @@ class ImportService {
             }
         }
 
+        // file cells that differ from app entries: the answer of the employee the person ends up as
+        Map<Integer, PersonPlan> planOfRow = new HashMap<>();
+        people.forEach(plan -> planOfRow.put(plan.person().row(), plan));
+        Map<List<Object>, String> conflictAnswers = new HashMap<>();
+        for (Question q : questions.values()) {
+            if (q.type() != QuestionType.ENTRY_CONFLICT) {
+                continue;
+            }
+            Answer a = byId.get(q.id());
+            if (a != null && !fits(q, a, problems)) {
+                continue;
+            }
+            PersonPlan plan = planOfRow.get(q.row());
+            if (plan == null || !q.conflict().employeeId().equals(plan.employeeId())) {
+                continue; // skipped, created new, or matched to another candidate
+            }
+            if (a == null) {
+                problems.add(new Problem(q.id(), subject(q) + ": Antwort fehlt"));
+            } else {
+                conflictAnswers.put(List.of(plan.employeeId(), q.conflict().date()), a.action());
+            }
+        }
+
         if (!problems.isEmpty()) {
             throw new FieldProblemsException(problems);
         }
@@ -284,14 +306,29 @@ class ImportService {
             employeeOfRow.put(plan.person().row(), employeeId);
         }
 
-        // the month (an empty plan the PDL opened in the app gives way to the import)
-        jdbc.update("""
-                DELETE FROM schedule s WHERE s.home_id = ? AND s.month = ? AND s.status = 'PLANNING'
-                  AND NOT EXISTS (SELECT 1 FROM assignment a WHERE a.schedule_id = s.id)""", home, first);
-        UUID schedule = jdbc.queryForObject(
-                "INSERT INTO schedule (home_id, month, status) VALUES (?, ?, 'CHOSEN') RETURNING id", UUID.class, home, first);
+        // the month: into the month's plan if there is one (e.g. opened in the app with Urlaub), which becomes
+        // CHOSEN; else a new plan. Entries the PDL made in the app stay unless she chose the file's cell.
+        UUID existing = jdbc.query("""
+                        SELECT id FROM schedule WHERE home_id = ? AND month = ? AND status IN ('CHOSEN', 'PLANNING')
+                        ORDER BY created_at DESC LIMIT 1""", (rs, n) -> rs.getObject("id", UUID.class), home, first)
+                .stream().findFirst().orElse(null);
+        UUID schedule;
+        if (existing == null) {
+            schedule = jdbc.queryForObject(
+                    "INSERT INTO schedule (home_id, month, status) VALUES (?, ?, 'CHOSEN') RETURNING id", UUID.class, home, first);
+        } else {
+            schedule = existing;
+            jdbc.update("UPDATE schedule SET status = 'CHOSEN' WHERE id = ?", schedule);
+        }
+        Map<List<Object>, String> appEntries = new HashMap<>();
+        jdbc.query("""
+                SELECT a.employee_id, a.date, c.code FROM assignment a JOIN shift_code c ON c.id = a.shift_code_id
+                WHERE a.schedule_id = ? AND a.source = 'MANUAL'""", rs -> {
+            appEntries.put(List.of(rs.getObject("employee_id", UUID.class), rs.getObject("date", LocalDate.class)),
+                    rs.getString("code"));
+        }, schedule);
+        List<ImportResult.KeptAppEntry> kept = new ArrayList<>();
         Map<String, List<CodeVersion>> versions = codeVersions(home);
-        List<RuleCheckRequest.Entry> entries = new ArrayList<>();
         List<SkippedCell> skippedCells = new ArrayList<>();
         List<Object[]> rows = new ArrayList<>();
         for (PersonPlan plan : people) {
@@ -305,25 +342,43 @@ class ImportService {
                     skippedCells.add(new SkippedCell(day.cell(), day.code(), plan.person().name()));
                     continue;
                 }
+                String app = appEntries.get(List.of(employeeId, day.date()));
+                if (app != null) {
+                    boolean same = app.equalsIgnoreCase(day.code());
+                    if (same || !"TAKE_FILE".equals(conflictAnswers.get(List.of(employeeId, day.date())))) {
+                        if (!same) {
+                            kept.add(new ImportResult.KeptAppEntry(day.cell(), plan.person().name(), day.date(), app, day.code()));
+                        }
+                        continue; // the app entry stays as the PDL made it
+                    }
+                }
                 UUID station = day.marks().stream().map(m -> stationIds.get(lower(m)))
                         .filter(java.util.Objects::nonNull).findFirst().orElse(null);
                 rows.add(new Object[] {home, schedule, employeeId, day.date(), version.id(), station, version.locked()});
-                entries.add(new RuleCheckRequest.Entry(employeeId, day.date(), version.id(), station));
             }
             saveBalance(home, employeeId, first, plan.person());
         }
+        // TAKE_FILE replaces the app entry of that day
         jdbc.batchUpdate("""
                 INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'IMPORT')""", rows);
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'IMPORT')
+                ON CONFLICT (schedule_id, employee_id, date) DO UPDATE
+                SET shift_code_id = EXCLUDED.shift_code_id, building_id = EXCLUDED.building_id,
+                    locked = EXCLUDED.locked, source = 'IMPORT'""", rows);
 
         ImportResult.Created created = new ImportResult.Created(createdEmployees, createdStations, createdCodes);
         ImportResult.Skipped skipped = new ImportResult.Skipped(skippedPeople, skippedCells);
         audit.record("IMPORT", "schedule", schedule, null, Map.of("month", month.toString(),
-                "assignments", rows.size(), "created", created, "skipped", skipped));
+                "assignments", rows.size(), "keptAppEntries", kept.size(), "created", created, "skipped", skipped));
 
         List<ImportResult.PreferenceSuggestion> suggestions = learnPreferences(home);
+        // the whole month, the kept app entries included
+        List<RuleCheckRequest.Entry> entries = jdbc.query(
+                "SELECT employee_id, date, shift_code_id, building_id FROM assignment WHERE schedule_id = ?",
+                (rs, n) -> new RuleCheckRequest.Entry(rs.getObject("employee_id", UUID.class), rs.getObject("date", LocalDate.class),
+                        rs.getObject("shift_code_id", UUID.class), rs.getObject("building_id", UUID.class)), schedule);
         RuleCheckResponse check = ruleCheck.check(new RuleCheckRequest(first, month.atEndOfMonth(), entries));
-        return new ImportResult(schedule, month.toString(), created, skipped, suggestions, check);
+        return new ImportResult(schedule, month.toString(), created, skipped, kept, suggestions, check);
     }
 
     // ---- "kann nur" / "lieber" ----
@@ -621,12 +676,17 @@ class ImportService {
         }
     }
 
-    /** "Ersetzen": the month's imported plan and balances go; the new import takes their place. */
+    /**
+     * "Ersetzen": the month's imported entries and balances go; entries the PDL made in the app (MANUAL) stay.
+     * Plans of the month left without any entry are removed (the import then starts a new one).
+     */
     private void removeImportedMonth(UUID home, LocalDate first) {
         jdbc.update("""
+                DELETE FROM assignment a USING schedule s
+                WHERE a.schedule_id = s.id AND s.home_id = ? AND s.month = ? AND a.source <> 'MANUAL'""", home, first);
+        jdbc.update("""
                 DELETE FROM schedule s WHERE s.home_id = ? AND s.month = ?
-                  AND EXISTS (SELECT 1 FROM assignment a WHERE a.schedule_id = s.id AND a.source = 'IMPORT')""",
-                home, first);
+                  AND NOT EXISTS (SELECT 1 FROM assignment a WHERE a.schedule_id = s.id)""", home, first);
         jdbc.update("DELETE FROM month_balance WHERE home_id = ? AND month = ?", home, first);
     }
 
@@ -685,6 +745,8 @@ class ImportService {
             case UNKNOWN_CODE -> "Dienstcode „%s“".formatted(q.code());
             case UNKNOWN_MARK, INACTIVE_STATION -> "„%s“".formatted(q.code());
             case MONTH_EXISTS, MONTH_MISSING -> "Monat";
+            case ENTRY_CONFLICT -> "%s am %02d.%02d.%d".formatted(q.conflict().employeeName(), q.conflict().date().getDayOfMonth(),
+                    q.conflict().date().getMonthValue(), q.conflict().date().getYear());
             default -> q.name();
         };
     }

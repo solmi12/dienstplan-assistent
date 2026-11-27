@@ -277,26 +277,105 @@ class ImportApiTest {
         assertThat(db.queryForList("SELECT status FROM schedule WHERE home_id = ?", String.class, homeA)).containsExactly("CHOSEN");
     }
 
-    @Test
-    void monthWithEntriesFromTheAppIsNotImportedYet() throws Exception {
+    /** A month the PDL opened in the app: Anna has Urlaub on 01.02. (the file says F6) and X on 05.02. (file empty). */
+    private UUID planningWithAppEntries() {
         UUID planning = db.queryForObject("INSERT INTO schedule (home_id, month, status) VALUES (?, DATE '2027-02-01', 'PLANNING') RETURNING id",
                 UUID.class, homeA);
+        UUID urlaub = db.queryForObject("""
+                INSERT INTO shift_code (home_id, code, label, category, kind, start_time, end_time, counts_for_care, locked, blocks_day, active, valid_from)
+                VALUES (?, 'UR', 'Urlaub Test', 'ABWESEND', 'MAIN', '08:00', '08:00', false, true, true, true, DATE '2000-01-01') RETURNING id""",
+                UUID.class, homeA);
         UUID frei = db.queryForObject("SELECT id FROM shift_code WHERE home_id = ? AND code = 'X'", UUID.class, homeA);
-        db.update("""
-                INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, locked, source)
-                VALUES (?, ?, ?, DATE '2027-02-03', ?, false, 'MANUAL')""", homeA, planning, anna, frei);
-        String message = "Im Plan für Februar 2027 gibt es schon Einträge aus der App (z. B. Urlaub, Wunschfrei). "
-                + "Die Datei kann noch nicht dazugeladen werden, sonst gingen diese Einträge verloren.";
+        String entry = "INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, locked, source) VALUES (?, ?, ?, ?::date, ?, ?, 'MANUAL')";
+        db.update(entry, homeA, planning, anna, "2027-02-01", urlaub, true);
+        db.update(entry, homeA, planning, anna, "2027-02-05", frei, false);
+        return planning;
+    }
+
+    private String conflictId() {
+        return "entry:6:2027-02-01:" + anna;
+    }
+
+    private String allAnswersAnd(String extra) {
+        return ALL_ANSWERS.substring(0, ALL_ANSWERS.lastIndexOf(']')) + ", " + extra + "]}";
+    }
+
+    @Test
+    void previewAsksWhenTheFileDiffersFromAnAppEntry() throws Exception {
+        planningWithAppEntries();
 
         mvc.perform(multipart("/api/imports/preview").file(xlsx(februaryPlan())).with(pdl()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.canImport").value(false))
-                .andExpect(jsonPath("$.problems[?(@.level == 'ERROR')].message", contains(message)));
-        importMonth(februaryPlan(), ALL_ANSWERS)
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value(message));
+                .andExpect(jsonPath("$.canImport").value(true))
+                .andExpect(jsonPath("$.questions[?(@.type == 'ENTRY_CONFLICT')].id", contains(conflictId())))
+                .andExpect(jsonPath("$.questions[?(@.type == 'ENTRY_CONFLICT')].text", contains(
+                        "Müller, Anna am Mo 01.02.: in der App UR (Urlaub Test), in der Datei F6. Was soll gelten?")))
+                .andExpect(jsonPath("$.questions[?(@.type == 'ENTRY_CONFLICT')].conflict.employeeId", contains(anna.toString())))
+                .andExpect(jsonPath("$.questions[?(@.type == 'ENTRY_CONFLICT')].conflict.date", contains("2027-02-01")))
+                .andExpect(jsonPath("$.questions[?(@.type == 'ENTRY_CONFLICT')].conflict.appCode", contains("UR")))
+                .andExpect(jsonPath("$.questions[?(@.type == 'ENTRY_CONFLICT')].conflict.fileCode", contains("F6")))
+                .andExpect(jsonPath("$.questions[?(@.type == 'ENTRY_CONFLICT')].conflict.recommended", contains("KEEP_APP")))
+                .andExpect(jsonPath("$.questions[?(@.type == 'ENTRY_CONFLICT')].row", contains(6)));
 
-        assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE home_id = ?", Integer.class, homeA)).isEqualTo(1);
+        importMonth(februaryPlan(), ALL_ANSWERS)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", contains(conflictId())))
+                .andExpect(jsonPath("$.errors[0].message").value("Müller, Anna am 01.02.2027: Antwort fehlt"));
+    }
+
+    @Test
+    void keepAppLeavesTheAppEntriesAndTheMonthBecomesImported() throws Exception {
+        UUID planning = planningWithAppEntries();
+
+        importMonth(februaryPlan(), allAnswersAnd("{\"questionId\": \"" + conflictId() + "\", \"action\": \"KEEP_APP\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.scheduleId").value(planning.toString()))
+                .andExpect(jsonPath("$.keptAppEntries", hasSize(1)))
+                .andExpect(jsonPath("$.keptAppEntries[0].name").value("Müller, Anna"))
+                .andExpect(jsonPath("$.keptAppEntries[0].date").value("2027-02-01"))
+                .andExpect(jsonPath("$.keptAppEntries[0].appCode").value("UR"))
+                .andExpect(jsonPath("$.keptAppEntries[0].fileCode").value("F6"));
+
+        assertThat(db.queryForList("SELECT status FROM schedule WHERE home_id = ?", String.class, homeA)).containsExactly("CHOSEN");
+        assertThat(entryOf(anna, "2027-02-01")).isEqualTo("UR MANUAL");
+        assertThat(entryOf(anna, "2027-02-05")).isEqualTo("X MANUAL");   // file empty that day: kept, no question
+        assertThat(entryOf(anna, "2027-02-02")).isEqualTo("F9 IMPORT");  // the rest comes from the file
+    }
+
+    @Test
+    void takeFileReplacesTheAppEntry() throws Exception {
+        planningWithAppEntries();
+
+        importMonth(februaryPlan(), allAnswersAnd("{\"questionId\": \"" + conflictId() + "\", \"action\": \"TAKE_FILE\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.keptAppEntries", hasSize(0)));
+
+        assertThat(entryOf(anna, "2027-02-01")).isEqualTo("F6 IMPORT");
+        assertThat(entryOf(anna, "2027-02-05")).isEqualTo("X MANUAL");
+    }
+
+    @Test
+    void replacingAnImportedMonthKeepsTheAppEntries() throws Exception {
+        planningWithAppEntries();
+        String keep = "{\"questionId\": \"" + conflictId() + "\", \"action\": \"KEEP_APP\"}";
+        importMonth(februaryPlan(), allAnswersAnd(keep)).andExpect(status().isCreated());
+
+        importMonth(februaryPlan(), """
+                {"answers": [{"questionId": "month-exists", "action": "REPLACE"},
+                             {"questionId": "code:ALT", "action": "SKIP"}, %s]}""".formatted(keep))
+                .andExpect(status().isCreated());
+
+        assertThat(db.queryForObject("SELECT count(*) FROM schedule WHERE home_id = ?", Integer.class, homeA)).isEqualTo(1);
+        assertThat(entryOf(anna, "2027-02-01")).isEqualTo("UR MANUAL");
+        assertThat(entryOf(anna, "2027-02-05")).isEqualTo("X MANUAL");
+        assertThat(entryOf(anna, "2027-02-02")).isEqualTo("F9 IMPORT");
+    }
+
+    /** "code source" of the person's entry that day. */
+    private String entryOf(UUID employee, String date) {
+        return db.queryForObject("""
+                SELECT c.code || ' ' || a.source FROM assignment a JOIN shift_code c ON c.id = a.shift_code_id
+                WHERE a.employee_id = ? AND a.date = ?::date""", String.class, employee, date);
     }
 
     /** Thomas: Früh 14, Spät 2, Nacht 2, Geteilt 2 = Früh 70 %; "kann nur" would need all four -> "lieber Früh". */

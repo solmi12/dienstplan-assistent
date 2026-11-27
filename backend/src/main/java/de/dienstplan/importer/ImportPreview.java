@@ -75,18 +75,39 @@ public record ImportPreview(String month, List<LocalDate> holidays, List<PersonP
         /** Mark that is no station and no code. Fields: code, cells. Answer: new station (name), or ignore. */
         UNKNOWN_MARK,
         /** Mark is a deactivated station. Fields: code, cells. Answer: activate or ignore. */
-        INACTIVE_STATION
+        INACTIVE_STATION,
+        /**
+         * The file's cell differs from an entry the PDL made in the app (source MANUAL, e.g. Urlaub) for that
+         * employee and day. Fields: row, name (as in the file), code (the file's code), cells, conflict.
+         * Answer: KEEP_APP (recommended) or TAKE_FILE. For a SIMILAR person there is one question per
+         * candidate with app entries; only those of the candidate the PDL matches need an answer.
+         */
+        ENTRY_CONFLICT
     }
 
     /**
      * Something the PDL must decide. Only the fields named at the type are filled, the others are null.
      *
-     * @param id   stable key for the answer: "month", "month-exists", "person:6", "contract:6", "code:F9", "mark:XB"
-     * @param text the question in German, ready to show
+     * @param id       stable key for the answer: "month", "month-exists", "person:6", "contract:6", "code:F9", "mark:XB",
+     *                 "entry:6:2027-02-03:<employeeId>"
+     * @param text     the question in German, ready to show
+     * @param conflict ENTRY_CONFLICT only, else null
      */
     public record Question(String id, QuestionType type, String text, Integer row, String name, String title,
                            List<Candidate> candidates, String contractText, ContractDto currentContract,
-                           String code, List<String> cells) {
+                           String code, List<String> cells, EntryConflict conflict) {
+    }
+
+    /**
+     * An app entry the file would overwrite.
+     *
+     * @param employeeId   the employee in the app (for a SIMILAR person: one of the candidates)
+     * @param appCode      the code the PDL entered in the app, e.g. "UR"
+     * @param fileCode     the code in the file's cell, e.g. "F6"
+     * @param recommended  always KEEP_APP (the PDL entered it on purpose)
+     */
+    public record EntryConflict(UUID employeeId, String employeeName, LocalDate date, String appCode, String appLabel,
+                                String fileCode, String recommended) {
     }
 
     /**

@@ -140,8 +140,10 @@ Full spec: docs/project-plan.pdf
     buildingId?} sets or clears one code per day (source MANUAL, locked from the code, each day the version of
     that code valid that day, care codes default to the home station), returns the person's row; audit entity
     assignment. No rule check blocks saving. The month's plan = latest CHOSEN or PLANNING schedule. Import into a
-    month with MANUAL entries is refused (preview ERROR, 409) until merging is built; an empty PLANNING plan gives
-    way to the import.
+    month with app entries merges: ENTRY_CONFLICT per file cell that differs from a MANUAL entry of that employee
+    and day (KEEP_APP recommended / TAKE_FILE; SIMILAR: per candidate, only the matched one needs an answer); the
+    import goes into the month's plan (becomes CHOSEN); Ersetzen removes only imported entries; result
+    keptAppEntries. PLANNING months list every active employee.
   - Frontend Dienstplan page (M5 step 1, read-only): month picker, grid with group, station, Soll/Saldo VM/Ist/
     Saldo, locked cells marked; "Regeln prüfen" marks violations (hard red, soft amber).
   - schedules (M4 step 1, read-only): GET /api/schedules (imported months, newest first) and

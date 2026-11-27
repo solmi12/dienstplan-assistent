@@ -6,12 +6,24 @@ import java.util.UUID;
 import de.dienstplan.rulecheck.RuleCheckResponse;
 
 /**
- * Answer of POST /api/imports: what was saved, what was left out, and the rule check of the saved month.
+ * Answer of POST /api/imports: what was saved, what was left out, which app entries stayed instead of the
+ * file's cell, and the rule check of the saved month (app entries included).
 
  * @param month "2026-12"
  */
 public record ImportResult(UUID scheduleId, String month, Created created, Skipped skipped,
-                           List<PreferenceSuggestion> preferenceSuggestions, RuleCheckResponse ruleCheck) {
+                           List<KeptAppEntry> keptAppEntries, List<PreferenceSuggestion> preferenceSuggestions,
+                           RuleCheckResponse ruleCheck) {
+
+    /**
+     * A cell of the file that was not taken because the PDL's entry in the app stays (KEEP_APP).
+     *
+     * @param name     the person as written in the file
+     * @param appCode  the code that stays, e.g. "UR"
+     * @param fileCode the file's code that was not taken
+     */
+    public record KeptAppEntry(String cell, String name, java.time.LocalDate date, String appCode, String fileCode) {
+    }
 
     /**
      * A "kann nur" (ONLY) or "lieber" (LIKES) learned after this import (from all imported months) and
