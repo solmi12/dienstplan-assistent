@@ -50,6 +50,11 @@ h2 {
   font-size: 0.9375rem;
   font-weight: 650;
 }
+.section-note {
+  margin: 0 0 var(--s-2);
+  font-size: 0.875rem;
+  color: var(--c-text-muted);
+}
 .count {
   font-size: 0.75rem;
   color: var(--c-text-muted);

@@ -98,15 +98,8 @@
           </li>
         }
       </ul>
-      @if (user.isPdl()) {
-        <button type="button" class="btn primary" (click)="findReplacement()">Ersatz finden</button>
-        @if (comingSoon()) {
-          <p class="note" role="status">
-            Die Suche nach Vertretungen kommt im nächsten Schritt. Gespeichert wurde nichts.
-          </p>
-        }
-      } @else {
-        <p class="note">Ersatz suchen und eintragen darf die PDL.</p>
+      @if (current(); as s) {
+        <app-replacement-search [schedule]="s" [employeeId]="d.person.employeeId" [date]="d.date" />
       }
     </aside>
   }

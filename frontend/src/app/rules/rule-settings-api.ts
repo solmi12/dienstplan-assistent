@@ -18,6 +18,9 @@ export interface RuleSettingRequest {
   likesPercent?: number;
   /** Only for PREFERENCE_LEARNING: ≥ 1, or null = "nicht festgelegt" (no minimum) */
   minShifts?: number | null;
+  /** Only for WEEKENDS: whole numbers ≥ 0 */
+  minFreeWeekends?: number;
+  minWorkedWeekends?: number;
   /** "YYYY-MM-DD"; the setting before ends the day before */
   validFrom: string;
 }

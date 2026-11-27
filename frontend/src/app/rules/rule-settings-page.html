@@ -43,6 +43,8 @@
       <span class="tags">
         @if (!v.setting.active) {
           <span class="tag">aus</span>
+        } @else if (v.setting.kind === 'WEIGHT') {
+          <span class="tag">Gewicht {{ v.setting.weight ?? '–' }}</span>
         } @else if (v.setting.kind !== 'RULE') {
           <span class="tag on">an</span>
         } @else {
@@ -50,6 +52,9 @@
         }
         @if (v.learning) {
           <span class="tag num">{{ v.learning }}</span>
+        }
+        @if (v.weekends) {
+          <span class="tag num">{{ v.weekends }}</span>
         }
         @if (v.hours) {
           <span class="tag num" [class.differs]="v.differs" [title]="v.law ? 'Gesetz (ArbZG): ' + v.law : ''">
@@ -88,6 +93,16 @@
     <h2 class="rise-in">Aus den Plänen lernen <span class="count">{{ learning().length }}</span></h2>
     <ul class="list rise-in">
       @for (v of learning(); track v.setting.type) {
+        <ng-container *ngTemplateOutlet="row; context: { $implicit: v }" />
+      }
+    </ul>
+  }
+
+  @if (weights().length > 0) {
+    <h2 class="rise-in">Gewichte für Vorschläge <span class="count">{{ weights().length }}</span></h2>
+    <p class="section-note rise-in">Bestimmen nur die Reihenfolge der Vorschläge (z. B. bei „Ersatz finden“), nie die Regelprüfung.</p>
+    <ul class="list rise-in">
+      @for (v of weights(); track v.setting.type) {
         <ng-container *ngTemplateOutlet="row; context: { $implicit: v }" />
       }
     </ul>

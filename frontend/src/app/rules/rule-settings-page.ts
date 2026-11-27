@@ -5,7 +5,7 @@ import { CurrentUser } from '../auth/current-user';
 import { Icon } from '../shared/icon';
 import { APP_SETTINGS } from '../settings';
 import { todayIso } from '../shiftcodes/shift-code';
-import { RuleSetting, differsFromLaw, hoursText, learningText, strengthText, usesStaffingNumbers } from './rule-setting';
+import { RuleSetting, differsFromLaw, hasWeekends, hoursText, learningText, strengthText, usesStaffingNumbers, weekendsText } from './rule-setting';
 import { RuleSettingForm } from './rule-setting-form';
 import { RulesTabs } from './rules-tabs';
 import { TemplateRulesSection } from './template-rules-section';
@@ -21,8 +21,10 @@ interface RuleView {
   differs: boolean;
   since: string;
   staffing: boolean;
-  /** LEARNING: "Kann nur ab 90 % · …", else '' */
+  /** LEARNING: "Kann nur ab 80 % · …", else '' */
   learning: string;
+  /** WEEKENDS: "mind. 1 frei · mind. 1 gearbeitet", else '' */
+  weekends: string;
 }
 
 /**
@@ -60,12 +62,14 @@ export class RuleSettingsPage {
         since: s.isDefault || !s.validFrom ? 'Standard' : `geändert ab ${germanDate(s.validFrom)}`,
         staffing: usesStaffingNumbers(s.type),
         learning: s.kind === 'LEARNING' ? learningText(s) : '',
+        weekends: hasWeekends(s) ? weekendsText(s) : '',
       }),
     ),
   );
   protected readonly checks = computed(() => this.views().filter((v) => v.setting.kind === 'RULE'));
   protected readonly switches = computed(() => this.views().filter((v) => v.setting.kind === 'SWITCH'));
   protected readonly learning = computed(() => this.views().filter((v) => v.setting.kind === 'LEARNING'));
+  protected readonly weights = computed(() => this.views().filter((v) => v.setting.kind === 'WEIGHT'));
 
   protected setDate(event: Event): void {
     const value = (event.target as HTMLInputElement).value;

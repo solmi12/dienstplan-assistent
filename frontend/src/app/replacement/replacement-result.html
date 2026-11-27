@@ -30,12 +30,16 @@
             }
           </div>
           @if (!c.fillsStaffing) {
-            <p class="warn">Besetzung bleibt trotzdem unvollständig (z. B. fehlt weiterhin eine Fachkraft).</p>
+            <p class="warn">
+              Besetzung bleibt trotzdem unvollständig (z. B. fehlt weiterhin eine Fachkraft).
+            </p>
           }
           <ul class="reasons">
             @for (x of c.reasons; track $index) {
               <li class="reason" [attr.data-kind]="x.kind">
-                <span class="sign" aria-hidden="true">{{ x.kind === 'OK' ? '✓' : x.kind === 'MINUS' ? '−' : '?' }}</span>
+                <span class="sign" aria-hidden="true">{{
+                  x.kind === 'OK' ? '✓' : x.kind === 'MINUS' ? '−' : '?'
+                }}</span>
                 {{ x.text }}
               </li>
             }

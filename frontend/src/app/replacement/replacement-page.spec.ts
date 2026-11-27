@@ -91,7 +91,7 @@ describe('ReplacementPage', () => {
     await settle();
   });
 
-  it('shows the clicked shift and the "Ersatz finden" hook (nothing saved yet)', async () => {
+  it('shows the clicked shift and searches a replacement for that day (nothing saved)', async () => {
     await load();
     (el().querySelector('button.cell-btn') as HTMLButtonElement).click();
     fixture.detectChanges();
@@ -99,19 +99,21 @@ describe('ReplacementPage', () => {
     expect(panel.textContent).toContain('Muster, Anna');
     expect(panel.textContent).toContain('Di 1.12.');
     expect(panel.textContent?.replace(/\s+/g, ' ')).toContain('F6 Frühdienst · 06:15–13:45 · AB');
-    (panel.querySelector('.btn.primary') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(panel.textContent).toContain('kommt im nächsten Schritt');
-    http.expectNone((r) => r.url.includes('replacement'));
+    (panel.querySelector('app-replacement-search .btn.primary') as HTMLButtonElement).click();
+    const req = http.expectOne(`${api}/replacements`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ absentEmployeeId: 'e1', dates: ['2026-12-01'] });
+    req.flush({ results: [] });
+    await settle();
+    expect(panel.textContent).toContain('Übernehmen kommt mit der Planansicht');
   });
 
-  it('lets a WBL look but not search', async () => {
+  it('lets a WBL search too (everyone acts as PDL for now)', async () => {
     isPdl.set(false);
     await load();
     (el().querySelector('button.cell-btn') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(el().querySelector('.panel .btn.primary')).toBeNull();
-    expect(el().querySelector('.panel')?.textContent).toContain('darf die PDL');
+    expect(el().querySelector('.panel app-replacement-search .btn.primary')).not.toBeNull();
   });
 
   it('says when nothing is imported yet, and shows the backend text for a missing month', async () => {

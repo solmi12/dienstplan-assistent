@@ -32,3 +32,15 @@ export const azubiSwitch = (o: Partial<RuleSetting> = {}) =>
     lawHours: null,
     ...o,
   });
+
+/** The weekend rule (free and worked weekends per month), backend defaults 1 and 1. */
+export const weekendsRule = (o: Partial<RuleSetting> = {}) =>
+  ruleSetting({
+    type: 'WEEKENDS',
+    label: 'Wochenenden: frei und gearbeitet',
+    hours: null,
+    lawHours: null,
+    minFreeWeekends: 1,
+    minWorkedWeekends: 1,
+    ...o,
+  });

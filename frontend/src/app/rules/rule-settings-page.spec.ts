@@ -6,7 +6,7 @@ import { provideRouter } from '@angular/router';
 import { CurrentUser } from '../auth/current-user';
 import { todayIso } from '../shiftcodes/shift-code';
 import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
-import { azubiSwitch, groupRule, ruleSetting } from '../testing/test-rule-settings';
+import { azubiSwitch, groupRule, ruleSetting, weekendsRule } from '../testing/test-rule-settings';
 import { RuleSettingsPage } from './rule-settings-page';
 import { TemplateRulesSection } from './template-rules-section';
 
@@ -108,5 +108,26 @@ describe('RuleSettingsPage', () => {
     httpMock.expectOne((r) => r.url === url).flush('no', { status: 403, statusText: 'Forbidden' });
     await fixture.whenStable();
     expect(el().querySelector('.state-title')?.textContent).toContain('Keine Berechtigung');
+  });
+
+  it('shows learning and suggestion weights in their own sections', async () => {
+    await answer([
+      ruleSetting({}),
+      ruleSetting({ type: 'PREFERENCE_LEARNING', label: 'Kann nur / lieber aus den Plänen lernen', kind: 'LEARNING', strength: null, hours: null, lawHours: null, onlyPercent: 80, likesPercent: 70, minShifts: null }),
+      ruleSetting({ type: 'TEST_WEIGHT', label: 'Testgewicht A', kind: 'WEIGHT', strength: 'SOFT', weight: 5, hours: null, lawHours: null }),
+    ]);
+    const heads = [...el().querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
+    expect(heads).toContain('Aus den Plänen lernen 1');
+    expect(heads).toContain('Gewichte für Vorschläge 1');
+    const weightRow = rows().find((r) => r.textContent?.includes('Testgewicht A'))!;
+    expect(weightRow.textContent).toContain('Gewicht 5');
+    expect(rows().find((r) => r.textContent?.includes('lernen'))!.textContent).toContain('Kann nur ab 80 %');
+  });
+
+  it('shows the weekend numbers on the weekend rule', async () => {
+    await answer([weekendsRule({ minFreeWeekends: 2, minWorkedWeekends: 1 })]);
+    expect(rows()[0].textContent).toContain('Wochenenden: frei und gearbeitet');
+    expect(rows()[0].textContent).toContain('Hart');
+    expect(rows()[0].textContent).toContain('mind. 2 frei · mind. 1 gearbeitet');
   });
 });

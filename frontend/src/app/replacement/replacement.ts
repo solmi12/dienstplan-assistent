@@ -68,6 +68,8 @@ export class ReplacementApi {
 /** The absent person's care shifts in the month (the days a replacement can be searched for), sorted. */
 export function careDays(schedule: Schedule, employeeId: string): string[] {
   const person = schedule.people.find((p) => p.employeeId === employeeId);
-  const days = (person?.entries ?? []).filter((e) => !e.fromMark && isCareShift(e)).map((e) => e.date);
+  const days = (person?.entries ?? [])
+    .filter((e) => !e.fromMark && isCareShift(e))
+    .map((e) => e.date);
   return [...new Set(days)].sort();
 }

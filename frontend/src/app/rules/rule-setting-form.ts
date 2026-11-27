@@ -5,7 +5,7 @@ import { map } from 'rxjs';
 import { Icon } from '../shared/icon';
 import { errorMessage } from '../shiftcodes/shift-code-api';
 import { fieldErrors } from '../employees/employee-api';
-import { RuleSetting, hoursText } from './rule-setting';
+import { RuleSetting, hasWeekends, hoursText } from './rule-setting';
 import { RuleSettingsApi } from './rule-settings-api';
 import { FormErrors, RuleSettingFormValue, formValueFrom, toRequest, validateForm, versionHint } from './rule-setting-form-model';
 
@@ -38,6 +38,8 @@ export class RuleSettingForm implements OnInit {
     onlyPercent: '',
     likesPercent: '',
     minShifts: '',
+    minFreeWeekends: '',
+    minWorkedWeekends: '',
     validFrom: '',
   });
   protected readonly errors = signal<FormErrors>({});
@@ -49,6 +51,8 @@ export class RuleSettingForm implements OnInit {
   });
   protected readonly isRule = computed(() => this.setting().kind === 'RULE');
   protected readonly isLearning = computed(() => this.setting().kind === 'LEARNING');
+  protected readonly isWeight = computed(() => this.setting().kind === 'WEIGHT');
+  protected readonly hasWeekends = computed(() => hasWeekends(this.setting()));
   protected readonly hasHours = computed(() => this.isRule() && this.setting().hours != null);
   protected readonly soft = computed(() => this.value().strength === 'SOFT');
   protected readonly lawText = computed(() => hoursText(this.setting().lawHours));

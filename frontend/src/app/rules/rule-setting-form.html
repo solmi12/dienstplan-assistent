@@ -10,7 +10,7 @@
     <div class="body">
       <label class="check">
         <input type="checkbox" formControlName="active" />
-        {{ isRule() ? 'Regel ist an (wird geprüft)' : isLearning() ? 'Vorschläge aus den Plänen lernen' : 'Eingeschaltet' }}
+        {{ isRule() ? 'Regel ist an (wird geprüft)' : isLearning() ? 'Vorschläge aus den Plänen lernen' : isWeight() ? 'Bei Vorschlägen beachten' : 'Eingeschaltet' }}
       </label>
 
       @if (isRule()) {
@@ -40,6 +40,23 @@
         </fieldset>
       }
 
+      @if (isWeight()) {
+        <label class="field">
+          Gewicht
+          <select formControlName="weight" [attr.aria-invalid]="!!errorOf('weight')">
+            <option value="">– bitte wählen –</option>
+            @for (w of weights; track w) {
+              <option [value]="w">{{ w }}</option>
+            }
+          </select>
+          @if (errorOf('weight'); as e) {
+            <span class="error">{{ e }}</span>
+          } @else {
+            <span class="hint">1 = wenig wichtig, 5 = sehr wichtig. Nur für die Reihenfolge der Vorschläge, nie in der Regelprüfung.</span>
+          }
+        </label>
+      }
+
       @if (hasHours()) {
         <label class="field">
           Stunden
@@ -52,6 +69,27 @@
             <span class="hint">Gesetz (ArbZG): {{ lawText() }}</span>
           }
         </label>
+      }
+
+      @if (hasWeekends()) {
+        <fieldset>
+          <legend>Wochenenden pro Monat</legend>
+          <span class="hint">Ein Wochenende ist frei, wenn Samstag und Sonntag kein Dienst ist (Urlaub zählt als frei).</span>
+          <label class="field">
+            Mindestens freie Wochenenden pro Monat
+            <input inputmode="numeric" formControlName="minFreeWeekends" [attr.aria-invalid]="!!errorOf('minFreeWeekends')" />
+            @if (errorOf('minFreeWeekends'); as e) {
+              <span class="error">{{ e }}</span>
+            }
+          </label>
+          <label class="field">
+            Mindestens gearbeitete Wochenenden pro Monat
+            <input inputmode="numeric" formControlName="minWorkedWeekends" [attr.aria-invalid]="!!errorOf('minWorkedWeekends')" />
+            @if (errorOf('minWorkedWeekends'); as e) {
+              <span class="error">{{ e }}</span>
+            }
+          </label>
+        </fieldset>
       }
 
       @if (isLearning()) {

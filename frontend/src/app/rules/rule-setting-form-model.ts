@@ -1,4 +1,4 @@
-import { RuleSetting, Strength } from './rule-setting';
+import { RuleSetting, Strength, hasWeekends } from './rule-setting';
 import { RuleSettingRequest } from './rule-settings-api';
 
 /** The values of the edit form, as the inputs hold them. */
@@ -13,6 +13,9 @@ export interface RuleSettingFormValue {
   onlyPercent: string;
   likesPercent: string;
   minShifts: string;
+  /** WEEKENDS: whole numbers as typed */
+  minFreeWeekends: string;
+  minWorkedWeekends: string;
   validFrom: string;
 }
 
@@ -28,6 +31,8 @@ export function formValueFrom(setting: RuleSetting, from: string): RuleSettingFo
     onlyPercent: setting.onlyPercent != null ? String(setting.onlyPercent) : '',
     likesPercent: setting.likesPercent != null ? String(setting.likesPercent) : '',
     minShifts: setting.minShifts != null ? String(setting.minShifts) : '',
+    minFreeWeekends: setting.minFreeWeekends != null ? String(setting.minFreeWeekends) : '',
+    minWorkedWeekends: setting.minWorkedWeekends != null ? String(setting.minWorkedWeekends) : '',
     validFrom: from,
   };
 }
@@ -51,11 +56,34 @@ export function validateForm(v: RuleSettingFormValue, setting: RuleSetting): For
     }
   }
   if (setting.kind === 'LEARNING') Object.assign(e, validateLearning(v));
+  if (hasWeekends(setting)) {
+    const free = countError(v.minFreeWeekends);
+    const worked = countError(v.minWorkedWeekends);
+    if (free) e.minFreeWeekends = free;
+    if (worked) e.minWorkedWeekends = worked;
+    if (!free && !worked && Number(v.minFreeWeekends) + Number(v.minWorkedWeekends) > MAX_WEEKENDS) {
+      e.minFreeWeekends = e.minWorkedWeekends = WEEKENDS_SUM_ERROR;
+    }
+  }
+  if (setting.kind === 'WEIGHT' && !v.weight) e.weight = 'Gewicht fehlt (1 bis 5)';
   if (!v.validFrom) e.validFrom = 'Gültig ab fehlt';
   else if (setting.validFrom && v.validFrom < setting.validFrom) {
     e.validFrom = `Nicht vor dem ${germanDate(setting.validFrom)} (dann beginnt die jetzige Einstellung)`;
   }
   return e;
+}
+
+/** Every month has at least 4 weekends, so free + worked together may be at most 4 (same check as the backend). */
+const MAX_WEEKENDS = 4;
+const WEEKENDS_SUM_ERROR =
+  'Frei + gearbeitet zusammen höchstens 4 (jeder Monat hat mindestens 4 Wochenenden)';
+
+/** A whole number of weekends, 0 or more. */
+function countError(typed: string): string {
+  const t = typed.trim();
+  if (!t) return 'Zahl fehlt';
+  if (!/^\d{1,2}$/.test(t)) return 'Ganze Zahl ab 0';
+  return '';
 }
 
 function percentError(typed: string): string {
@@ -84,7 +112,7 @@ function validateLearning(v: RuleSettingFormValue): FormErrors {
 /** Builds what the backend expects; fields a rule does not have are sent as null. */
 export function toRequest(v: RuleSettingFormValue, setting: RuleSetting): RuleSettingRequest {
   const isRule = setting.kind === 'RULE';
-  const soft = isRule && v.strength === 'SOFT';
+  const soft = (isRule && v.strength === 'SOFT') || setting.kind === 'WEIGHT';
   return {
     active: v.active,
     strength: isRule ? v.strength : null,
@@ -95,6 +123,12 @@ export function toRequest(v: RuleSettingFormValue, setting: RuleSetting): RuleSe
           onlyPercent: Number(v.onlyPercent.trim()),
           likesPercent: Number(v.likesPercent.trim()),
           minShifts: v.minShifts.trim() ? Number(v.minShifts.trim()) : null,
+        }
+      : {}),
+    ...(hasWeekends(setting)
+      ? {
+          minFreeWeekends: Number(v.minFreeWeekends.trim()),
+          minWorkedWeekends: Number(v.minWorkedWeekends.trim()),
         }
       : {}),
     validFrom: v.validFrom,

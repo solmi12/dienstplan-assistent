@@ -27,7 +27,12 @@ import { ReplacementResultView } from './replacement-result';
       </fieldset>
     }
     <div class="go">
-      <button type="button" class="btn primary" [disabled]="busy() || chosen().length === 0" (click)="find()">
+      <button
+        type="button"
+        class="btn primary"
+        [disabled]="busy() || chosen().length === 0"
+        (click)="find()"
+      >
         {{ busy() ? 'Sucht …' : 'Ersatz finden' }}
         @if (chosen().length > 1) {
           ({{ chosen().length }} Tage)
@@ -44,7 +49,9 @@ import { ReplacementResultView } from './replacement-result';
           <app-replacement-result [result]="r" />
         }
       </div>
-      <p class="note">Übernehmen kommt mit der Planansicht. Bis dahin tragen Sie die Vertretung in MediFox ein.</p>
+      <p class="note">
+        Übernehmen kommt mit der Planansicht. Bis dahin tragen Sie die Vertretung in MediFox ein.
+      </p>
     }
   `,
   styleUrl: './replacement-search.scss',

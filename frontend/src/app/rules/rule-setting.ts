@@ -13,9 +13,10 @@ export interface RuleSetting {
   label: string;
   /**
    * RULE reports violations; SWITCH is only on/off and changes how others count;
-   * LEARNING sets how the import learns "kann nur" / "lieber" (PREFERENCE_LEARNING)
+   * LEARNING sets how the import learns "kann nur" / "lieber" (PREFERENCE_LEARNING);
+   * WEIGHT only weighs suggestions ("Ersatz finden", later the planner), never in the rule check
    */
-  kind: 'RULE' | 'SWITCH' | 'LEARNING';
+  kind: 'RULE' | 'SWITCH' | 'LEARNING' | 'WEIGHT';
   active: boolean;
   /** null for a SWITCH */
   strength: Strength | null;
@@ -30,6 +31,9 @@ export interface RuleSetting {
   likesPercent?: number | null;
   /** LEARNING only: shifts a person needs before a suggestion comes; null = "nicht festgelegt" */
   minShifts?: number | null;
+  /** WEEKENDS only (else null/missing): per care worker and month, at least this many free / worked weekends */
+  minFreeWeekends?: number | null;
+  minWorkedWeekends?: number | null;
   /** Since when this setting applies; null = default, never changed */
   validFrom: string | null;
   isDefault: boolean;
@@ -57,11 +61,21 @@ export function usesStaffingNumbers(type: string): boolean {
   return type === 'MIN_STAFF' || type === 'MIN_FACHKRAFT' || type === 'IDEAL_STAFF';
 }
 
-/** "Kann nur ab 90 % · lieber ab 70 % · mind. 20 Dienste" (or "Mindestzahl nicht festgelegt"). */
+/** "Kann nur ab 80 % · lieber ab 70 % · mind. 20 Dienste" (or "Mindestzahl nicht festgelegt"). */
 export function learningText(
   s: Pick<RuleSetting, 'onlyPercent' | 'likesPercent' | 'minShifts'>,
 ): string {
   const min =
     s.minShifts != null ? `mind. ${s.minShifts} Dienste` : 'Mindestzahl Dienste nicht festgelegt';
   return `Kann nur ab ${s.onlyPercent ?? '–'} % · lieber ab ${s.likesPercent ?? '–'} % · ${min}`;
+}
+
+/** The rule with the two weekend numbers (free and worked weekends per month). */
+export function hasWeekends(s: Pick<RuleSetting, 'type'>): boolean {
+  return s.type === 'WEEKENDS';
+}
+
+/** "mind. 1 frei · mind. 1 gearbeitet" */
+export function weekendsText(s: Pick<RuleSetting, 'minFreeWeekends' | 'minWorkedWeekends'>): string {
+  return `mind. ${s.minFreeWeekends ?? '–'} frei · mind. ${s.minWorkedWeekends ?? '–'} gearbeitet`;
 }

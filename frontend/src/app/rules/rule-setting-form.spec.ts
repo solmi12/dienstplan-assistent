@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
-import { azubiSwitch, ruleSetting } from '../testing/test-rule-settings';
+import { azubiSwitch, ruleSetting, weekendsRule } from '../testing/test-rule-settings';
 import { RuleSetting } from './rule-setting';
 import { RuleSettingForm } from './rule-setting-form';
 
@@ -100,5 +100,79 @@ describe('RuleSettingForm', () => {
     fixture.detectChanges();
     expect(el().querySelector('.server-error')?.textContent).toContain('Es gibt schon eine Einstellung ab 2027-01-01');
     expect(saved).toEqual([]);
+  });
+
+  it('sets free and worked weekends, with the hint what a free weekend is', async () => {
+    await open(weekendsRule());
+    expect(el().textContent).toContain('Mindestens freie Wochenenden pro Monat');
+    expect(el().textContent).toContain('Mindestens gearbeitete Wochenenden pro Monat');
+    expect(el().textContent).toContain(
+      'Ein Wochenende ist frei, wenn Samstag und Sonntag kein Dienst ist (Urlaub zählt als frei).',
+    );
+    expect(control<HTMLInputElement>('minFreeWeekends')!.value).toBe('1');
+    type('minFreeWeekends', '2');
+    type('minWorkedWeekends', '0');
+    click('Speichern');
+    await settle();
+    const req = httpMock.expectOne({ method: 'PUT', url: `${url}/WEEKENDS` });
+    expect(req.request.body).toEqual({
+      active: true,
+      strength: 'HARD',
+      weight: null,
+      hours: null,
+      minFreeWeekends: 2,
+      minWorkedWeekends: 0,
+      validFrom: '2026-12-01',
+    });
+    req.flush(weekendsRule({ minFreeWeekends: 2, minWorkedWeekends: 0 }));
+    await settle();
+    expect(saved).toEqual(['„Wochenenden: frei und gearbeitet“ gespeichert']);
+  });
+
+  it('shows weekend errors next to each input, its own and the backend\'s', async () => {
+    await open(weekendsRule());
+    type('minFreeWeekends', '');
+    click('Speichern');
+    await settle();
+    fixture.detectChanges();
+    const errorAt = (name: string) => control(name)!.closest('label')!.querySelector('.error')?.textContent;
+    expect(errorAt('minFreeWeekends')).toBe('Zahl fehlt');
+    httpMock.expectNone(`${url}/WEEKENDS`);
+
+    type('minFreeWeekends', '3');
+    type('minWorkedWeekends', '2');
+    click('Speichern');
+    await settle();
+    fixture.detectChanges();
+    const sum = 'Frei + gearbeitet zusammen höchstens 4 (jeder Monat hat mindestens 4 Wochenenden)';
+    expect(errorAt('minFreeWeekends')).toBe(sum);
+    expect(errorAt('minWorkedWeekends')).toBe(sum);
+    httpMock.expectNone(`${url}/WEEKENDS`);
+
+    type('minFreeWeekends', '2');
+    type('minWorkedWeekends', '2');
+    click('Speichern');
+    await settle();
+    httpMock.expectOne(`${url}/WEEKENDS`).flush(
+      {
+        detail: 'Bitte die Eingaben prüfen',
+        errors: [
+          { field: 'minFreeWeekends', message: 'Backend-Text A' },
+          { field: 'minWorkedWeekends', message: 'Backend-Text B' },
+        ],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await settle();
+    fixture.detectChanges();
+    expect(errorAt('minFreeWeekends')).toBe('Backend-Text A');
+    expect(errorAt('minWorkedWeekends')).toBe('Backend-Text B');
+    expect(el().querySelector('.server-error')?.textContent).toContain('Bitte die markierten Felder prüfen.');
+    expect(saved).toEqual([]);
+  });
+
+  it('shows no weekend inputs for other rules', async () => {
+    await open(ruleSetting({}));
+    expect(control('minFreeWeekends')).toBeNull();
   });
 });

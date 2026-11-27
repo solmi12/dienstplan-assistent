@@ -14,15 +14,16 @@ import {
   timesOf,
 } from '../schedule/schedule';
 import { APP_SETTINGS } from '../settings';
+import { ReplacementSearch } from './replacement-search';
 
 /**
- * "Ersatz finden" (M4). Step 1: pick an imported month, see it read-only, click a care shift.
- * Step 2 (replacement API, not built yet): "Ersatz finden" for the picked shift -> ranked list with reasons.
- * PDL and WBL see the month; only the PDL gets the "Ersatz finden" button.
+ * "Ersatz finden" (M4): pick an imported month, see it read-only, click the absent person's care
+ * shift, then search (ReplacementSearch): ranked candidates with reasons per day. PDL and WBL;
+ * nothing is saved (taking over a suggestion comes with the plan view, M5).
  */
 @Component({
   selector: 'app-replacement-page',
-  imports: [MonthGrid, RouterLink],
+  imports: [MonthGrid, RouterLink, ReplacementSearch],
   templateUrl: './replacement-page.html',
   styleUrl: './replacement-page.scss',
 })
@@ -40,8 +41,6 @@ export class ReplacementPage {
   );
   protected readonly station = signal<string | null>(null);
   protected readonly picked = signal<GridPick | null>(null);
-  /** Set by "Ersatz finden" until step 2 exists. */
-  protected readonly comingSoon = signal(false);
 
   protected readonly monthLabel = monthLabel;
   protected readonly shortDate = shortDate;
@@ -49,7 +48,7 @@ export class ReplacementPage {
   protected readonly extra = ['Soll', 'Saldo VM', 'Ist', 'Saldo'];
 
   private readonly list = computed(() => (this.months.hasValue() ? this.months.value() : []));
-  private readonly current = computed(() =>
+  protected readonly current = computed(() =>
     this.schedule.hasValue() ? this.schedule.value() : null,
   );
   protected readonly forbidden = computed(
@@ -95,7 +94,6 @@ export class ReplacementPage {
   protected setMonth(event: Event): void {
     this.month.set((event.target as HTMLSelectElement).value);
     this.picked.set(null);
-    this.comingSoon.set(false);
   }
 
   protected setStation(code: string | null): void {
@@ -104,16 +102,9 @@ export class ReplacementPage {
 
   protected onPick(pick: GridPick): void {
     this.picked.set(pick);
-    this.comingSoon.set(false);
   }
 
   protected close(): void {
     this.picked.set(null);
-    this.comingSoon.set(false);
-  }
-
-  /** Hook for step 2: ask the replacement API for ranked candidates for the picked shift. */
-  protected findReplacement(): void {
-    this.comingSoon.set(true);
   }
 }
