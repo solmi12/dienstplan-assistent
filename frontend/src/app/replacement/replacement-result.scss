@@ -21,6 +21,10 @@
 .shift {
   color: var(--c-text-muted);
 }
+.day-note {
+  margin: 0;
+  color: var(--c-text-muted);
+}
 .none {
   margin: 0;
   font-weight: 600;
@@ -43,6 +47,14 @@
   > .warn,
   > .reasons {
     grid-column: 2;
+  }
+  /* emergency candidates have no rank circle: one column */
+  &.emergency-candidate {
+    grid-template-columns: minmax(0, 1fr);
+    > .warn,
+    > .reasons {
+      grid-column: 1;
+    }
   }
   &.short {
     border: 1px dashed var(--c-accent);
@@ -127,4 +139,50 @@
     margin: var(--s-2) 0 0;
     padding-left: var(--s-5);
   }
+}
+
+/* Emergency: a confirmed "kann nur" would be broken. Must read as a warning, never as a normal candidate. */
+.last-resort {
+  margin-top: var(--s-3);
+  padding: var(--s-3);
+  border-radius: var(--r-sm);
+  border: 2px solid var(--c-danger);
+  background: color-mix(in srgb, var(--c-danger) 8%, var(--c-surface));
+  h4 {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    margin: 0;
+    font-size: 0.9375rem;
+    color: var(--c-danger);
+  }
+  .explain {
+    margin: var(--s-1) 0 var(--s-2);
+    font-size: 0.875rem;
+  }
+  .candidate {
+    background: var(--c-surface);
+  }
+}
+.alert {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--c-danger);
+  color: var(--c-on-primary);
+  font-weight: 800;
+}
+.emergency {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.why {
+  margin: 0 0 var(--s-1);
+  padding-left: var(--s-4);
+  color: var(--c-text-muted);
 }

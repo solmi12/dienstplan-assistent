@@ -33,6 +33,17 @@
   input {
     accent-color: var(--c-primary);
   }
+  &.invalid {
+    border-color: var(--c-danger);
+    color: var(--c-danger);
+  }
+}
+.errors {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .go {
   display: flex;

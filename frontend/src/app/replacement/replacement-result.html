@@ -2,68 +2,112 @@
 <section class="day" [attr.aria-label]="'Ersatz für ' + shortDate(r.date)">
   <header>
     <h3>{{ shortDate(r.date) }}</h3>
-    <span class="shift">
-      <strong>{{ r.shift.code }}</strong> {{ r.shift.label }}
-      @if (times()) {
-        · {{ times() }}
-      }
-      @if (r.shift.stationCode) {
-        · {{ r.shift.stationCode }}
-      }
-    </span>
+    @if (r.shift; as s) {
+      <span class="shift">
+        <strong>{{ s.code }}</strong> {{ s.label }}
+        @if (times()) {
+          · {{ times() }}
+        }
+        · {{ hours(s.hours) }} Std.
+        @if (s.stationCode) {
+          · {{ s.stationCode }}
+        }
+      </span>
+    }
   </header>
 
-  @if (r.candidates.length === 0) {
-    <p class="none">Niemand kann diesen Dienst übernehmen, ohne eine harte Regel zu verletzen.</p>
+  @if (!r.shift) {
+    <p class="day-note">{{ r.note || 'Kein Dienst eingetragen' }}</p>
   } @else {
-    <ol class="candidates">
-      @for (c of shown(); track c.employeeId) {
-        <li class="candidate" [class.short]="!c.fillsStaffing">
-          <span class="rank" aria-label="Platz {{ c.rank }}">{{ c.rank }}</span>
-          <div class="who">
-            <span class="name">{{ c.name }}</span>
-            @if (c.group) {
-              <span class="group">{{ groupLabel(c.group) }}</span>
-            }
-            @if (c.newSaldo !== null) {
-              <span class="saldo">Saldo danach: {{ saldo(c.newSaldo) }} Std.</span>
-            }
-          </div>
-          @if (!c.fillsStaffing) {
-            <p class="warn">
-              Besetzung bleibt trotzdem unvollständig (z. B. fehlt weiterhin eine Fachkraft).
-            </p>
-          }
-          <ul class="reasons">
-            @for (x of c.reasons; track $index) {
-              <li class="reason" [attr.data-kind]="x.kind">
-                <span class="sign" aria-hidden="true">{{
-                  x.kind === 'OK' ? '✓' : x.kind === 'MINUS' ? '−' : '?'
-                }}</span>
-                {{ x.text }}
-              </li>
-            }
-          </ul>
-        </li>
-      }
-    </ol>
-    @if (more() > 0) {
-      <button type="button" class="btn ghost more" (click)="showAll.set(!showAll())">
-        {{ showAll() ? 'Nur die besten ' + top + ' zeigen' : more() + ' weitere zeigen' }}
-      </button>
-    }
-  }
-
-  @if (r.excluded.length) {
-    <details class="excluded">
-      <summary>Warum nicht …? ({{ r.excluded.length }} ausgeschlossen)</summary>
-      <ul>
-        @for (x of r.excluded; track x.employeeId) {
-          <li>
-            <strong>{{ x.name }}</strong>: {{ x.reasons.join(' · ') }}
+    <ng-template #reasons let-c>
+      <ul class="reasons">
+        @for (x of c.reasons; track $index) {
+          <li class="reason" [attr.data-kind]="x.kind">
+            <span class="sign" aria-hidden="true">{{
+              x.kind === 'OK' ? '✓' : x.kind === 'MINUS' ? '−' : '?'
+            }}</span>
+            {{ x.text }}
           </li>
         }
       </ul>
-    </details>
+    </ng-template>
+
+    <ng-template #who let-c>
+      <div class="who">
+        <span class="name">{{ c.name }}</span>
+        @if (c.group) {
+          <span class="group">{{ groupLabel(c.group) }}</span>
+        }
+        <span class="saldo">{{ saldo(c.newSaldo) }}</span>
+      </div>
+    </ng-template>
+
+    @if (shown().length === 0) {
+      <p class="none">Niemand kann diesen Dienst übernehmen, ohne eine harte Regel zu verletzen.</p>
+    } @else {
+      <ol class="candidates">
+        @for (c of shown(); track c.employeeId) {
+          <li class="candidate" [class.short]="!c.fillsStaffing">
+            <span class="rank" aria-label="Platz {{ c.rank }}">{{ c.rank }}</span>
+            <ng-container *ngTemplateOutlet="who; context: { $implicit: c }" />
+            @if (!c.fillsStaffing) {
+              <p class="warn">
+                Besetzung bleibt trotzdem unvollständig (z. B. fehlt weiterhin eine Fachkraft).
+              </p>
+            }
+            <ng-container *ngTemplateOutlet="reasons; context: { $implicit: c }" />
+          </li>
+        }
+      </ol>
+      @if (more() > 0) {
+        <button type="button" class="btn ghost more" (click)="showAll.set(!showAll())">
+          {{ showAll() ? 'Nur die besten ' + top + ' zeigen' : more() + ' weitere zeigen' }}
+        </button>
+      }
+    }
+
+    @if (lastResort().length) {
+      <section class="last-resort" role="note" aria-labelledby="last-resort-title">
+        <h4 id="last-resort-title">
+          <span class="alert" aria-hidden="true">!</span>
+          Nur im Notfall – PDL entscheidet
+        </h4>
+        <p class="explain">
+          Diese Personen würden ein bestätigtes „Kann nur“ brechen. Nur einsetzen, wenn es keine
+          andere Lösung gibt.
+        </p>
+        <ul class="emergency">
+          @for (c of lastResort(); track c.employeeId) {
+            <li class="candidate emergency-candidate" [class.short]="!c.fillsStaffing">
+              <ng-container *ngTemplateOutlet="who; context: { $implicit: c }" />
+              @if (!c.fillsStaffing) {
+                <p class="warn">
+                  Besetzung bleibt trotzdem unvollständig (z. B. fehlt weiterhin eine Fachkraft).
+                </p>
+              }
+              <ng-container *ngTemplateOutlet="reasons; context: { $implicit: c }" />
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (r.excluded.length) {
+      <details class="excluded">
+        <summary>Nicht möglich ({{ r.excluded.length }})</summary>
+        <ul>
+          @for (x of r.excluded; track x.employeeId) {
+            <li>
+              <strong>{{ x.name }}</strong>
+              <ul class="why">
+                @for (why of x.reasons; track $index) {
+                  <li>{{ why }}</li>
+                }
+              </ul>
+            </li>
+          }
+        </ul>
+      </details>
+    }
   }
 </section>
