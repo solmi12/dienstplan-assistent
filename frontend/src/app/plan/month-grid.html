@@ -61,6 +61,7 @@
               [class.hard]="cell?.problem?.strength === 'HARD'"
               [class.soft]="cell?.problem?.strength === 'SOFT'"
               [class.picked]="isSelected(r.id, d.date)"
+              [class.in-selection]="inSelection(r.id, d.date)"
               [attr.title]="
                 cell?.problem
                   ? strengthWord(cell!.problem!) + ': ' + cell!.problem!.text
@@ -71,7 +72,31 @@
               (focusin)="showNote(where, cell?.problem)"
               (focusout)="hideNote()"
             >
-              @if (cell?.selectable) {
+              @if (selectMode()) {
+                <button
+                  type="button"
+                  class="cell-btn sel-btn"
+                  [attr.data-row]="r.id"
+                  [attr.data-date]="d.date"
+                  [attr.aria-pressed]="inSelection(r.id, d.date)"
+                  [attr.aria-label]="
+                    where +
+                    ': ' +
+                    (cell?.code ?? 'leer') +
+                    (cell?.locked ? ', fest eingetragen' : '') +
+                    (cell?.problem ? ', ' + strengthWord(cell!.problem!) + ': ' + cell!.problem!.text : '')
+                  "
+                  (click)="onSelectClick(r.id, d.date, $event)"
+                  (keydown)="onSelectKey(r.id, d.date, $event)"
+                >
+                  @if (cell?.code) {
+                    <span class="code">{{ cell!.code }}</span>
+                  }
+                  @for (m of cell?.marks ?? []; track m) {
+                    <span class="mark">{{ m }}</span>
+                  }
+                </button>
+              } @else if (cell?.selectable) {
                 <button
                   type="button"
                   class="cell-btn"

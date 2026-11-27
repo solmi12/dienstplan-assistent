@@ -1,10 +1,39 @@
 <header class="head rise-in">
   <h1>Dienstplan</h1>
   <p class="intro">
-    Ein gespeicherter Monat zum Ansehen. Mit „Regeln prüfen“ markiert die App jeden Verstoß im Plan:
-    rot = hart, gelb = weich. Bearbeiten kommt in einem späteren Schritt.
+    @if (canEdit()) {
+      Tage einer Person im Plan anklicken, einen Code wählen und eintragen (z. B. Urlaub oder Wunschfrei).
+      Importierte Monate prüft „Regeln prüfen“: rot = hart, gelb = weich.
+    } @else {
+      Ein gespeicherter Monat zum Ansehen. Importierte Monate prüft „Regeln prüfen“: rot = hart, gelb = weich.
+    }
   </p>
 </header>
+
+<ng-template #createForm>
+  <div class="create rise-in" role="group" aria-label="Monat anlegen">
+    <label class="field">
+      Neuer Monat
+      <input
+        type="month"
+        [value]="newMonth()"
+        (change)="setNewMonth($event)"
+        [attr.aria-invalid]="!!createError()"
+      />
+      @if (createError(); as e) {
+        <span class="error">{{ e }}</span>
+      } @else {
+        <span class="hint">Leerer Plan mit allen aktiven Mitarbeitenden, zum Eintragen von Urlaub und Wunschfrei.</span>
+      }
+    </label>
+    <button type="button" class="btn primary" [disabled]="createBusy()" (click)="createMonth()">
+      {{ createBusy() ? 'Legt an …' : 'Anlegen' }}
+    </button>
+    <button type="button" class="btn ghost" [disabled]="createBusy()" (click)="creating.set(false)">
+      Abbrechen
+    </button>
+  </div>
+</ng-template>
 
 @if (months.isLoading()) {
   <p class="state" aria-busy="true">Monate werden geladen …</p>
@@ -21,11 +50,16 @@
   </section>
 } @else if (monthOptions().length === 0) {
   <section class="state rise-in">
-    <p class="state-title">Noch kein Dienstplan importiert</p>
-    @if (user.isPdl()) {
-      <p><a routerLink="/import">Jetzt einen MediFox-Plan importieren</a></p>
+    <p class="state-title">Noch kein Dienstplan vorhanden</p>
+    @if (canEdit()) {
+      <p><a routerLink="/import">Einen MediFox-Plan importieren</a> oder einen Monat neu anlegen.</p>
+      @if (creating()) {
+        <ng-container *ngTemplateOutlet="createForm" />
+      } @else {
+        <button type="button" class="btn primary" (click)="openCreate()">Monat anlegen</button>
+      }
     } @else {
-      <p>Die PDL importiert die Pläne aus MediFox.</p>
+      <p>Die PDL importiert die Pläne aus MediFox oder legt einen Monat an.</p>
     }
   </section>
 } @else {
@@ -33,10 +67,19 @@
     <label class="field">
       Monat
       <select (change)="setMonth($event)">
-        @for (m of monthOptions(); track m) {
-          <option [value]="m" [selected]="m === month()">{{ monthLabel(m) }}</option>
+        @for (m of monthOptions(); track m.month) {
+          <option [value]="m.month" [selected]="m.month === month()">
+            {{ monthLabel(m.month) }}{{ m.planning ? ' – in Planung' : '' }}
+          </option>
         }
       </select>
+    </label>
+    @if (canEdit() && !creating()) {
+      <button type="button" class="btn ghost" (click)="openCreate()">Monat anlegen</button>
+    }
+    <label class="field search">
+      Person suchen
+      <input type="search" [value]="nameQuery()" (input)="setQuery($event)" placeholder="Name" />
     </label>
     @if (stations().length > 1) {
       <div class="chips" role="group" aria-label="Station">
@@ -48,12 +91,28 @@
         }
       </div>
     }
-    @if (current()) {
-      <button type="button" class="btn primary check-btn" [disabled]="checking() || !buildings.hasValue()" (click)="runCheck()">
+    @if (current() && !planning()) {
+      <button
+        type="button"
+        class="btn primary check-btn"
+        [disabled]="checking() || !buildings.hasValue()"
+        (click)="runCheck()"
+      >
         {{ checking() ? 'Prüft …' : check() ? 'Erneut prüfen' : 'Regeln prüfen' }}
       </button>
     }
   </div>
+
+  @if (creating()) {
+    <ng-container *ngTemplateOutlet="createForm" />
+  }
+
+  @if (planning()) {
+    <p class="planning-note rise-in">
+      In Planung: Urlaub, Wunschfrei und feste Einträge eintragen. Die Regeln werden geprüft, wenn der
+      Plan erstellt wird.
+    </p>
+  }
 
   @if (checkError(); as e) {
     <p class="check-error" role="alert">{{ e }}</p>
@@ -64,15 +123,20 @@
     </p>
   }
 
-  @if (schedule.isLoading()) {
+  @if (schedule.isLoading() && !current()) {
     <p class="state" aria-busy="true">Plan wird geladen …</p>
   } @else if (scheduleError(); as e) {
     <p class="state rise-in" role="alert">{{ e }}</p>
+  } @else if (hiddenByFilter()) {
+    <p class="state rise-in">Niemand mit diesem Namen. Suche ändern oder leeren.</p>
   } @else if (rows().length === 0) {
     <p class="state rise-in">Auf dieser Station ist in diesem Monat niemand eingeplant.</p>
   } @else {
     <ul class="legend rise-in" aria-label="Legende">
       <li><span class="swatch locked" aria-hidden="true"></span> Fest eingetragen (Urlaub, Schule, …)</li>
+      @if (canEdit()) {
+        <li><span class="swatch picked" aria-hidden="true"></span> Ausgewählt</li>
+      }
       @if (check()) {
         <li><span class="swatch hard" aria-hidden="true"></span> Harter Verstoß</li>
         <li><span class="swatch soft" aria-hidden="true"></span> Weicher Verstoß</li>
@@ -82,9 +146,28 @@
       class="rise-in"
       [days]="days()"
       [rows]="rows()"
-      [extraColumns]="extra"
+      [extraColumns]="extra()"
+      [selectMode]="canEdit()"
+      [selection]="selection()"
+      (selectionChange)="onSelection($event)"
       [label]="'Dienstplan ' + monthLabel(month()) + ', waagerecht scrollbar'"
     />
+  }
+
+  @if (canEdit()) {
+    @if (selection(); as sel) {
+      @if (selectedPerson(); as p) {
+        <app-plan-edit-bar
+          [month]="month()"
+          [person]="p"
+          [dates]="sel.dates"
+          [buildings]="activeBuildings()"
+          (saved)="onSaved($event)"
+          (dayErrors)="onDayErrors($event)"
+          (cancel)="clearSelection()"
+        />
+      }
+    }
   }
 
   @if (check(); as c) {
@@ -96,3 +179,5 @@
     }
   }
 }
+
+<p class="toast" role="status" aria-live="polite" [class.show]="!!notice()">{{ notice() }}</p>

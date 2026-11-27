@@ -299,6 +299,8 @@ M7 Export + docs, M8 Pilot.
   - Future month (user 2026-11-28): the PDL sees only days and all employee names, finds the person, selects
     days and sets Urlaub/WF. No rule check on such a month; the rules run when the plan is generated (M6) around
     what is already entered.
+  - To do (user 2026-11-28, own step, DB change): employee active from/until a date (e.g. someone leaving on
+    31.03.), used for future months, the rule check and the planner. Today "active" = the flag as it is now.
   - docs/shift-codes.csv stays out of git (user 2026-11-28); tests that need it skip when it is missing.
   - Wunschfrei = legend code WF "Wunsch Frei" (MARKER). The PDL enters it in the plan like Urlaub; it is HARD
     like Urlaub/Krank: blocksDay defaults to yes for WF (no shift that day), locked, the planner never changes it.

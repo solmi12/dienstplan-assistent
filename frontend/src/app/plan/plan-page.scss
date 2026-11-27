@@ -101,6 +101,10 @@ h1 {
     border: 2px solid var(--c-danger);
     background: color-mix(in srgb, var(--c-danger) 16%, var(--c-surface));
   }
+  &.picked {
+    border: 2px solid var(--c-primary);
+    background: var(--c-primary-soft);
+  }
   &.soft {
     border: 2px solid var(--c-accent);
     background: color-mix(in srgb, var(--c-accent) 20%, var(--c-surface));
@@ -129,4 +133,36 @@ h1 {
 .state-title {
   color: var(--c-text);
   font-weight: 600;
+}
+
+.field.search {
+  min-width: 12rem;
+}
+/* "Monat anlegen" */
+.create {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-3);
+  margin: 0 0 var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-md);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  text-align: left;
+  .field {
+    min-width: 14rem;
+    max-width: 24rem;
+  }
+  .btn {
+    margin-top: 1.4rem;
+  }
+}
+.planning-note {
+  margin: 0 0 var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  border: 1px dashed var(--c-accent);
+  background: var(--c-accent-soft);
+  font-size: 0.875rem;
 }

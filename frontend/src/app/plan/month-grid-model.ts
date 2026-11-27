@@ -86,3 +86,39 @@ export function shortDate(date: string): string {
   const d = gridDay(date, []);
   return `${d.weekday} ${d.day}.${date.slice(5, 7)}.`;
 }
+
+/**
+ * Days selected in the grid's selection mode: always days of ONE person (row). `anchor` = the day last
+ * clicked without Shift, where a Shift range starts. Dates sorted.
+ */
+export interface GridSelection {
+  rowId: string;
+  dates: string[];
+  anchor: string;
+}
+
+/** Click (or Enter/Space): toggles the day; a day of another person starts a new selection. null = empty. */
+export function toggleDay(sel: GridSelection | null, rowId: string, date: string): GridSelection | null {
+  if (!sel || sel.rowId !== rowId) return { rowId, dates: [date], anchor: date };
+  const dates = sel.dates.includes(date) ? sel.dates.filter((d) => d !== date) : [...sel.dates, date].sort();
+  return dates.length ? { rowId, dates, anchor: date } : null;
+}
+
+/**
+ * Shift+click (or Shift+Enter/Space, Shift+arrow): adds every day from the anchor to `date` (in the
+ * order of `days`). Without a selection of this person it selects only `date`. The anchor stays.
+ */
+export function rangeTo(
+  sel: GridSelection | null,
+  rowId: string,
+  date: string,
+  days: Pick<GridDay, 'date'>[],
+): GridSelection {
+  if (!sel || sel.rowId !== rowId) return { rowId, dates: [date], anchor: date };
+  const order = days.map((d) => d.date);
+  const a = order.indexOf(sel.anchor);
+  const b = order.indexOf(date);
+  if (a < 0 || b < 0) return { ...sel, dates: [...new Set([...sel.dates, date])].sort() };
+  const range = order.slice(Math.min(a, b), Math.max(a, b) + 1);
+  return { ...sel, dates: [...new Set([...sel.dates, ...range])].sort() };
+}

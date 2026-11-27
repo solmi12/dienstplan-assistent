@@ -1,0 +1,58 @@
+<section class="bar" aria-labelledby="edit-title">
+  <h2 id="edit-title">{{ title() }}</h2>
+
+  <div class="row">
+    <label class="field code">
+      Code
+      <select (change)="setCode($event)" [disabled]="!codes.hasValue()">
+        <option value="" [selected]="!codeId()">
+          {{ codes.isLoading() ? 'Codes werden geladen …' : '– Code wählen –' }}
+        </option>
+        @for (c of options(); track c.id) {
+          <option [value]="c.id" [selected]="c.id === codeId()">{{ label(c) }}</option>
+        }
+      </select>
+    </label>
+
+    @if (showStation()) {
+      <label class="field station">
+        Station
+        <select (change)="setStation($event)">
+          <option value="" [selected]="!stationId()">Stammstation</option>
+          @for (b of stations(); track b.id) {
+            <option [value]="b.id" [selected]="b.id === stationId()">{{ b.name }} ({{ b.code }})</option>
+          }
+        </select>
+      </label>
+    }
+
+    <div class="actions">
+      <button type="button" class="btn primary" [disabled]="busy() || !codeId()" (click)="enter()">
+        {{ busy() ? 'Speichert …' : 'Eintragen' }}
+      </button>
+      <button type="button" class="btn ghost" [disabled]="busy()" (click)="clear()">Leeren</button>
+      <button type="button" class="btn ghost" [disabled]="busy()" (click)="cancel.emit()">
+        Auswahl aufheben
+      </button>
+    </div>
+  </div>
+
+  @if (codes.error()) {
+    <p class="error" role="alert">Die Codes konnten nicht geladen werden.</p>
+  }
+  @if (errors().general.length || errorDays().length) {
+    <ul class="errors" role="alert">
+      @for (m of errors().general; track m) {
+        <li class="error">{{ m }}</li>
+      }
+      @for (d of errorDays(); track d) {
+        <li class="error">{{ shortDay(d) }}: {{ errors().days[d] }}</li>
+      }
+    </ul>
+    <p class="hint">Es wurde nichts gespeichert.</p>
+  } @else {
+    <p class="hint">
+      Shift+Klick wählt mehrere Tage am Stück. „Leeren“ entfernt die Einträge der gewählten Tage.
+    </p>
+  }
+</section>

@@ -38,6 +38,7 @@ export function schedule(o: Partial<Schedule> = {}): Schedule {
   return {
     scheduleId: 's1',
     month: '2026-12',
+    status: 'CHOSEN',
     days: Array.from({ length: 31 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`),
     people: [
       schedulePerson({

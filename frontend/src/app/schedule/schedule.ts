@@ -13,10 +13,17 @@ export interface ScheduleSummary {
   entries: number;
 }
 
-/** A saved month (GET /api/schedules/{month}). Read-only. */
+/** CHOSEN = imported (or the plan in use); PLANNING = opened in the app for planning, no import yet. */
+export type ScheduleStatus = 'CHOSEN' | 'PLANNING';
+
+/**
+ * A saved month (GET /api/schedules/{month}). A PLANNING month lists all active employees, also those
+ * without entries (balance null).
+ */
 export interface Schedule {
   scheduleId: string;
   month: string;
+  status: ScheduleStatus;
   days: string[];
   /** sorted by name */
   people: SchedulePerson[];
