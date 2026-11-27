@@ -25,11 +25,24 @@ export interface RuleSettingRequest {
   validFrom: string;
 }
 
+/**
+ * GET /api/rule-settings/PREFERENCE_LEARNING/suggestion: minimum care shifts suggested from the imports
+ * (average per person and imported month); null = no suggestion (e.g. nothing imported).
+ */
+export interface LearningSuggestion {
+  months: string[];
+  minShifts: number | null;
+}
+
 /** Changes to the rule catalogue. Only role PDL; the backend refuses everyone else. */
 @Injectable({ providedIn: 'root' })
 export class RuleSettingsApi {
   private readonly http = inject(HttpClient);
   private readonly url = `${inject(APP_SETTINGS).apiUrl}/rule-settings`;
+
+  learningSuggestion(): Promise<LearningSuggestion> {
+    return firstValueFrom(this.http.get<LearningSuggestion>(`${this.url}/PREFERENCE_LEARNING/suggestion`));
+  }
 
   change(type: string, request: RuleSettingRequest): Promise<RuleSetting> {
     return firstValueFrom(

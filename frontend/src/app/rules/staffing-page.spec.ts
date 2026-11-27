@@ -252,4 +252,91 @@ describe('StaffingPage', () => {
     fixture.detectChanges();
     expect(el().querySelector('.valid-from .error')?.textContent).toBe('Gültig ab fehlt');
   });
+
+  /** Invented test numbers, not real staffing. */
+  const SUGGESTION = {
+    months: ['2026-12', '2027-01'],
+    requirements: [
+      { buildingId: null, category: 'FRUEH', minFachkraft: 1, minHelfer: 0, idealFachkraft: 2, idealHelfer: 1 },
+      { buildingId: null, category: 'NACHT', minFachkraft: 1, minHelfer: 1, idealFachkraft: null, idealHelfer: null },
+    ],
+  };
+  const suggestionUrl = `${url}/suggestion`;
+
+  async function openSuggestion(body: object = SUGGESTION) {
+    button('Vorschlag aus Import').click();
+    httpMock.expectOne({ method: 'GET', url: suggestionUrl }).flush(body);
+    await settle();
+    fixture.detectChanges();
+  }
+
+  it('shows the suggestion from the imports as a preview, without changing the table', async () => {
+    await render();
+    await openSuggestion();
+    const box = el().querySelector('.suggestion')!;
+    expect(box.textContent).toContain(
+      'Aus 2 importierten Monaten (Dez 2026, Jan 2027): niedrigste Besetzung = Minimum, höchste = besser. Bitte prüfen.',
+    );
+    const rows = [...box.querySelectorAll('tbody tr')].map((r) =>
+      [...r.querySelectorAll('th, td')].map((c) => c.textContent?.trim()),
+    );
+    expect(rows).toEqual([
+      ['Früh', '1', '0', '2', '1'],
+      ['Nacht', '1', '1', '–', '–'],
+    ]);
+    expect(input(2, 0, 0).value).toBe(''); // nothing taken yet
+    expect(button('Besetzung speichern').disabled).toBe(true);
+  });
+
+  it('takes the suggestion into "Alle Stationen zusammen" and saves only with the normal save', async () => {
+    await render();
+    await openSuggestion();
+    button('In die Tabelle übernehmen').click();
+    await fixture.whenStable();
+    expect(el().querySelector('.suggestion')).toBeNull();
+    expect([0, 1, 2, 3].map((c) => input(2, 0, c).value)).toEqual(['1', '0', '2', '1']);
+    expect(input(0, 0, 0).value).toBe('1'); // station rows stay
+    httpMock.expectNone({ method: 'PUT', url }); // nothing saved yet
+
+    button('Besetzung speichern').click();
+    await settle();
+    const req = httpMock.expectOne({ method: 'PUT', url });
+    expect(req.request.body).toEqual({
+      validFrom: firstOfNextMonth(todayIso()),
+      requirements: [
+        { buildingId: 'b1', category: 'FRUEH', minFachkraft: 1, minHelfer: 2, idealFachkraft: 2, idealHelfer: null },
+        ...SUGGESTION.requirements,
+      ],
+    });
+    req.flush(list([]));
+    await settle();
+    fixture.detectChanges();
+    getFor(firstOfNextMonth(todayIso())).flush(list([]));
+    await fixture.whenStable();
+  });
+
+  it('says when nothing is imported yet and offers nothing to take', async () => {
+    await render();
+    await openSuggestion({ months: [], requirements: [] });
+    expect(el().querySelector('.suggestion')?.textContent).toContain('Noch keine importierten Monate.');
+    expect(el().querySelector('.suggestion table')).toBeNull();
+    expect([...el().querySelectorAll('button')].some((b) => b.textContent?.includes('übernehmen'))).toBe(false);
+  });
+
+  it('lets a WBL see the suggestion but not take it', async () => {
+    isPdl.set(false);
+    await render();
+    await openSuggestion();
+    expect(el().querySelector('.suggestion table')).not.toBeNull();
+    expect([...el().querySelectorAll('button')].some((b) => b.textContent?.includes('übernehmen'))).toBe(false);
+  });
+
+  it('says when the suggestion cannot be loaded', async () => {
+    await render();
+    button('Vorschlag aus Import').click();
+    httpMock.expectOne(suggestionUrl).flush('x', { status: 500, statusText: 'Error' });
+    await settle();
+    fixture.detectChanges();
+    expect(el().querySelector('.suggest-bar .server-error')?.textContent).toContain('konnte nicht geladen werden');
+  });
 });

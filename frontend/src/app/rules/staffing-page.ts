@@ -17,11 +17,14 @@ import {
   StaffingLine,
   StaffingList,
   StaffingSave,
+  StaffingSuggestion,
+  applySuggestion,
   cellsOf,
   firstOfNextMonth,
   periodText,
   rowKey,
   sameGrid,
+  suggestionText,
   stationTables,
   toGrid,
   toLines,
@@ -34,6 +37,8 @@ import {
  * Lists are valid from a day on: the page shows the list of a chosen day; the PDL saves a whole new list
  * from a "Gültig ab" day (the list before ends the day before, old plans keep their staffing).
  * PDL and WBL see it; the PDL types the numbers into the tables.
+ * "Vorschlag aus Import" shows numbers counted from the imported months (whole home); the PDL may take
+ * them into the table and then saves as usual. Nothing is saved without her click.
  */
 @Component({
   selector: 'app-staffing-page',
@@ -76,6 +81,16 @@ export class StaffingPage {
   protected readonly draft = linkedSignal(() => this.saved());
   protected readonly dirty = computed(() => !sameGrid(this.draft(), this.saved()));
 
+  /** The suggestion from the imports while its preview is open; null = closed. */
+  protected readonly suggestion = signal<StaffingSuggestion | null>(null);
+  protected readonly suggestionBusy = signal(false);
+  protected readonly suggestionError = signal('');
+  protected readonly suggestionText = computed(() => {
+    const s = this.suggestion();
+    return s ? suggestionText(s.months) : '';
+  });
+  protected readonly shiftLabel = (key: string) => STAFFING_SHIFTS.find((s) => s.key === key)?.label ?? key;
+
   protected readonly errors = signal<GridErrors>({});
   protected readonly serverError = signal('');
   protected readonly busy = signal(false);
@@ -105,6 +120,33 @@ export class StaffingPage {
   protected setValidFrom(event: Event): void {
     this.validFrom.set((event.target as HTMLInputElement).value);
     this.validFromError.set('');
+  }
+
+  protected async loadSuggestion(): Promise<void> {
+    this.suggestionBusy.set(true);
+    this.suggestionError.set('');
+    try {
+      this.suggestion.set(await firstValueFrom(this.http.get<StaffingSuggestion>(`${this.url}/suggestion`)));
+    } catch {
+      this.suggestion.set(null);
+      this.suggestionError.set('Der Vorschlag konnte nicht geladen werden. Bitte erneut versuchen.');
+    } finally {
+      this.suggestionBusy.set(false);
+    }
+  }
+
+  /** Puts the suggested numbers into "Alle Stationen zusammen"; saving stays the PDL's click. */
+  protected takeSuggestion(): void {
+    const s = this.suggestion();
+    if (!s) return;
+    this.draft.update((grid) => applySuggestion(grid, s.requirements));
+    this.suggestion.set(null);
+    this.showNotice('Vorschlag übernommen – bitte prüfen und mit „Gültig ab“ speichern');
+  }
+
+  protected closeSuggestion(): void {
+    this.suggestion.set(null);
+    this.suggestionError.set('');
   }
 
   protected discard(): void {

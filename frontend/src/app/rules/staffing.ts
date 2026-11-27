@@ -191,3 +191,42 @@ export function sameGrid(a: Record<string, StaffingCells>, b: Record<string, Sta
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   return [...keys].every((k) => CELL_FIELDS.every((f) => cellsOf(a, k)[f].trim() === cellsOf(b, k)[f].trim()));
 }
+
+/**
+ * GET /api/staffing-requirements/suggestion: counted from all imported months, for the whole home
+ * (buildingId null): lowest count seen = minimum, highest = "besser". Only a suggestion, the PDL decides.
+ */
+export interface StaffingSuggestion {
+  /** "2026-12", … ; [] = nothing imported yet */
+  months: string[];
+  requirements: StaffingLine[];
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+
+/** "2026-12" -> "Dez 2026" */
+export function shortMonth(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return y && m >= 1 && m <= 12 ? `${SHORT_MONTHS[m - 1]} ${y}` : month;
+}
+
+/** "Aus 2 importierten Monaten (Dez 2026, Jan 2027): …"; "Noch keine importierten Monate." for none. */
+export function suggestionText(months: string[]): string {
+  if (months.length === 0) return 'Noch keine importierten Monate.';
+  const count = months.length === 1 ? '1 importierten Monat' : `${months.length} importierten Monaten`;
+  return (
+    `Aus ${count} (${months.map(shortMonth).join(', ')}): ` +
+    'niedrigste Besetzung = Minimum, höchste = besser. Bitte prüfen.'
+  );
+}
+
+/**
+ * Puts the suggested lines into the grid (rows of the suggestion replace those rows; all other rows,
+ * e.g. per station, stay as typed). Nothing is saved: the PDL saves with "Gültig ab".
+ */
+export function applySuggestion(
+  grid: Record<string, StaffingCells>,
+  lines: StaffingLine[],
+): Record<string, StaffingCells> {
+  return { ...grid, ...toGrid(lines) };
+}

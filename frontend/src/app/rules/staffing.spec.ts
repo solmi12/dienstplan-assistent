@@ -3,7 +3,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import {
   StaffingCells,
   StaffingLine,
+  applySuggestion,
   firstOfNextMonth,
+  shortMonth,
+  suggestionText,
   periodText,
   rowKey,
   sameGrid,
@@ -116,5 +119,29 @@ describe('valid from (lists per period)', () => {
     );
     expect(validFromError(http(400, { detail: 'x', errors: [{ field: 'requirements[0].minHelfer', message: 'y' }] }))).toBe('');
     expect(validFromError(http(500, {}))).toBe('');
+  });
+});
+
+describe('suggestion from the imports', () => {
+  it('names months short and German', () => {
+    expect(shortMonth('2026-12')).toBe('Dez 2026');
+    expect(shortMonth('2027-03')).toBe('Mär 2027');
+  });
+
+  it('says from how many months the numbers come', () => {
+    expect(suggestionText(['2026-12', '2027-01'])).toBe(
+      'Aus 2 importierten Monaten (Dez 2026, Jan 2027): niedrigste Besetzung = Minimum, höchste = besser. Bitte prüfen.',
+    );
+    expect(suggestionText(['2026-12'])).toContain('Aus 1 importierten Monat (Dez 2026)');
+    expect(suggestionText([])).toBe('Noch keine importierten Monate.');
+  });
+
+  it('puts the suggested rows into the grid and keeps all other rows as typed', () => {
+    const grid = { [rowKey('b1', 'FRUEH')]: cells({ minFachkraft: '3' }), [rowKey(null, 'FRUEH')]: cells() };
+    const out = applySuggestion(grid, [
+      { buildingId: null, category: 'FRUEH', minFachkraft: 1, minHelfer: 0, idealFachkraft: 2, idealHelfer: null },
+    ]);
+    expect(out[rowKey('b1', 'FRUEH')].minFachkraft).toBe('3');
+    expect(out[rowKey(null, 'FRUEH')]).toEqual({ minFachkraft: '1', minHelfer: '0', idealFachkraft: '2', idealHelfer: '' });
   });
 });

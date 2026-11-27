@@ -32,6 +32,60 @@
   <p class="period" [class.none]="!period()">
     {{ period() || 'Für diesen Tag ist noch keine Besetzung gespeichert.' }}
   </p>
+  <div class="suggest-bar">
+    <button type="button" class="btn ghost" [disabled]="suggestionBusy()" (click)="loadSuggestion()">
+      {{ suggestionBusy() ? 'Lädt …' : 'Vorschlag aus Import' }}
+    </button>
+    @if (suggestionError(); as e) {
+      <p class="server-error" role="alert">{{ e }}</p>
+    }
+  </div>
+
+  @if (suggestion(); as s) {
+    <section class="suggestion rise-in" aria-labelledby="suggestion-title">
+      <h2 id="suggestion-title">Vorschlag aus Import</h2>
+      <p class="suggestion-text">{{ suggestionText() }}</p>
+      @if (s.requirements.length) {
+        <p class="sub">Für alle Stationen zusammen.</p>
+        <table>
+          <thead>
+            <tr>
+              <th rowspan="2" scope="col">Dienst</th>
+              <th colspan="2" scope="colgroup">Minimum</th>
+              <th colspan="2" scope="colgroup" class="ideal">Besser</th>
+            </tr>
+            <tr>
+              <th scope="col">Fachkraft</th>
+              <th scope="col">Helfer</th>
+              <th scope="col" class="ideal">Fachkraft</th>
+              <th scope="col" class="ideal">Helfer</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (l of s.requirements; track l.category) {
+              <tr>
+                <th scope="row">{{ shiftLabel(l.category) }}</th>
+                <td><span class="value">{{ l.minFachkraft }}</span></td>
+                <td><span class="value">{{ l.minHelfer }}</span></td>
+                <td class="ideal"><span class="value" [class.none]="l.idealFachkraft === null">{{ l.idealFachkraft ?? '–' }}</span></td>
+                <td class="ideal"><span class="value" [class.none]="l.idealHelfer === null">{{ l.idealHelfer ?? '–' }}</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+      <div class="suggestion-actions">
+        @if (user.isPdl() && s.requirements.length) {
+          <button type="button" class="btn primary" (click)="takeSuggestion()">In die Tabelle übernehmen</button>
+        }
+        <button type="button" class="btn ghost" (click)="closeSuggestion()">Schließen</button>
+        @if (user.isPdl() && s.requirements.length) {
+          <span class="hint">Gespeichert wird erst mit „Besetzung speichern“.</span>
+        }
+      </div>
+    </section>
+  }
+
   <p class="legend-note">Leere Zeile = für diesen Dienst noch nicht festgelegt (wird nicht geprüft).</p>
 
   @for (t of tables(); track t.id ?? 'all'; let i = $index) {

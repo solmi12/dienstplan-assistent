@@ -175,4 +175,57 @@ describe('RuleSettingForm', () => {
     await open(ruleSetting({}));
     expect(control('minFreeWeekends')).toBeNull();
   });
+
+  const learning = (o: Partial<RuleSetting> = {}) =>
+    ruleSetting({
+      type: 'PREFERENCE_LEARNING',
+      label: 'Kann nur / lieber aus den Plänen lernen',
+      kind: 'LEARNING',
+      strength: null,
+      hours: null,
+      lawHours: null,
+      onlyPercent: 80,
+      likesPercent: 70,
+      minShifts: null,
+      ...o,
+    });
+  const suggestionUrl = `${url}/PREFERENCE_LEARNING/suggestion`;
+
+  it('offers the minimum shifts from the imports while none is saved; the PDL confirms and saves', async () => {
+    await open(learning());
+    httpMock.expectOne({ method: 'GET', url: suggestionUrl }).flush({ months: ['2026-12'], minShifts: 18 });
+    await settle();
+    fixture.detectChanges();
+    expect(el().querySelector('.suggestion')?.textContent).toContain('Vorschlag aus Import: 18 Schichten – bitte bestätigen');
+    expect(control<HTMLInputElement>('minShifts')!.value).toBe(''); // nothing taken by itself
+    click('Übernehmen');
+    fixture.detectChanges();
+    expect(control<HTMLInputElement>('minShifts')!.value).toBe('18');
+    expect(el().querySelector('.suggestion button')?.textContent?.trim()).toBe('Übernommen');
+    click('Speichern');
+    await settle();
+    const req = httpMock.expectOne({ method: 'PUT', url: `${url}/PREFERENCE_LEARNING` });
+    expect(req.request.body.minShifts).toBe(18);
+    req.flush(learning({ minShifts: 18 }));
+    await settle();
+  });
+
+  it('asks for no suggestion once a minimum is saved', async () => {
+    await open(learning({ minShifts: 20 }));
+    httpMock.expectNone(suggestionUrl);
+    expect(el().querySelector('.suggestion')).toBeNull();
+  });
+
+  it('shows nothing when the imports give no suggestion or it fails', async () => {
+    await open(learning());
+    httpMock.expectOne(suggestionUrl).flush({ months: [], minShifts: null });
+    await settle();
+    fixture.detectChanges();
+    expect(el().querySelector('.suggestion')).toBeNull();
+  });
+
+  it('never asks for a suggestion for other rules', async () => {
+    await open(ruleSetting({}));
+    httpMock.expectNone(suggestionUrl);
+  });
 });

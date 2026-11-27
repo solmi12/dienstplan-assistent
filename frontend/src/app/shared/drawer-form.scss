@@ -161,3 +161,19 @@ legend {
     max-width: none;
   }
 }
+
+/* A suggestion the PDL confirms (e.g. "Vorschlag aus Import: … – bitte bestätigen") */
+.suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  border: 1px dashed var(--c-accent);
+  background: var(--c-accent-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+}

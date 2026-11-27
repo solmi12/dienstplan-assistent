@@ -63,6 +63,11 @@ export class RuleSettingForm implements OnInit {
     return law != null && this.value().hours.trim() !== '' && !Number.isNaN(typed) && typed !== Number(law);
   });
   protected readonly hint = computed(() => versionHint(this.value(), this.setting()));
+  /** "Mindestens … Dienste" suggested from the imports, only while nothing is saved; null = none */
+  protected readonly minShiftsSuggestion = signal<number | null>(null);
+  protected readonly suggestionTaken = computed(
+    () => this.value().minShifts.trim() === String(this.minShiftsSuggestion()),
+  );
 
   constructor() {
     afterNextRender(() => this.dialog().nativeElement.showModal());
@@ -70,6 +75,23 @@ export class RuleSettingForm implements OnInit {
 
   ngOnInit(): void {
     this.form.setValue(formValueFrom(this.setting(), this.from()));
+    if (this.setting().type === 'PREFERENCE_LEARNING' && this.setting().minShifts == null) {
+      this.loadSuggestion();
+    }
+  }
+
+  private async loadSuggestion(): Promise<void> {
+    try {
+      this.minShiftsSuggestion.set((await this.api.learningSuggestion()).minShifts);
+    } catch {
+      this.minShiftsSuggestion.set(null); // only a help: without it the PDL types the number herself
+    }
+  }
+
+  /** Puts the suggestion into the field; saved only with "Speichern". */
+  protected takeSuggestion(): void {
+    const n = this.minShiftsSuggestion();
+    if (n != null) this.form.controls.minShifts.setValue(String(n));
   }
 
   protected async save(): Promise<void> {

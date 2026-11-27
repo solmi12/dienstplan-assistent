@@ -207,3 +207,34 @@ input {
     bottom: calc(var(--bottomnav-h) + var(--s-3));
   }
 }
+
+/* "Vorschlag aus Import": a preview, visibly apart from the saved tables */
+.suggest-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  margin-bottom: var(--s-3);
+}
+.suggestion {
+  margin-bottom: var(--s-4);
+  padding: var(--s-4);
+  border-radius: var(--r-md);
+  border: 1px dashed var(--c-accent);
+  background: var(--c-accent-soft);
+  overflow-x: auto;
+  table {
+    background: var(--c-surface);
+    border-radius: var(--r-sm);
+  }
+}
+.suggestion-text {
+  margin: var(--s-1) 0 0;
+}
+.suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  margin-top: var(--s-3);
+}

@@ -121,6 +121,14 @@
               <span class="hint">Leer = nicht festgelegt (kein Minimum).</span>
             }
           </label>
+          @if (minShiftsSuggestion() !== null) {
+            <p class="suggestion" role="note">
+              <span>Vorschlag aus Import: {{ minShiftsSuggestion() }} Schichten – bitte bestätigen</span>
+              <button type="button" class="btn ghost" [disabled]="suggestionTaken()" (click)="takeSuggestion()">
+                {{ suggestionTaken() ? 'Übernommen' : 'Übernehmen' }}
+              </button>
+            </p>
+          }
         </fieldset>
       }
 
