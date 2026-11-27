@@ -16,7 +16,7 @@ public class LearningSettingsService {
         this.repository = repository;
     }
 
-    /** The setting valid on {@code day}; defaults (on, 90 %, 70 %, no minimum) without a saved row. */
+    /** The setting valid on {@code day}; defaults (on, 80 %, 70 %, no minimum) without a saved row. */
     @Transactional(readOnly = true)
     public LearningSettings validOn(UUID home, LocalDate day) {
         RuleSettingsRepository.Row row = repository.rowsValidOn(home, day).get(RuleType.PREFERENCE_LEARNING);

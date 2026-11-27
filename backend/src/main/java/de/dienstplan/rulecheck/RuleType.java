@@ -24,11 +24,18 @@ enum RuleType {
     CAN_ONLY("Kann nur (Früh / Spät / Nacht)", Kind.RULE, Strength.HARD, null, null),
     FIXED_ENTRY("Ganzer Tag (Urlaub, Krank, Schule): kein Dienst daneben", Kind.RULE, Strength.HARD, null, null),
     AZUBI_COUNTS_AS_HELFER("Azubi zählt als Helfer", Kind.SWITCH, null, null, null),
-    PREFERENCE_LEARNING("Kann nur / lieber aus den Plänen lernen", Kind.LEARNING, null, null, null);
+    PREFERENCE_LEARNING("Kann nur / lieber aus den Plänen lernen", Kind.LEARNING, null, null, null),
+    WEEKENDS("Wochenenden: frei und gearbeitet", Kind.RULE, Strength.HARD, null, null);
 
-    /** Defaults of PREFERENCE_LEARNING (user decision 2026-11-27): "kann nur" from 90 %, "lieber" from 70 %. */
-    static final int DEFAULT_ONLY_PERCENT = 90;
+    /** Defaults of PREFERENCE_LEARNING (user decision 2026-11-27): "kann nur" from 80 % (was 90), "lieber" from 70 %. */
+    static final int DEFAULT_ONLY_PERCENT = 80;
     static final int DEFAULT_LIKES_PERCENT = 70;
+
+    /** Defaults of WEEKENDS (user decision 2026-11-27): per care worker and month at least 1 free and 1 worked weekend. */
+    static final int DEFAULT_MIN_FREE_WEEKENDS = 1;
+    static final int DEFAULT_MIN_WORKED_WEEKENDS = 1;
+    /** Every month has at least 4 Saturdays, so free + worked above 4 can never be kept (coordinator choice). */
+    static final int MAX_WEEKENDS_TOGETHER = 4;
 
     /**
      * RULE = reports violations (hard or soft). SWITCH = only on/off, changes how others count.
@@ -59,5 +66,10 @@ enum RuleType {
 
     boolean hasPercents() {
         return kind == Kind.LEARNING;
+    }
+
+    /** WEEKENDS: minFreeWeekends and minWorkedWeekends. */
+    boolean hasWeekends() {
+        return this == WEEKENDS;
     }
 }

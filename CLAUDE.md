@@ -60,7 +60,7 @@ Full spec: docs/project-plan.pdf
   - spring-modulith-starter-jpa (event_publication table) not added yet.
   - rules module (pure Java): plan model, RuleChecker; REST_TIME (between working days; split shifts and
     several entries per day are one block), MAX_HOURS_PER_DAY, MIN_STAFF, MIN_FACHKRAFT, ALLOWED_GROUP,
-    GROUP_MISSING, CAN_ONLY, FIXED_ENTRY, ALLOWED_BUILDING. Working time = code with paid hours. Violations may carry a hint (question
+    GROUP_MISSING, CAN_ONLY, FIXED_ENTRY, ALLOWED_BUILDING, WEEKENDS. Working time = code with paid hours. Violations may carry a hint (question
     for the PDL). RuleSettings.inactiveRules = rules the PDL turned off.
   - buildings = stations (/api/buildings: list for PDL+WBL with staffingMissing, ?includeInactive; create,
     rename, deactivate/activate for PDL; unique code per home; last active station and home station of
@@ -73,8 +73,17 @@ Full spec: docs/project-plan.pdf
     per station (buildingId, null = all) and shift FRUEH/SPAET/NACHT/GETEILT: minFachkraft, minHelfer,
     idealFachkraft, idealHelfer (optional, not below min). No default numbers. Rules MIN_FACHKRAFT, MIN_STAFF
     (Helfer places) hard, IDEAL_STAFF soft (weight to be set by PDL).
-    Note: requirement has no valid_from yet, so old plans are checked with today's staffing.
+    Note: requirement has no valid_from yet, so old plans are checked with today's staffing (to be fixed, see
+    decisions 2026-11-27 below).
     M2 hard rules all done. Later: "locked cell was changed" needs stored plans (M5/M6).
+  - WEEKENDS (rules.WeekendsRule, user decision 2026-11-27): per care worker (FACHKRAFT/HELFER/AZUBI) and month at
+    least minFreeWeekends free and minWorkedWeekends worked weekends, default 1/1, HARD, params JSON in rule.params
+    (no migration); free + worked <= 4. Coordinator choices (recommended, chosen by coordinator 2026-11-27, user may
+    change): weekend = Sa + following Su, month of its Saturday; worked = working-time entry on Sa or Su, counted on
+    the day it starts; free = none on both days (Urlaub counts as free); min worked not reported without a care shift
+    in the month or when blocked (blocksDay) on every weekend day; a month is checked only if the plan has all its
+    Saturdays; a Sunday after the plan end counts as not worked; free + worked <= 4.
+    PREFERENCE_LEARNING default onlyPercent 80.
   - Rule templates: GET /api/rule-templates (6 templates, suggestions only from the project plan),
     GET /api/template-rules?date=, POST, PUT /{id} (new version from validFrom), POST /{id}/end {lastDay};
     PDL changes, WBL reads, audit log. Loaded into the rule check (valid on plan start).
@@ -110,7 +119,7 @@ Full spec: docs/project-plan.pdf
     GET /api/can-only and /api/likes (?unconfirmed=true; PDL+WBL), PUT /api/employees/{id}/can-only|likes
     {shifts} (PDL, always confirmed afterwards), DELETE (PDL). Audit entities can_only / likes.
     Rule setting PREFERENCE_LEARNING (kind LEARNING, params onlyPercent 90, likesPercent 70, minShifts
-    optional = no default; minShifts relayed by the coordinator session, NOT yet confirmed by the user here).
+    optional = no default; user confirmed minShifts 2026-11-27, default 90 -> 80 and import suggestion still to build).
   - Fake data: ./mvnw test-compile exec:java -> target/fake-data/ (MediFox-style Excel, guessed layout,
     clean + "mit-fehlern" with 4 known violations). Uses the real legend from the CSV; its staffing
     numbers are TEST VALUES, not real. Code in src/test/java/de/dienstplan/devdata.
@@ -172,16 +181,17 @@ M7 Export + docs, M8 Pilot.
     Helfer code (PDL set "who may work it" without FACHKRAFT, e.g. N) she counts as Helfer. Not set yet = group.
   - Azubi may work every code open to Helfer (Azubi = Helfer). Missing group on a care shift is reported
     ("Gruppe fehlt – bitte festlegen"), because the person counts for nothing.
-  - Planned (own step, needs DB change): per Azubi the PDL sets hours and the days they work; on those
+  - (Dropped by user 2026-11-27: per-Azubi days. Azubi = Helfer by default, PDL can switch it off and picks the
+    group when creating a person.) Old plan was: per Azubi the PDL sets hours and the days they work; on those
     days the Azubi counts as Helfer. Azubi mark comes from the Excel or the PDL.
   - Verwaltung codes (A1, ...) never count, even for a Fachkraft. But when a shift lacks a Fachkraft, the
     violation gets a hint naming Fachkräfte in Verwaltung that day ("Als Fachkraft einsetzen?"); PDL decides.
 - "Kann nur" / "lieber" (user decision 2026-11-27, replaces the "only Früh -> kann nur Früh" reading of 2026-11-25):
   learned per person from the care shifts (Früh/Spät/Nacht/Geteilt) of ALL imported months together,
-  recalculated after each import. The fewest kinds that together reach >= 90% -> suggestion "kann nur <kinds>"
+  recalculated after each import. The fewest kinds that together reach >= 80% (user 2026-11-27, was 90) -> suggestion "kann nur <kinds>"
   (type ONLY, hard once confirmed); otherwise the fewest kinds reaching >= 70% -> "lieber <kinds>" (type LIKES,
   soft); below that no suggestion. Example: 50% Früh + 50% Spät -> "kann nur Früh, Spät". All four kinds =
-  no restriction, no row. The PDL can change 90 and 70 (rule settings). Every suggestion needs the PDL to
+  no restriction, no row. The PDL can change 80 and 70 (rule settings). Every suggestion needs the PDL to
   confirm; confirmed rows are never touched by learning; unconfirmed rows are replaced or removed on
   recalculation. Unconfirmed "kann nur" -> rule check asks "Bitte bestätigen"; confirmed -> hard.
   "Lieber" is NOT reported by the rule check; shown on the employee page and used by the planner (M6) only.
@@ -193,7 +203,7 @@ M7 Export + docs, M8 Pilot.
   the PDL. Per station and shift the PDL sets minimum and "better" numbers of Fachkräfte and Helfer, the
   same every day. Below minimum = hard; below "better" = soft. Extra Fachkräfte fill Helfer places.
   If the Excel has only station names, the app asks the PDL for the numbers ("Besetzung fehlt").
-  Planner (M6): share weekends fairly, everyone gets free weekends and works some.
+  Planner (M6): share weekends fairly; now a HARD rule, see decisions 2026-11-27.
 - Buildings (user decision 2026-11-25): working in a building the person may not work in is a hard rule
   (ALLOWED_BUILDING; allowed = home building + buildings the PDL added, table employee_building).
   Person without any building is not checked. "Stay in home building" stays a soft planner rule (M6).
@@ -233,6 +243,28 @@ M7 Export + docs, M8 Pilot.
   as written in the Excel ("27,00 Std./Woche") and starts on the 1st of the imported month (PDL may rename).
   A code defined in the dialog is valid from the 1st of the imported month; for a retired code this is a new
   version, old versions stay unchanged (user decisions 2026-11-27).
+
+- Decisions 2026-11-27 (user, coordinator session):
+  - Staffing is the same every day (no weekday/weekend numbers). Requirement rows get valid_from: old plans
+    are always checked with the numbers valid then, never changed.
+  - Staffing suggestion from imports: count per day and shift (Früh/Spät/Nacht/Geteilt) for the WHOLE home
+    (no station split; row with buildingId null) how many Fachkräfte and Helfer worked. Suggest minimum =
+    lowest count seen (hard), "better" = highest count seen (soft, being 1-2 below is fine). PDL confirms.
+  - Min Fachkraft is never broken. Confirmed "kann nur" is hard, but may be broken only as the very last
+    option when nothing else is possible: shown last with a clear warning, the PDL decides.
+  - "Kann nur" default threshold 80% (was 90), "lieber" 70%. minShifts stays: the PDL enters it, or the app
+    suggests it from the imports = average number of care shifts per person per imported month; shown as
+    "Vorschlag aus Import: X Schichten – bitte bestätigen" until the PDL confirms.
+  - Weekends: HARD rule per care worker and month: at least N free weekends AND at least M worked weekends;
+    PDL sets N and M; without PDL input everyone gets the chance to work and to be free (default N=1, M=1).
+  - Three plans (M6) = top 3 by score.
+  - Roles now: everyone using the app acts as PDL, sees the whole home; WBL (Wohnbereichsleitung) roles later.
+  - Plan editing: the PDL opens a (next) month's plan, selects days for a person, picks a code (e.g. Urlaub);
+    stored as locked entries, used by the rule check and the planner. Allowed: PDL and anyone the PDL gives
+    the permission ("Plan bearbeiten") to.
+  - Wunschfrei = legend code WF "Wunsch Frei" (MARKER). The PDL enters it in the plan like Urlaub; it is HARD
+    like Urlaub/Krank: blocksDay defaults to yes for WF (no shift that day), locked, the planner never changes it.
+    It is a fixed entry, not a weight.
 
 ## Never invent business data
 - Never invent real-world data (shift codes, times, hours, staffing numbers, rules,

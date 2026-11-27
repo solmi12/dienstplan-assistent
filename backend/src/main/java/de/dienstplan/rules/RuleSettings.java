@@ -18,10 +18,12 @@ import java.util.Set;
  * @param inactiveRules       rule types the PDL turned off, e.g. "REST_TIME"; their violations are not reported
  * @param strengths           rule types the PDL set to a strength other than the rule's own (e.g. CAN_ONLY: SOFT)
  * @param templateRules       rules the PDL added from templates (MAX_DAYS_IN_ROW, ...), each with its own strength
+ * @param minFreeWeekends     WEEKENDS: at least this many free weekends per care worker and month (default 1, user 2026-11-27)
+ * @param minWorkedWeekends   WEEKENDS: at least this many worked weekends per care worker and month (default 1)
  */
 public record RuleSettings(double restTimeHours, double maxHoursPerDay, List<Requirement> requirements,
                            boolean azubiCountsAsHelfer, Set<String> inactiveRules, Map<String, Strength> strengths,
-                           List<TemplateRule> templateRules) {
+                           List<TemplateRule> templateRules, int minFreeWeekends, int minWorkedWeekends) {
 
     public RuleSettings {
         requirements = List.copyOf(requirements);
@@ -31,7 +33,7 @@ public record RuleSettings(double restTimeHours, double maxHoursPerDay, List<Req
     }
 
     public static RuleSettings defaults() {
-        return new RuleSettings(11, 10, List.of(), true, Set.of(), Map.of(), List.of());
+        return new RuleSettings(11, 10, List.of(), true, Set.of(), Map.of(), List.of(), 1, 1);
     }
 
     public boolean isActive(String ruleType) {
@@ -44,30 +46,35 @@ public record RuleSettings(double restTimeHours, double maxHoursPerDay, List<Req
     }
 
     public RuleSettings withRestTimeHours(double hours) {
-        return new RuleSettings(hours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths, templateRules);
+        return new RuleSettings(hours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths, templateRules, minFreeWeekends, minWorkedWeekends);
     }
 
     public RuleSettings withMaxHoursPerDay(double hours) {
-        return new RuleSettings(restTimeHours, hours, requirements, azubiCountsAsHelfer, inactiveRules, strengths, templateRules);
+        return new RuleSettings(restTimeHours, hours, requirements, azubiCountsAsHelfer, inactiveRules, strengths, templateRules, minFreeWeekends, minWorkedWeekends);
     }
 
     public RuleSettings withRequirements(List<Requirement> list) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, list, azubiCountsAsHelfer, inactiveRules, strengths, templateRules);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, list, azubiCountsAsHelfer, inactiveRules, strengths, templateRules, minFreeWeekends, minWorkedWeekends);
     }
 
     public RuleSettings withAzubiCountsAsHelfer(boolean counts) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, counts, inactiveRules, strengths, templateRules);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, counts, inactiveRules, strengths, templateRules, minFreeWeekends, minWorkedWeekends);
     }
 
     public RuleSettings withInactiveRules(Set<String> ruleTypes) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, ruleTypes, strengths, templateRules);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, ruleTypes, strengths, templateRules, minFreeWeekends, minWorkedWeekends);
     }
 
     public RuleSettings withStrengths(Map<String, Strength> byRuleType) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, byRuleType, templateRules);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, byRuleType, templateRules, minFreeWeekends, minWorkedWeekends);
     }
 
     public RuleSettings withTemplateRules(List<TemplateRule> rules) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths, rules);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths, rules, minFreeWeekends, minWorkedWeekends);
+    }
+
+    public RuleSettings withWeekends(int minFree, int minWorked) {
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths,
+                templateRules, minFree, minWorked);
     }
 }

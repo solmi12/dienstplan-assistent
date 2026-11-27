@@ -18,10 +18,13 @@ import java.time.LocalDate;
  * @param likesPercent PREFERENCE_LEARNING: share from which "lieber" is suggested (below onlyPercent), else null
  * @param minShifts    PREFERENCE_LEARNING: at least this many care shifts before any suggestion; null = not set
  *                     (no minimum; no default number, set by the PDL)
+ * @param minFreeWeekends   WEEKENDS: at least this many free weekends per care worker and month, else null
+ * @param minWorkedWeekends WEEKENDS: at least this many worked weekends per care worker and month, else null
  * @param validFrom since when this setting applies; null = default, never changed by the PDL
  * @param isDefault true = no setting saved, the default applies
  */
 record RuleSettingDto(String type, String label, String kind, boolean active, String strength, Integer weight,
                       BigDecimal hours, BigDecimal lawHours, Integer onlyPercent, Integer likesPercent,
-                      Integer minShifts, LocalDate validFrom, boolean isDefault) {
+                      Integer minShifts, Integer minFreeWeekends, Integer minWorkedWeekends, LocalDate validFrom,
+                      boolean isDefault) {
 }

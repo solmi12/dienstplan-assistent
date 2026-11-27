@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import de.dienstplan.employees.PreferenceType;
 import de.dienstplan.importer.PreferenceLearner.Suggestion;
 
-/** 90 / 70 are the defaults the user decided (2026-11-27); the minimum 10 here is only a test value. */
+/** 90 / 70 are TEST VALUES (the defaults are 80 / 70, user 2026-11-27); the minimum 10 is only a test value too. */
 class PreferenceLearnerTest {
 
     private final PreferenceLearner learner = new PreferenceLearner(90, 70, null);

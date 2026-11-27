@@ -72,10 +72,10 @@ class RuleSettingsApiTest {
     void withoutSettingsEveryRuleHasItsDefault() throws Exception {
         mvc.perform(as(PDL_A, "PDL", get("/api/rule-settings")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(12)))
+                .andExpect(jsonPath("$", hasSize(13)))
                 .andExpect(jsonPath("$[*].type", contains("REST_TIME", "MAX_HOURS_PER_DAY", "MIN_FACHKRAFT", "MIN_STAFF", "IDEAL_STAFF",
                         "ALLOWED_GROUP", "ALLOWED_BUILDING", "GROUP_MISSING", "CAN_ONLY", "FIXED_ENTRY", "AZUBI_COUNTS_AS_HELFER",
-                        "PREFERENCE_LEARNING")))
+                        "PREFERENCE_LEARNING", "WEEKENDS")))
                 .andExpect(jsonPath("$[0].label").value("Ruhezeit zwischen zwei Diensten"))
                 .andExpect(jsonPath("$[0].kind").value("RULE"))
                 .andExpect(jsonPath("$[0].active").value(true))
@@ -94,10 +94,48 @@ class RuleSettingsApiTest {
                 .andExpect(jsonPath("$[10].active").value(true))
                 .andExpect(jsonPath("$[10].strength").doesNotExist())
                 .andExpect(jsonPath("$[11].kind").value("LEARNING"))
-                .andExpect(jsonPath("$[11].onlyPercent").value(90))
+                .andExpect(jsonPath("$[11].onlyPercent").value(80))
                 .andExpect(jsonPath("$[11].likesPercent").value(70))
                 .andExpect(jsonPath("$[11].minShifts").doesNotExist())
-                .andExpect(jsonPath("$[0].onlyPercent").doesNotExist());
+                .andExpect(jsonPath("$[0].onlyPercent").doesNotExist())
+                .andExpect(jsonPath("$[12].label").value("Wochenenden: frei und gearbeitet"))
+                .andExpect(jsonPath("$[12].kind").value("RULE"))
+                .andExpect(jsonPath("$[12].strength").value("HARD"))
+                .andExpect(jsonPath("$[12].minFreeWeekends").value(1))
+                .andExpect(jsonPath("$[12].minWorkedWeekends").value(1))
+                .andExpect(jsonPath("$[0].minFreeWeekends").doesNotExist());
+    }
+
+    @Test
+    void pdlSetsTheWeekendNumbers() throws Exception {
+        change("WEEKENDS", "{\"active\": true, \"strength\": \"SOFT\", \"weight\": 4, \"minFreeWeekends\": 2, \"minWorkedWeekends\": 0, \"validFrom\": \"2026-12-01\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("WEEKENDS"))
+                .andExpect(jsonPath("$.strength").value("SOFT"))
+                .andExpect(jsonPath("$.weight").value(4))
+                .andExpect(jsonPath("$.minFreeWeekends").value(2))
+                .andExpect(jsonPath("$.minWorkedWeekends").value(0))
+                .andExpect(jsonPath("$.isDefault").value(false));
+        settingsOn("2026-12-01").andExpect(jsonPath("$[12].minFreeWeekends").value(2));
+        assertThat(db.queryForObject("SELECT params::text FROM rule WHERE home_id = ? AND type = 'WEEKENDS'", String.class, homeA))
+                .isEqualTo("{\"minFreeWeekends\": 2, \"minWorkedWeekends\": 0}");
+    }
+
+    @Test
+    void weekendNumbersAreChecked() throws Exception {
+        change("WEEKENDS", "{\"active\": true, \"strength\": \"HARD\", \"validFrom\": \"2026-12-01\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", contains("minFreeWeekends", "minWorkedWeekends")));
+        change("WEEKENDS", "{\"active\": true, \"strength\": \"HARD\", \"minFreeWeekends\": -1, \"minWorkedWeekends\": 1, \"validFrom\": \"2026-12-01\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("minFreeWeekends"))
+                .andExpect(jsonPath("$.errors[0].message").value("Freie Wochenenden: 0 oder mehr"));
+        change("WEEKENDS", "{\"active\": true, \"strength\": \"HARD\", \"minFreeWeekends\": 3, \"minWorkedWeekends\": 2, \"validFrom\": \"2026-12-01\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", contains("minFreeWeekends", "minWorkedWeekends")))
+                .andExpect(jsonPath("$.errors[0].message").value("Frei + gearbeitet zusammen höchstens 4 (jeder Monat hat mindestens 4 Wochenenden)"));
+        change("WEEKENDS", "{\"active\": true, \"strength\": \"HARD\", \"minFreeWeekends\": 2, \"minWorkedWeekends\": 2, \"validFrom\": \"2026-12-01\"}")
+                .andExpect(status().isOk());
     }
 
     @Test

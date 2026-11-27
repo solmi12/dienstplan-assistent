@@ -267,6 +267,25 @@ class RuleCheckApiTest {
                 .andExpect(jsonPath("$.errors[0].message").value("Dienst fehlt"));
     }
 
+    // ---- weekends ----
+
+    @Test
+    void weekendRuleUsesTheDefaultsAndThePdlNumbers() throws Exception {
+        // whole December, Helfer works only Wed 02.12.: no weekend worked (default: at least 1)
+        check("2026-12-01", "2026-12-31", entry(helfer, "2026-12-02", f6))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.violations[*].rule", contains("WEEKENDS")))
+                .andExpect(jsonPath("$.violations[0].date").value("2026-12-05"))
+                .andExpect(jsonPath("$.violations[0].message").value(
+                        "Helfer, Hans: im Dezember 2026 kein Wochenende gearbeitet (4 von 4 frei), mindestens 1"));
+
+        db.update("""
+                INSERT INTO rule (home_id, type, params, strength, valid_from)
+                VALUES (?, 'WEEKENDS', '{"minFreeWeekends": 1, "minWorkedWeekends": 0}', 'HARD', DATE '2026-01-01')""", homeA);
+        check("2026-12-01", "2026-12-31", entry(helfer, "2026-12-02", f6))
+                .andExpect(jsonPath("$.violations", hasSize(0)));
+    }
+
     // ---- roles ----
 
     @Test

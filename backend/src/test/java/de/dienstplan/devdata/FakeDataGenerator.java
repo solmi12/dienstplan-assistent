@@ -11,7 +11,7 @@ import java.util.Random;
 
 /**
  * Builds one clean month for the fake home: every hard rule holds (staffing, Fachkraft,
- * 11 h rest, qualification, building). Same month + seed always gives the same plan.
+ * 11 h rest, qualification, building, at least 1 free and 1 worked weekend per care worker). Same month + seed always gives the same plan.
  *
  * <p>Simple greedy planner, good enough for test data. The real planner (Timefold) comes in M6.
  */
@@ -35,9 +35,25 @@ final class FakeDataGenerator {
         this.seed = seed;
     }
 
+    /** Greedy without backtracking: if a month cannot be filled, try again with a derived seed (still deterministic). */
+    private static final int ATTEMPTS = 20;
+
     static FakePlan generate(YearMonth month, long seed) {
+        IllegalStateException last = null;
+        for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
+            try {
+                return generateOnce(month, attempt == 0 ? seed : seed * 1_000 + attempt);
+            } catch (IllegalStateException e) {
+                last = e;
+            }
+        }
+        throw last;
+    }
+
+    private static FakePlan generateOnce(YearMonth month, long seed) {
         FakeDataGenerator generator = new FakeDataGenerator(month, seed);
         generator.addFixedEntries();
+        generator.reserveFreeWeekends();
         generator.fillCareShifts();
         generator.topUpTowardsSoll();
         generator.fillRestWithFree();
@@ -118,6 +134,52 @@ final class FakeDataGenerator {
 
     private boolean isInMonth(LocalDate day) {
         return YearMonth.from(day).equals(plan.month());
+    }
+
+    // ---- 1b. one free weekend per care worker (rule WEEKENDS, default 1 free + 1 worked) ----
+
+    /**
+     * Weekends whose Saturday is in this month. A worker who has no free weekend yet (Urlaub weekends are
+     * free) gets the weekend where the fewest people of the same kind (day/night, Fachkraft or not, home
+     * building) are off already, so each weekend keeps enough people for the staffing.
+     */
+    private void reserveFreeWeekends() {
+        List<LocalDate> saturdays = plan.days().stream().filter(d -> d.getDayOfWeek() == DayOfWeek.SATURDAY).toList();
+        for (Worker w : plan.workers()) {
+            if (w.duty() == Worker.Duty.ADMIN_ONLY
+                    || saturdays.stream().anyMatch(sat -> isFreeWeekend(w, sat))) {
+                continue;
+            }
+            LocalDate best = null;
+            long fewestOff = Long.MAX_VALUE;
+            for (LocalDate sat : saturdays) {
+                long off = plan.workers().stream().filter(o -> o != w && sameKind(o, w)
+                        && (plan.get(o, sat) != null || plan.get(o, sat.plusDays(1)) != null)).count();
+                if (off < fewestOff) {
+                    fewestOff = off;
+                    best = sat;
+                }
+            }
+            setIfEmpty(w, best, Entry.planned(X, null));
+            setIfEmpty(w, best.plusDays(1), Entry.planned(X, null));
+        }
+    }
+
+    private boolean isFreeWeekend(Worker w, LocalDate sat) {
+        return isFixedFree(plan.get(w, sat)) && (isFixedFree(plan.get(w, sat.plusDays(1))) || !isInMonth(sat.plusDays(1)));
+    }
+
+    private static boolean sameKind(Worker a, Worker b) {
+        return a.duty() == b.duty() && a.isFachkraft() == b.isFachkraft() && a.home() == b.home();
+    }
+
+    /** Set already and no working time (Urlaub, X, WF, Schule without hours, ...). */
+    private static boolean isFixedFree(Entry e) {
+        return e != null && !e.code().isWorkingTime();
+    }
+
+    private boolean hasWorkedWeekend(Worker w) {
+        return plan.days().stream().anyMatch(d -> FakePlan.isWeekend(d) && isWorking(plan.get(w, d)));
     }
 
     // ---- 2. care shifts ---------------------------------------------------------------------
@@ -232,6 +294,9 @@ final class FakeDataGenerator {
         Entry yesterday = plan.get(w, day.minusDays(1));
         if (yesterday != null && yesterday.code().category() == slot.code().category()) {
             score -= 8;
+        }
+        if (FakePlan.isWeekend(day) && !hasWorkedWeekend(w)) {
+            score -= 50; // everyone works at least one weekend (rule WEEKENDS)
         }
         return score + random.nextDouble() * 6;
     }
