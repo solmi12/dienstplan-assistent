@@ -73,6 +73,12 @@ class ImportPreviewService {
         }
 
         YearMonth month = read.month();
+        boolean manual = hasManualEntries(home, month);
+        if (manual) {
+            List<ProblemDto> withManual = new ArrayList<>(problems);
+            withManual.add(new ProblemDto("ERROR", null, manualEntriesMessage(month)));
+            problems = List.copyOf(withManual);
+        }
         List<Question> questions = new ArrayList<>();
         if (monthImportedBefore(home, month)) {
             questions.add(new Question("month-exists", QuestionType.MONTH_EXISTS,
@@ -88,7 +94,7 @@ class ImportPreviewService {
         }
         codeQuestions(home, month, read.people(), questions);
 
-        return new ImportPreview(month.toString(), read.holidays(), people, questions, problems, !read.hasErrors());
+        return new ImportPreview(month.toString(), read.holidays(), people, questions, problems, !read.hasErrors() && !manual);
     }
 
     // ---- people ----
@@ -224,6 +230,22 @@ class ImportPreviewService {
                     new ContractDto(text(rs.getBigDecimal("hours")), rs.getString("period")));
         }, home, day, day);
         return result;
+    }
+
+    /**
+     * Entries the PDL made in the app (source MANUAL, e.g. Urlaub, Wunschfrei) in the month's plan. Until the
+     * import can merge them (next step), such a month is not imported: "Ersetzen" would delete them.
+     */
+    boolean hasManualEntries(UUID home, YearMonth month) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM schedule s JOIN assignment a ON a.schedule_id = s.id
+                               WHERE s.home_id = ? AND s.month = ? AND a.source = 'MANUAL')""",
+                Boolean.class, home, month.atDay(1)));
+    }
+
+    static String manualEntriesMessage(YearMonth month) {
+        return "Im Plan für %s gibt es schon Einträge aus der App (z. B. Urlaub, Wunschfrei). Die Datei kann noch nicht dazugeladen werden, sonst gingen diese Einträge verloren."
+                .formatted(monthName(month));
     }
 
     private boolean monthImportedBefore(UUID home, YearMonth month) {

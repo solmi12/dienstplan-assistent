@@ -37,7 +37,7 @@ import de.dienstplan.tenant.TenantContext;
 import de.dienstplan.web.FieldProblemException;
 
 /**
- * Loads the saved month plan (latest CHOSEN schedule of the month), the home's rules (valid on the 1st of
+ * Loads the month's plan (latest CHOSEN or PLANNING schedule of the month), the home's rules (valid on the 1st of
  * the month), balances and "lieber" (plain SQL, row-level security applies) and runs {@link ReplacementFinder}.
  */
 @Service
@@ -74,7 +74,7 @@ class ReplacementService {
             YearMonth month = YearMonth.from(day);
             if (!schedules.containsKey(month)) {
                 UUID schedule = jdbc.query("""
-                                SELECT id FROM schedule WHERE home_id = ? AND month = ? AND status = 'CHOSEN'
+                                SELECT id FROM schedule WHERE home_id = ? AND month = ? AND status IN ('CHOSEN', 'PLANNING')
                                 ORDER BY created_at DESC LIMIT 1""", (rs, n) -> rs.getObject("id", UUID.class),
                         home, month.atDay(1)).stream().findFirst()
                         .orElseThrow(() -> FieldProblemException.inRow("Tag", "dates", index, null,

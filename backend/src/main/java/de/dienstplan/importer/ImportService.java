@@ -141,6 +141,10 @@ class ImportService {
         if (preview.month() == null) {
             throw new FieldProblemException("month", "In der Datei steht kein Monat. Bitte den Monat angeben.");
         }
+        if (previews.hasManualEntries(home, YearMonth.parse(preview.month()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    ImportPreviewService.manualEntriesMessage(YearMonth.parse(preview.month())));
+        }
         if (!preview.canImport()) {
             String first = preview.problems().stream().filter(p -> "ERROR".equals(p.level()))
                     .map(ImportPreview.ProblemDto::message).findFirst().orElse("");
@@ -280,7 +284,10 @@ class ImportService {
             employeeOfRow.put(plan.person().row(), employeeId);
         }
 
-        // the month
+        // the month (an empty plan the PDL opened in the app gives way to the import)
+        jdbc.update("""
+                DELETE FROM schedule s WHERE s.home_id = ? AND s.month = ? AND s.status = 'PLANNING'
+                  AND NOT EXISTS (SELECT 1 FROM assignment a WHERE a.schedule_id = s.id)""", home, first);
         UUID schedule = jdbc.queryForObject(
                 "INSERT INTO schedule (home_id, month, status) VALUES (?, ?, 'CHOSEN') RETURNING id", UUID.class, home, first);
         Map<String, List<CodeVersion>> versions = codeVersions(home);

@@ -4,17 +4,25 @@ import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 
+import jakarta.validation.Valid;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.dienstplan.schedules.ScheduleDtos.MonthPlan;
+import de.dienstplan.schedules.ScheduleDtos.PersonPlan;
 import de.dienstplan.schedules.ScheduleDtos.ScheduleSummary;
 import de.dienstplan.web.FieldProblemException;
 
-/** Saved month plans, read-only: PDL and WBL. */
+/** Month plans. Reading: PDL and WBL. Creating and editing: PDL ("Plan bearbeiten" for others comes later). */
 @RestController
 @RequestMapping("/api/schedules")
 class ScheduleController {
@@ -35,8 +43,27 @@ class ScheduleController {
     @GetMapping("/{month}")
     @PreAuthorize("hasAnyRole('PDL', 'WBL')")
     MonthPlan month(@PathVariable String month) {
+        return service.month(parse(month));
+    }
+
+    /** An empty plan (PLANNING) for a month without one; 409 if the month has a plan. */
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('PDL')")
+    MonthPlan create(@Valid @RequestBody CreateScheduleRequest request) {
+        return service.create(parse(request.month()));
+    }
+
+    /** Sets one code on some days of one person (null code = clear). Returns that person's row. */
+    @PutMapping("/{month}/entries")
+    @PreAuthorize("hasRole('PDL')")
+    PersonPlan setEntries(@PathVariable String month, @Valid @RequestBody EntriesRequest request) {
+        return service.setEntries(parse(month), request);
+    }
+
+    private static YearMonth parse(String month) {
         try {
-            return service.month(YearMonth.parse(month));
+            return YearMonth.parse(month);
         } catch (DateTimeParseException e) {
             throw new FieldProblemException("month", "Monat bitte als Jahr-Monat angeben, z. B. 2026-12");
         }

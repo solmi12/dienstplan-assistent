@@ -266,6 +266,39 @@ class ImportApiTest {
         assertThat(db.queryForObject("SELECT count(*) FROM month_balance WHERE home_id = ?", Integer.class, homeA)).isEqualTo(4);
     }
 
+    // ---- months the PDL opened in the app (M5 step 2) ----
+
+    @Test
+    void emptyPlanOpenedInTheAppGivesWayToTheImport() throws Exception {
+        db.update("INSERT INTO schedule (home_id, month, status) VALUES (?, DATE '2027-02-01', 'PLANNING')", homeA);
+
+        importMonth(februaryPlan(), ALL_ANSWERS).andExpect(status().isCreated());
+
+        assertThat(db.queryForList("SELECT status FROM schedule WHERE home_id = ?", String.class, homeA)).containsExactly("CHOSEN");
+    }
+
+    @Test
+    void monthWithEntriesFromTheAppIsNotImportedYet() throws Exception {
+        UUID planning = db.queryForObject("INSERT INTO schedule (home_id, month, status) VALUES (?, DATE '2027-02-01', 'PLANNING') RETURNING id",
+                UUID.class, homeA);
+        UUID frei = db.queryForObject("SELECT id FROM shift_code WHERE home_id = ? AND code = 'X'", UUID.class, homeA);
+        db.update("""
+                INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, locked, source)
+                VALUES (?, ?, ?, DATE '2027-02-03', ?, false, 'MANUAL')""", homeA, planning, anna, frei);
+        String message = "Im Plan für Februar 2027 gibt es schon Einträge aus der App (z. B. Urlaub, Wunschfrei). "
+                + "Die Datei kann noch nicht dazugeladen werden, sonst gingen diese Einträge verloren.";
+
+        mvc.perform(multipart("/api/imports/preview").file(xlsx(februaryPlan())).with(pdl()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canImport").value(false))
+                .andExpect(jsonPath("$.problems[?(@.level == 'ERROR')].message", contains(message)));
+        importMonth(februaryPlan(), ALL_ANSWERS)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(message));
+
+        assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE home_id = ?", Integer.class, homeA)).isEqualTo(1);
+    }
+
     /** Thomas: Früh 14, Spät 2, Nacht 2, Geteilt 2 = Früh 70 %; "kann nur" would need all four -> "lieber Früh". */
     private byte[] thomasMostlyFrueh() {
         String code = """

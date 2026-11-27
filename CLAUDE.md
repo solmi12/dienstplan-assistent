@@ -135,6 +135,13 @@ Full spec: docs/project-plan.pdf
     violations. Coordinator/backend choices, user may change. Frontend: results with emergency box, "Nicht möglich".
   - Without docs/shift-codes.csv (git-ignored; CI, clean checkout) R__dev_legend loads nothing and logs a warning
     (re-runs when the CSV appears); the real-legend tests skip.
+  - Plan editing (M5 step 2, PDL): POST /api/schedules {month} opens a month without plan (status PLANNING, V15;
+    any month; 409 if it has a plan). PUT /api/schedules/{month}/entries {employeeId, dates, shiftCodeId|null,
+    buildingId?} sets or clears one code per day (source MANUAL, locked from the code, each day the version of
+    that code valid that day, care codes default to the home station), returns the person's row; audit entity
+    assignment. No rule check blocks saving. The month's plan = latest CHOSEN or PLANNING schedule. Import into a
+    month with MANUAL entries is refused (preview ERROR, 409) until merging is built; an empty PLANNING plan gives
+    way to the import.
   - Frontend Dienstplan page (M5 step 1, read-only): month picker, grid with group, station, Soll/Saldo VM/Ist/
     Saldo, locked cells marked; "Regeln prüfen" marks violations (hard red, soft amber).
   - schedules (M4 step 1, read-only): GET /api/schedules (imported months, newest first) and
@@ -289,6 +296,9 @@ M7 Export + docs, M8 Pilot.
     the permission ("Plan bearbeiten") to.
   - Ersatz finden ranking (user OK 2026-11-28): "kann nur" emergency candidates last; then whoever closes the
     Fachkraft/staffing gap; then fewest soft penalties (× PDL weight); then Saldo closest to 0; then name.
+  - Future month (user 2026-11-28): the PDL sees only days and all employee names, finds the person, selects
+    days and sets Urlaub/WF. No rule check on such a month; the rules run when the plan is generated (M6) around
+    what is already entered.
   - docs/shift-codes.csv stays out of git (user 2026-11-28); tests that need it skip when it is missing.
   - Wunschfrei = legend code WF "Wunsch Frei" (MARKER). The PDL enters it in the plan like Urlaub; it is HARD
     like Urlaub/Krank: blocksDay defaults to yes for WF (no shift that day), locked, the planner never changes it.

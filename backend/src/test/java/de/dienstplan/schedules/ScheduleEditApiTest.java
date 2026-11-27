@@ -1,0 +1,228 @@
+package de.dienstplan.schedules;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import de.dienstplan.AdminDb;
+import de.dienstplan.TestcontainersConfiguration;
+
+/** Opening and editing month plans (M5 step 2) on a real PostgreSQL. Invented people; F6 / UR as in the legend. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+@AutoConfigureMockMvc
+class ScheduleEditApiTest {
+
+    static final UUID PDL_A = UUID.fromString("e0000000-0000-4000-8000-0000000008a1");
+    static final UUID WBL_A = UUID.fromString("e0000000-0000-4000-8000-0000000008a2");
+    static final UUID PDL_B = UUID.fromString("e0000000-0000-4000-8000-0000000008b1");
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    AdminDb admin;
+
+    JdbcTemplate db;
+    UUID homeA;
+    UUID homeB;
+    UUID altbau;
+    UUID neubau;
+    UUID anna;
+    UUID ina;
+    UUID f6;
+    UUID ur;
+    UUID qb;
+    UUID february;
+
+    @BeforeEach
+    void setUp() {
+        db = admin.jdbc();
+        homeA = db.queryForObject("INSERT INTO home (name) VALUES ('Bearbeiten Haus A') RETURNING id", UUID.class);
+        homeB = db.queryForObject("INSERT INTO home (name) VALUES ('Bearbeiten Haus B') RETURNING id", UUID.class);
+        db.update("INSERT INTO app_user (home_id, keycloak_id, role) VALUES (?, ?, 'PDL'), (?, ?, 'WBL'), (?, ?, 'PDL')",
+                homeA, PDL_A, homeA, WBL_A, homeB, PDL_B);
+        altbau = db.queryForObject("INSERT INTO building (home_id, code, name) VALUES (?, 'AB', 'Altbau') RETURNING id", UUID.class, homeA);
+        neubau = db.queryForObject("INSERT INTO building (home_id, code, name, active) VALUES (?, 'NB', 'Neubau', false) RETURNING id", UUID.class, homeA);
+        anna = db.queryForObject("INSERT INTO employee (home_id, name, staff_group, home_building_id) VALUES (?, 'Test, Anna', 'FACHKRAFT', ?) RETURNING id",
+                UUID.class, homeA, altbau);
+        ina = db.queryForObject("INSERT INTO employee (home_id, name, active) VALUES (?, 'Inaktiv, Ina', false) RETURNING id", UUID.class, homeA);
+        String code = """
+                INSERT INTO shift_code (home_id, code, label, category, kind, start_time, end_time, hours,
+                                        counts_for_care, locked, blocks_day, active, valid_from)
+                VALUES (?, ?, ?, ?, 'MAIN', ?::time, ?::time, ?::numeric, ?, ?, ?, ?, DATE '2000-01-01') RETURNING id""";
+        f6 = db.queryForObject(code, UUID.class, homeA, "F6", "Frühdienst", "FRUEH", "06:15", "13:45", "7.00", true, false, false, true);
+        ur = db.queryForObject(code, UUID.class, homeA, "UR", "Urlaub (GW)", "ABWESEND", "08:00", "08:00", null, false, true, true, true);
+        qb = db.queryForObject(code, UUID.class, homeA, "QB", "Qualitätsbeauftragter", "VERWALTUNG", "07:30", "13:30", "6.00", false, false, false, false);
+        february = db.queryForObject("INSERT INTO schedule (home_id, month, status) VALUES (?, DATE '2027-02-01', 'CHOSEN') RETURNING id",
+                UUID.class, homeA);
+        db.update("""
+                INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source)
+                VALUES (?, ?, ?, DATE '2027-02-01', ?, ?, false, 'IMPORT')""", homeA, february, anna, f6, altbau);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        for (String table : new String[] {"audit_log", "assignment", "schedule", "employee", "shift_code", "building", "app_user"}) {
+            db.update("DELETE FROM " + table + " WHERE home_id IN (?, ?)", homeA, homeB);
+        }
+        db.update("DELETE FROM home WHERE id IN (?, ?)", homeA, homeB);
+    }
+
+    // ---- open a month ----
+
+    @Test
+    void pdlOpensAnEmptyMonthBeforeTheImport() throws Exception {
+        mvc.perform(as(PDL_A, "PDL", post("/api/schedules").contentType(MediaType.APPLICATION_JSON).content("{\"month\":\"2027-03\"}")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.month").value("2027-03"))
+                .andExpect(jsonPath("$.status").value("PLANNING"))
+                .andExpect(jsonPath("$.days", hasSize(31)))
+                .andExpect(jsonPath("$.people", hasSize(0)));
+        mvc.perform(as(WBL_A, "WBL", get("/api/schedules")))
+                .andExpect(jsonPath("$[*].month", contains("2027-03", "2027-02")))
+                .andExpect(jsonPath("$[*].status", contains("PLANNING", "CHOSEN")));
+        mvc.perform(as(PDL_A, "PDL", get("/api/schedules/2027-02"))).andExpect(jsonPath("$.status").value("CHOSEN"));
+    }
+
+    @Test
+    void monthWithAPlanCannotBeOpenedAgain() throws Exception {
+        open("2027-03");
+        open("2027-03").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Für März 2027 gibt es schon einen Plan"));
+        open("2027-02").andExpect(status().isConflict());
+        open("März").andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("month"));
+    }
+
+    // ---- entries ----
+
+    @Test
+    void pdlEntersUrlaubAsLockedManualEntries() throws Exception {
+        open("2027-03");
+        entries("2027-03", anna, ur, null, "2027-03-02", "2027-03-01", "2027-03-03")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.employeeId").value(anna.toString()))
+                .andExpect(jsonPath("$.name").value("Test, Anna"))
+                .andExpect(jsonPath("$.entries[*].date", contains("2027-03-01", "2027-03-02", "2027-03-03")))
+                .andExpect(jsonPath("$.entries[*].code", contains("UR", "UR", "UR")))
+                .andExpect(jsonPath("$.entries[0].locked").value(true))
+                .andExpect(jsonPath("$.entries[0].stationCode").doesNotExist());
+        assertThat(db.queryForList("SELECT DISTINCT source FROM assignment WHERE employee_id = ?", String.class, anna))
+                .containsExactlyInAnyOrder("IMPORT", "MANUAL");
+        assertThat(db.queryForObject("SELECT count(*) FROM audit_log WHERE home_id = ? AND entity = 'assignment' AND action = 'UPDATE'",
+                Integer.class, homeA)).isEqualTo(1);
+    }
+
+    @Test
+    void careShiftGoesToTheHomeStationUnlessOneIsGiven() throws Exception {
+        entries("2027-02", anna, f6, null, "2027-02-03").andExpect(jsonPath("$.entries[1].stationCode").value("AB"));
+        entries("2027-02", anna, f6, neubau, "2027-02-04")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("buildingId"))
+                .andExpect(jsonPath("$.errors[0].message").value("Station ist deaktiviert"));
+    }
+
+    @Test
+    void importedEntryIsReplacedAndDaysCanBeCleared() throws Exception {
+        entries("2027-02", anna, ur, null, "2027-02-01")
+                .andExpect(jsonPath("$.entries[*].code", contains("UR")));
+        assertThat(db.queryForObject("SELECT source FROM assignment WHERE employee_id = ? AND date = DATE '2027-02-01'",
+                String.class, anna)).isEqualTo("MANUAL");
+
+        entries("2027-02", anna, null, null, "2027-02-01")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Test, Anna"))
+                .andExpect(jsonPath("$.entries", hasSize(0)));
+    }
+
+    @Test
+    void sameEntryAgainIsNotAudited() throws Exception {
+        entries("2027-02", anna, ur, null, "2027-02-05");
+        entries("2027-02", anna, ur, null, "2027-02-05");
+        assertThat(db.queryForObject("SELECT count(*) FROM audit_log WHERE home_id = ? AND entity = 'assignment'",
+                Integer.class, homeA)).isEqualTo(1);
+    }
+
+    // ---- invalid ----
+
+    @Test
+    void problemsAreNamedPerField() throws Exception {
+        entries("2027-02", ina, ur, null, "2027-02-05")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("employeeId"))
+                .andExpect(jsonPath("$.errors[0].message").value("Inaktiv, Ina ist inaktiv – bitte erst aktivieren"));
+        entries("2027-02", anna, UUID.randomUUID(), null, "2027-02-05")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("shiftCodeId"));
+        entries("2027-02", anna, qb, null, "2027-02-05")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("dates[0]"))
+                .andExpect(jsonPath("$.errors[0].message").value("QB gibt es am 05.02.2027 nicht (mehr)"));
+        entries("2027-02", anna, ur, null, "2027-02-05", "2027-03-01")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("dates[1]"))
+                .andExpect(jsonPath("$.errors[0].message").value("01.03.2027 liegt nicht im Februar 2027"));
+        assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE employee_id = ? AND date = DATE '2027-02-05'",
+                Integer.class, anna)).isZero(); // nothing saved when a day is wrong
+        entries("2027-04", anna, ur, null, "2027-04-01")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Für April 2027 gibt es keinen Plan"));
+    }
+
+    @Test
+    void onlyThePdlEditsAndOnlyInTheOwnHome() throws Exception {
+        mvc.perform(as(WBL_A, "WBL", post("/api/schedules").contentType(MediaType.APPLICATION_JSON).content("{\"month\":\"2027-03\"}")))
+                .andExpect(status().isForbidden());
+        mvc.perform(as(WBL_A, "WBL", put("/api/schedules/2027-02/entries").contentType(MediaType.APPLICATION_JSON)
+                        .content(body(anna, ur, null, "2027-02-05"))))
+                .andExpect(status().isForbidden());
+        mvc.perform(as(PDL_B, "PDL", put("/api/schedules/2027-02/entries").contentType(MediaType.APPLICATION_JSON)
+                        .content(body(anna, ur, null, "2027-02-05"))))
+                .andExpect(status().isNotFound());
+    }
+
+    // ---- helpers ----
+
+    private ResultActions open(String month) throws Exception {
+        return mvc.perform(as(PDL_A, "PDL", post("/api/schedules").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"month\":\"" + month + "\"}")));
+    }
+
+    private ResultActions entries(String month, UUID employee, UUID code, UUID building, String... dates) throws Exception {
+        return mvc.perform(as(PDL_A, "PDL", put("/api/schedules/" + month + "/entries").contentType(MediaType.APPLICATION_JSON)
+                .content(body(employee, code, building, dates))));
+    }
+
+    private static String body(UUID employee, UUID code, UUID building, String... dates) {
+        String list = String.join(",", java.util.Arrays.stream(dates).map(d -> "\"" + d + "\"").toList());
+        return "{\"employeeId\":\"%s\",\"dates\":[%s],\"shiftCodeId\":%s,\"buildingId\":%s}".formatted(employee, list,
+                code == null ? "null" : "\"" + code + "\"", building == null ? "null" : "\"" + building + "\"");
+    }
+
+    private static MockHttpServletRequestBuilder as(UUID user, String role, MockHttpServletRequestBuilder request) {
+        return request.with(jwt().jwt(j -> j.subject(user.toString()))
+                .authorities(new SimpleGrantedAuthority("ROLE_" + role)));
+    }
+}

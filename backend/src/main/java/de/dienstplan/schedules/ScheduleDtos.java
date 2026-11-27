@@ -17,8 +17,12 @@ public final class ScheduleDtos {
                                   int entries) {
     }
 
-    /** One month: every day and every person with their entries. */
-    public record MonthPlan(UUID scheduleId, String month, List<LocalDate> days, List<PersonPlan> people) {
+    /**
+     * One month: every day and every person with their entries.
+     *
+     * @param status CHOSEN (imported) or PLANNING (opened in the app, no import yet)
+     */
+    public record MonthPlan(UUID scheduleId, String month, String status, List<LocalDate> days, List<PersonPlan> people) {
     }
 
     /** @param group null = "Gruppe fehlt"; balance as read from the export, or null */

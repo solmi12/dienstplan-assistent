@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -16,24 +17,33 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import de.dienstplan.audit.AuditLog;
 import de.dienstplan.schedules.ScheduleDtos.Balance;
 import de.dienstplan.schedules.ScheduleDtos.Entry;
 import de.dienstplan.schedules.ScheduleDtos.MonthPlan;
 import de.dienstplan.schedules.ScheduleDtos.PersonPlan;
 import de.dienstplan.schedules.ScheduleDtos.ScheduleSummary;
 import de.dienstplan.tenant.TenantContext;
+import de.dienstplan.web.FieldProblemException;
+import de.dienstplan.web.FieldProblemsException;
 
-/** Reads saved plans of the current home (plain SQL, row-level security applies). */
+/**
+ * Month plans of the current home (plain SQL, row-level security applies). A month's plan is its latest
+ * schedule with status CHOSEN (imported) or PLANNING (opened in the app before any import). The PDL edits
+ * entries (source MANUAL; locked follows the code, as on import). The rule check never blocks saving: the
+ * PDL sees violations afterwards and decides. Every change is written to the audit log.
+ */
 @Service
 public class ScheduleService {
 
-    private static final List<String> MONTH_NAMES = List.of("Januar", "Februar", "März", "April", "Mai", "Juni",
-            "Juli", "August", "September", "Oktober", "November", "Dezember");
+    static final String AUDIT_ENTITY = "assignment";
 
     private final JdbcTemplate jdbc;
+    private final AuditLog audit;
 
-    ScheduleService(JdbcTemplate jdbc) {
+    ScheduleService(JdbcTemplate jdbc, AuditLog audit) {
         this.jdbc = jdbc;
+        this.audit = audit;
     }
 
     /** Newest month first. */
@@ -46,25 +56,148 @@ public class ScheduleService {
                             SELECT employee_id FROM assignment a WHERE a.schedule_id = s.id
                             UNION SELECT employee_id FROM month_balance b WHERE b.home_id = s.home_id AND b.month = s.month) p) AS people,
                        (SELECT count(*) FROM assignment a WHERE a.schedule_id = s.id) AS entries
-                FROM schedule s WHERE s.home_id = ? AND s.status = 'CHOSEN'
+                FROM schedule s WHERE s.home_id = ? AND s.status IN ('CHOSEN', 'PLANNING')
                 ORDER BY s.month DESC, s.created_at DESC""",
                 (rs, n) -> new ScheduleSummary(rs.getObject("id", UUID.class),
                         YearMonth.from(rs.getObject("month", LocalDate.class)).toString(), rs.getString("status"),
                         rs.getObject("created_at", OffsetDateTime.class), rs.getInt("people"), rs.getInt("entries")), home);
     }
 
-    /** The month's chosen (imported) plan. */
+    /** The month's plan. */
     @Transactional(readOnly = true)
     public MonthPlan month(YearMonth month) {
         UUID home = home();
-        LocalDate first = month.atDay(1);
-        UUID schedule = jdbc.query("""
-                        SELECT id FROM schedule WHERE home_id = ? AND month = ? AND status = 'CHOSEN'
-                        ORDER BY created_at DESC LIMIT 1""", (rs, n) -> rs.getObject("id", UUID.class), home, first)
-                .stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Für %s %d gibt es keinen Plan".formatted(MONTH_NAMES.get(month.getMonthValue() - 1), month.getYear())));
+        UUID schedule = scheduleOf(home, month).orElseThrow(() -> noPlan(month));
+        String status = jdbc.queryForObject("SELECT status FROM schedule WHERE id = ?", String.class, schedule);
+        List<LocalDate> days = month.atDay(1).datesUntil(month.atEndOfMonth().plusDays(1)).toList();
+        return new MonthPlan(schedule, month.toString(), status, days, people(home, schedule, month, null));
+    }
 
+    /** An empty plan (status PLANNING) for a month without one, e.g. to enter Urlaub before the import. */
+    @Transactional
+    public MonthPlan create(YearMonth month) {
+        UUID home = home();
+        if (scheduleOf(home, month).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Für %s gibt es schon einen Plan".formatted(EntryChanges.monthName(month)));
+        }
+        UUID id = jdbc.queryForObject("INSERT INTO schedule (home_id, month, status) VALUES (?, ?, 'PLANNING') RETURNING id",
+                UUID.class, home, month.atDay(1));
+        audit.record("CREATE", "schedule", id, null, Map.of("month", month.toString(), "status", "PLANNING"));
+        return month(month);
+    }
+
+    /** Sets one code on some days of one person (or clears them). Returns that person's row of the month. */
+    @Transactional
+    public PersonPlan setEntries(YearMonth month, EntriesRequest request) {
+        UUID home = home();
+        UUID schedule = scheduleOf(home, month).orElseThrow(() -> noPlan(month));
+
+        record Person(String name, boolean active, UUID homeBuilding) {
+        }
+        Person person = jdbc.query("SELECT name, active, home_building_id FROM employee WHERE home_id = ? AND id = ?",
+                        (rs, n) -> new Person(rs.getString("name"), rs.getBoolean("active"), rs.getObject("home_building_id", UUID.class)),
+                        home, request.employeeId()).stream().findFirst()
+                .orElseThrow(() -> new FieldProblemException("employeeId", "Mitarbeiter nicht gefunden"));
+        if (!person.active()) {
+            throw new FieldProblemException("employeeId", "%s ist inaktiv – bitte erst aktivieren".formatted(person.name()));
+        }
+
+        record CodeRow(EntryChanges.Version version, boolean locked, boolean care) {
+        }
+        Map<UUID, CodeRow> versions = new LinkedHashMap<>();
+        EntryChanges.Version chosen = null;
+        if (request.shiftCodeId() != null) {
+            String code = jdbc.query("SELECT code FROM shift_code WHERE home_id = ? AND id = ?", (rs, n) -> rs.getString("code"),
+                    home, request.shiftCodeId()).stream().findFirst()
+                    .orElseThrow(() -> new FieldProblemException("shiftCodeId", "Dienst nicht gefunden"));
+            jdbc.query("""
+                    SELECT id, code, valid_from, valid_to, active, locked, counts_for_care FROM shift_code
+                    WHERE home_id = ? AND code = ? ORDER BY valid_from""", rs -> {
+                EntryChanges.Version v = new EntryChanges.Version(rs.getObject("id", UUID.class), rs.getString("code"),
+                        rs.getObject("valid_from", LocalDate.class), rs.getObject("valid_to", LocalDate.class),
+                        rs.getBoolean("active"));
+                versions.put(v.id(), new CodeRow(v, rs.getBoolean("locked"), rs.getBoolean("counts_for_care")));
+            }, home, code);
+            chosen = versions.get(request.shiftCodeId()).version();
+        }
+
+        if (request.buildingId() != null) {
+            Boolean active = jdbc.query("SELECT active FROM building WHERE home_id = ? AND id = ?", (rs, n) -> rs.getBoolean("active"),
+                    home, request.buildingId()).stream().findFirst()
+                    .orElseThrow(() -> new FieldProblemException("buildingId", "Station nicht gefunden"));
+            if (!active) {
+                throw new FieldProblemException("buildingId", "Station ist deaktiviert");
+            }
+        }
+
+        EntryChanges.Result result = EntryChanges.plan(month, request.dates(), chosen,
+                versions.values().stream().map(CodeRow::version).toList());
+        if (!result.problems().isEmpty()) {
+            throw new FieldProblemsException(result.problems().stream()
+                    .map(p -> new FieldProblemsException.Problem("dates[%d]".formatted(p.index()), p.message())).toList());
+        }
+
+        List<LocalDate> days = result.changes().stream().map(EntryChanges.Change::date).toList();
+        List<Map<String, Object>> before = entriesOn(schedule, request.employeeId(), days);
+        for (EntryChanges.Change change : result.changes()) {
+            if (change.version() == null) {
+                jdbc.update("DELETE FROM assignment WHERE schedule_id = ? AND employee_id = ? AND date = ?",
+                        schedule, request.employeeId(), change.date());
+                continue;
+            }
+            CodeRow code = versions.get(change.version().id());
+            UUID station = request.buildingId() != null ? request.buildingId() : code.care() ? person.homeBuilding() : null;
+            jdbc.update("""
+                    INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'MANUAL')
+                    ON CONFLICT (schedule_id, employee_id, date) DO UPDATE
+                    SET shift_code_id = EXCLUDED.shift_code_id, building_id = EXCLUDED.building_id,
+                        locked = EXCLUDED.locked, source = 'MANUAL'""",
+                    home, schedule, request.employeeId(), change.date(), change.version().id(), station, code.locked());
+        }
+        List<Map<String, Object>> after = entriesOn(schedule, request.employeeId(), days);
+        if (!before.equals(after)) {
+            audit.record("UPDATE", AUDIT_ENTITY, schedule,
+                    Map.of("month", month.toString(), "employeeId", request.employeeId(), "entries", before),
+                    Map.of("month", month.toString(), "employeeId", request.employeeId(), "entries", after));
+        }
+        return people(home, schedule, month, request.employeeId()).stream().findFirst().orElseThrow();
+    }
+
+    /** The plan the app works with for a month: latest CHOSEN or PLANNING schedule. */
+    private Optional<UUID> scheduleOf(UUID home, YearMonth month) {
+        return jdbc.query("""
+                        SELECT id FROM schedule WHERE home_id = ? AND month = ? AND status IN ('CHOSEN', 'PLANNING')
+                        ORDER BY created_at DESC LIMIT 1""", (rs, n) -> rs.getObject("id", UUID.class), home, month.atDay(1))
+                .stream().findFirst();
+    }
+
+    /** For the audit log: date, code, station, locked, source of each entry on these days. */
+    private List<Map<String, Object>> entriesOn(UUID schedule, UUID employee, List<LocalDate> days) {
+        if (days.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query("""
+                SELECT a.date, c.code, b.code AS station, a.locked, a.source
+                FROM assignment a JOIN shift_code c ON c.id = a.shift_code_id LEFT JOIN building b ON b.id = a.building_id
+                WHERE a.schedule_id = ? AND a.employee_id = ? AND a.date = ANY (?) ORDER BY a.date""", (rs, n) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("date", rs.getObject("date", LocalDate.class).toString());
+            m.put("code", rs.getString("code"));
+            m.put("station", rs.getString("station"));
+            m.put("locked", rs.getBoolean("locked"));
+            m.put("source", rs.getString("source"));
+            return m;
+        }, schedule, employee, days.stream().map(java.sql.Date::valueOf).toArray(java.sql.Date[]::new));
+    }
+
+    /**
+     * People of the month: everyone with an entry or a balance, by name. With {@code onlyEmployee}: just that
+     * person, even without entries (e.g. after clearing their last day).
+     */
+    private List<PersonPlan> people(UUID home, UUID schedule, YearMonth month, UUID onlyEmployee) {
+        LocalDate first = month.atDay(1);
         Map<UUID, List<Entry>> entries = new LinkedHashMap<>();
         jdbc.query("""
                 SELECT a.id, a.employee_id, a.date, a.shift_code_id, a.locked, c.code, c.label, c.category,
@@ -80,23 +213,26 @@ public class ScheduleService {
                     rs.getBoolean("locked")));
         }, schedule);
 
-        List<PersonPlan> people = jdbc.query("""
+        return jdbc.query("""
                 SELECT e.id, e.name, e.staff_group, e.active, b.code AS station,
                        m.soll_hours, m.saldo_vm, m.ist_hours, m.saldo, m.id IS NOT NULL AS has_balance
                 FROM employee e LEFT JOIN building b ON b.id = e.home_building_id
                 LEFT JOIN month_balance m ON m.employee_id = e.id AND m.month = ?
                 WHERE e.home_id = ?
-                  AND (m.id IS NOT NULL OR EXISTS (SELECT 1 FROM assignment a WHERE a.schedule_id = ? AND a.employee_id = e.id))
+                  AND (CAST(? AS uuid) IS NULL AND (m.id IS NOT NULL OR EXISTS (SELECT 1 FROM assignment a WHERE a.schedule_id = ? AND a.employee_id = e.id))
+                       OR e.id = CAST(? AS uuid))
                 ORDER BY e.name""", (rs, n) -> {
             UUID id = rs.getObject("id", UUID.class);
             Balance balance = rs.getBoolean("has_balance") ? new Balance(rs.getBigDecimal("soll_hours"),
                     rs.getBigDecimal("saldo_vm"), rs.getBigDecimal("ist_hours"), rs.getBigDecimal("saldo")) : null;
             return new PersonPlan(id, rs.getString("name"), rs.getString("staff_group"), rs.getString("station"),
                     rs.getBoolean("active"), balance, entries.getOrDefault(id, List.of()));
-        }, first, home, schedule);
+        }, first, home, onlyEmployee, schedule, onlyEmployee);
+    }
 
-        List<LocalDate> days = first.datesUntil(month.atEndOfMonth().plusDays(1)).toList();
-        return new MonthPlan(schedule, month.toString(), days, people);
+    private static ResponseStatusException noPlan(YearMonth month) {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Für %s gibt es keinen Plan".formatted(EntryChanges.monthName(month)));
     }
 
     private static String time(LocalTime t) {
