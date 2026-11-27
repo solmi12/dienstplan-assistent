@@ -103,6 +103,9 @@ Full spec: docs/project-plan.pdf
     (importer.PreferenceLearner, pure; kinds with equal counts are taken together, a tie is never split),
     applied via employees.ShiftPreferenceService.applyLearned; response field preferenceSuggestions.
     Later: legend sheet of the file.
+  - schedules (M4 step 1, read-only): GET /api/schedules (imported months, newest first) and
+    GET /api/schedules/{month} (people with entries and balance; days; PDL+WBL). WBL sees the whole home
+    (no WBL->station link yet; on the user's list).
   - "Kann nur" / "lieber" (employees module, table preference ONLY / LIKES, V12 one LIKES per person):
     GET /api/can-only and /api/likes (?unconfirmed=true; PDL+WBL), PUT /api/employees/{id}/can-only|likes
     {shifts} (PDL, always confirmed afterwards), DELETE (PDL). Audit entities can_only / likes.

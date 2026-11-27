@@ -17,6 +17,7 @@ import de.dienstplan.audit.AuditLog;
 import de.dienstplan.rules.Strength;
 import de.dienstplan.tenant.TenantContext;
 import de.dienstplan.web.FieldProblemException;
+import de.dienstplan.web.FieldProblemsException;
 
 /**
  * The rule settings page: the whole catalogue as valid on a day, defaults where the PDL saved nothing.
@@ -52,13 +53,17 @@ class RuleSettingsService {
         RuleType type = Arrays.stream(RuleType.values()).filter(t -> t.name().equals(typeName)).findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Regel %s gibt es nicht".formatted(typeName)));
 
-        Strength strength = type.kind != RuleType.Kind.RULE ? Strength.HARD : request.strength();
+        Strength strength = switch (type.kind) {
+            case RULE -> request.strength();
+            case WEIGHT -> Strength.SOFT;
+            default -> Strength.HARD;
+        };
         if (strength == null) {
             throw badRequest("Hart oder weich fehlt");
         }
         Integer weight = strength == Strength.SOFT ? request.weight() : null;
         if (strength == Strength.SOFT && weight == null) {
-            throw badRequest("Eine weiche Regel braucht ein Gewicht (1 bis 5)");
+            throw new FieldProblemException("weight", "Eine weiche Regel braucht ein Gewicht (1 bis 5)");
         }
         BigDecimal hours = type.hasHours() ? request.hours() : null;
         if (type.hasHours() && hours == null) {
@@ -68,14 +73,18 @@ class RuleSettingsService {
         Integer likesPercent = type.hasPercents() ? request.likesPercent() : null;
         Integer minShifts = type.hasPercents() ? request.minShifts() : null;
         if (type.hasPercents()) {
+            List<FieldProblemsException.Problem> problems = new java.util.ArrayList<>();
             if (onlyPercent == null) {
-                throw new FieldProblemException("onlyPercent", "Prozent für „Kann nur“ fehlt");
+                problems.add(new FieldProblemsException.Problem("onlyPercent", "Prozent für „Kann nur“ fehlt"));
             }
             if (likesPercent == null) {
-                throw new FieldProblemException("likesPercent", "Prozent für „Lieber“ fehlt");
+                problems.add(new FieldProblemsException.Problem("likesPercent", "Prozent für „Lieber“ fehlt"));
             }
-            if (likesPercent >= onlyPercent) {
-                throw new FieldProblemException("likesPercent", "„Lieber“ muss unter „Kann nur“ liegen");
+            if (onlyPercent != null && likesPercent != null && likesPercent >= onlyPercent) {
+                problems.add(new FieldProblemsException.Problem("likesPercent", "„Lieber“ muss unter „Kann nur“ liegen"));
+            }
+            if (!problems.isEmpty()) {
+                throw new FieldProblemsException(problems);
             }
         }
 
@@ -102,9 +111,10 @@ class RuleSettingsService {
     }
 
     private static RuleSettingDto dto(RuleType type, RuleSettingsRepository.Row row) {
-        boolean rule = type.kind == RuleType.Kind.RULE;
+        boolean rule = type.kind == RuleType.Kind.RULE || type.kind == RuleType.Kind.WEIGHT;
         if (row == null) {
-            return new RuleSettingDto(type.name(), type.label, type.kind.name(), true, rule ? type.defaultStrength.name() : null, null,
+            return new RuleSettingDto(type.name(), type.label, type.kind.name(), true, rule ? type.defaultStrength.name() : null,
+                    type.defaultWeight,
                     type.defaultHours, type.lawHours, type.hasPercents() ? RuleType.DEFAULT_ONLY_PERCENT : null,
                     type.hasPercents() ? RuleType.DEFAULT_LIKES_PERCENT : null, null, null, true);
         }

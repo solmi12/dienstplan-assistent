@@ -126,7 +126,7 @@ class RuleSettingsApiTest {
                 .andExpect(jsonPath("$.errors[0].field").value("minShifts"));
         change("PREFERENCE_LEARNING", "{\"active\": true, \"validFrom\": \"2026-12-01\"}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("onlyPercent"));
+                .andExpect(jsonPath("$.errors[*].field", org.hamcrest.Matchers.contains("onlyPercent", "likesPercent")));
     }
 
     // ---- changing ----
