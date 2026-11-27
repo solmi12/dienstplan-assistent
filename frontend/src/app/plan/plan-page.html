@@ -1,0 +1,98 @@
+<header class="head rise-in">
+  <h1>Dienstplan</h1>
+  <p class="intro">
+    Ein gespeicherter Monat zum Ansehen. Mit „Regeln prüfen“ markiert die App jeden Verstoß im Plan:
+    rot = hart, gelb = weich. Bearbeiten kommt in einem späteren Schritt.
+  </p>
+</header>
+
+@if (months.isLoading()) {
+  <p class="state" aria-busy="true">Monate werden geladen …</p>
+} @else if (forbidden()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Keine Berechtigung</p>
+    <p>Die Dienstpläne sehen nur PDL und Wohnbereichsleitung.</p>
+  </section>
+} @else if (months.error()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Die Monate konnten nicht geladen werden.</p>
+    <p>Bitte prüfen Sie die Verbindung zum Server.</p>
+    <button type="button" class="btn primary" (click)="months.reload()">Erneut versuchen</button>
+  </section>
+} @else if (monthOptions().length === 0) {
+  <section class="state rise-in">
+    <p class="state-title">Noch kein Dienstplan importiert</p>
+    @if (user.isPdl()) {
+      <p><a routerLink="/import">Jetzt einen MediFox-Plan importieren</a></p>
+    } @else {
+      <p>Die PDL importiert die Pläne aus MediFox.</p>
+    }
+  </section>
+} @else {
+  <div class="controls rise-in">
+    <label class="field">
+      Monat
+      <select (change)="setMonth($event)">
+        @for (m of monthOptions(); track m) {
+          <option [value]="m" [selected]="m === month()">{{ monthLabel(m) }}</option>
+        }
+      </select>
+    </label>
+    @if (stations().length > 1) {
+      <div class="chips" role="group" aria-label="Station">
+        <button type="button" class="chip" [class.on]="!station()" (click)="setStation(null)">Alle</button>
+        @for (c of stations(); track c) {
+          <button type="button" class="chip" [class.on]="station() === c" (click)="setStation(c)">
+            {{ c }}
+          </button>
+        }
+      </div>
+    }
+    @if (current()) {
+      <button type="button" class="btn primary check-btn" [disabled]="checking() || !buildings.hasValue()" (click)="runCheck()">
+        {{ checking() ? 'Prüft …' : check() ? 'Erneut prüfen' : 'Regeln prüfen' }}
+      </button>
+    }
+  </div>
+
+  @if (checkError(); as e) {
+    <p class="check-error" role="alert">{{ e }}</p>
+  }
+  @if (check(); as c) {
+    <p class="summary rise-in" role="status" [class.clean]="c.hardCount + c.softCount === 0">
+      {{ summary() }}
+    </p>
+  }
+
+  @if (schedule.isLoading()) {
+    <p class="state" aria-busy="true">Plan wird geladen …</p>
+  } @else if (scheduleError(); as e) {
+    <p class="state rise-in" role="alert">{{ e }}</p>
+  } @else if (rows().length === 0) {
+    <p class="state rise-in">Auf dieser Station ist in diesem Monat niemand eingeplant.</p>
+  } @else {
+    <ul class="legend rise-in" aria-label="Legende">
+      <li><span class="swatch locked" aria-hidden="true"></span> Fest eingetragen (Urlaub, Schule, …)</li>
+      @if (check()) {
+        <li><span class="swatch hard" aria-hidden="true"></span> Harter Verstoß</li>
+        <li><span class="swatch soft" aria-hidden="true"></span> Weicher Verstoß</li>
+      }
+    </ul>
+    <app-month-grid
+      class="rise-in"
+      [days]="days()"
+      [rows]="rows()"
+      [extraColumns]="extra"
+      [label]="'Dienstplan ' + monthLabel(month()) + ', waagerecht scrollbar'"
+    />
+  }
+
+  @if (check(); as c) {
+    @if (c.violations.length) {
+      <section class="violations rise-in" aria-labelledby="violations-title">
+        <h2 id="violations-title">Alle Verstöße</h2>
+        <app-violation-list [result]="c" [names]="names()" [canFix]="user.isPdl()" />
+      </section>
+    }
+  }
+}

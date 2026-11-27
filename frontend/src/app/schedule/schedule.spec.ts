@@ -43,4 +43,9 @@ describe('schedule for the month grid', () => {
     );
     expect(entriesAt(schedulePerson({}) && schedule(), 'x', '2026-12-01').person).toBeNull();
   });
+
+  it('marks a cell locked when a main entry is fixed', () => {
+    expect(cellOf([entry({ code: 'UR', locked: true, stationCode: null })], false).locked).toBe(true);
+    expect(cellOf([entry({})], false).locked).toBeUndefined();
+  });
 });

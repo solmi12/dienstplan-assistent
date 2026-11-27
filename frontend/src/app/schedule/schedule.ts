@@ -80,6 +80,7 @@ export function cellOf(entries: ScheduleEntry[], canPick: boolean): GridCell {
       ...new Set([...main.map((e) => e.stationCode).filter((s): s is string => !!s), ...marks]),
     ],
     selectable: canPick && !!first && isCareShift(first),
+    locked: main.some((e) => e.locked) || undefined,
   };
 }
 

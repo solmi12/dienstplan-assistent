@@ -11,6 +11,14 @@ export interface GridDay {
   weekday: string;
   weekend: boolean;
   holiday: boolean;
+  /** a broken rule of the whole day / shift (e.g. staffing), shown on the day head */
+  problem?: CellProblem;
+}
+
+/** Broken rules on a cell or day: HARD = red, SOFT = amber; text = all messages of that place. */
+export interface CellProblem {
+  strength: 'HARD' | 'SOFT';
+  text: string;
 }
 
 export interface GridCell {
@@ -24,6 +32,10 @@ export interface GridCell {
   selectable?: boolean;
   /** extra look: the person is away (marked abwesend), or the cell was filled as a replacement */
   tone?: 'absent' | 'replacement';
+  /** fixed entry (Urlaub, Schule, …): never changed by the planner; marked in the corner */
+  locked?: boolean;
+  /** broken rules of this person on this day (rule check) */
+  problem?: CellProblem;
 }
 
 export interface GridRow {

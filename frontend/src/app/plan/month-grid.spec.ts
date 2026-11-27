@@ -54,4 +54,48 @@ describe('MonthGrid', () => {
     render({ rowId: 'e1', date: '2026-12-01' });
     expect(el().querySelector('td.picked button')?.getAttribute('aria-pressed')).toBe('true');
   });
+
+  it('marks locked cells and broken rules (hard red, soft amber), the message on hover and focus', async () => {
+    fixture = TestBed.createComponent(MonthGrid);
+    const days = monthDays('2026-12', []);
+    days[6] = { ...days[6], problem: { strength: 'HARD', text: 'Testtext Tag' } };
+    fixture.componentRef.setInput('days', days);
+    fixture.componentRef.setInput('rows', [
+      {
+        id: 'e1',
+        name: 'Muster, Anna',
+        cells: new Map([
+          ['2026-12-01', { code: 'F6', marks: ['AB'], problem: { strength: 'HARD', text: 'Testtext hart' } }],
+          ['2026-12-02', { code: 'UR', marks: [], locked: true }],
+          ['2026-12-03', { code: 'S1', marks: [], problem: { strength: 'SOFT', text: 'Testtext weich' } }],
+        ]),
+      },
+    ]);
+    fixture.detectChanges();
+    const tds = el().querySelectorAll<HTMLElement>('tbody td.day');
+    expect(tds[0].classList).toContain('hard');
+    expect(tds[0].title).toBe('Harter Verstoß: Testtext hart');
+    expect(tds[1].classList).toContain('locked');
+    expect(tds[1].title).toBe('Fest eingetragen');
+    expect(tds[1].textContent).toContain('fest eingetragen'); // for screen readers
+    expect(tds[2].classList).toContain('soft');
+
+    // keyboard: the cell can get the focus and its message shows under the grid
+    const focusable = tds[2].querySelector<HTMLElement>('.cell-focus')!;
+    expect(focusable.getAttribute('tabindex')).toBe('0');
+    expect(focusable.getAttribute('aria-label')).toContain('Weicher Verstoß: Testtext weich');
+    focusable.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    fixture.detectChanges();
+    expect(el().querySelector('.cell-note')?.textContent).toBe('Muster, Anna, Do 3.: Testtext weich');
+    focusable.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    fixture.detectChanges();
+    expect(el().querySelector('.cell-note')?.textContent).toBe('');
+
+    // mouse on the day head
+    const head = el().querySelectorAll<HTMLElement>('thead th.day')[6];
+    expect(head.classList).toContain('hard');
+    head.dispatchEvent(new MouseEvent('mouseenter'));
+    fixture.detectChanges();
+    expect(el().querySelector('.cell-note')?.textContent).toBe('Mo 7.: Testtext Tag');
+  });
 });

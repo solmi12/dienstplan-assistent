@@ -5,7 +5,7 @@ import { ComingSoon } from './pages/coming-soon/coming-soon';
 
 const APP = 'Dienstplan-Assistent';
 /** Features with a real page (their placeholder route is left out). */
-const BUILT = ['ersatz', 'regeln'];
+const BUILT = ['ersatz', 'regeln', 'dienstplan'];
 
 /**
  * The feature pages are loaded only when opened (loadComponent), so the first download stays small.
@@ -32,6 +32,11 @@ export const routes: Routes = [
     path: 'ersatz',
     loadComponent: () => import('./replacement/replacement-page').then((m) => m.ReplacementPage),
     title: `Ersatz finden · ${APP}`,
+  },
+  {
+    path: 'dienstplan',
+    loadComponent: () => import('./plan/plan-page').then((m) => m.PlanPage),
+    title: `Dienstplan · ${APP}`,
   },
   {
     path: 'import',
