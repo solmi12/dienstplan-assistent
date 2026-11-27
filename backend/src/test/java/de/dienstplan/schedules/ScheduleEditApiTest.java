@@ -100,7 +100,20 @@ class ScheduleEditApiTest {
                 .andExpect(jsonPath("$.month").value("2027-03"))
                 .andExpect(jsonPath("$.status").value("PLANNING"))
                 .andExpect(jsonPath("$.days", hasSize(31)))
-                .andExpect(jsonPath("$.people", hasSize(0)));
+                // every active employee, so the PDL can find anyone (Ina is inactive)
+                .andExpect(jsonPath("$.people[*].name", contains("Test, Anna")))
+                .andExpect(jsonPath("$.people[0].entries", hasSize(0)))
+                .andExpect(jsonPath("$.people[0].balance").doesNotExist());
+        // an inactive person with an entry in the month is still shown
+        UUID march = db.queryForObject("SELECT id FROM schedule WHERE home_id = ? AND month = DATE '2027-03-01'", UUID.class, homeA);
+        db.update("INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, locked, source) VALUES (?, ?, ?, DATE '2027-03-02', ?, true, 'MANUAL')",
+                homeA, march, ina, ur);
+        mvc.perform(as(PDL_A, "PDL", get("/api/schedules/2027-03")))
+                .andExpect(jsonPath("$.people[*].name", contains("Inaktiv, Ina", "Test, Anna")));
+        // an imported month keeps showing only people with entries or a balance
+        db.update("INSERT INTO employee (home_id, name) VALUES (?, 'Ohne, Eintrag')", homeA);
+        mvc.perform(as(PDL_A, "PDL", get("/api/schedules/2027-02")))
+                .andExpect(jsonPath("$.people[*].name", contains("Test, Anna")));
         mvc.perform(as(WBL_A, "WBL", get("/api/schedules")))
                 .andExpect(jsonPath("$[*].month", contains("2027-03", "2027-02")))
                 .andExpect(jsonPath("$[*].status", contains("PLANNING", "CHOSEN")));

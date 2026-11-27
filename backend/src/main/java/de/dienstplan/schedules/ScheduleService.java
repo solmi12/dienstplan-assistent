@@ -70,7 +70,7 @@ public class ScheduleService {
         UUID schedule = scheduleOf(home, month).orElseThrow(() -> noPlan(month));
         String status = jdbc.queryForObject("SELECT status FROM schedule WHERE id = ?", String.class, schedule);
         List<LocalDate> days = month.atDay(1).datesUntil(month.atEndOfMonth().plusDays(1)).toList();
-        return new MonthPlan(schedule, month.toString(), status, days, people(home, schedule, month, null));
+        return new MonthPlan(schedule, month.toString(), status, days, people(home, schedule, month, null, "PLANNING".equals(status)));
     }
 
     /** An empty plan (status PLANNING) for a month without one, e.g. to enter Urlaub before the import. */
@@ -162,7 +162,7 @@ public class ScheduleService {
                     Map.of("month", month.toString(), "employeeId", request.employeeId(), "entries", before),
                     Map.of("month", month.toString(), "employeeId", request.employeeId(), "entries", after));
         }
-        return people(home, schedule, month, request.employeeId()).stream().findFirst().orElseThrow();
+        return people(home, schedule, month, request.employeeId(), false).stream().findFirst().orElseThrow();
     }
 
     /** The plan the app works with for a month: latest CHOSEN or PLANNING schedule. */
@@ -193,10 +193,12 @@ public class ScheduleService {
     }
 
     /**
-     * People of the month: everyone with an entry or a balance, by name. With {@code onlyEmployee}: just that
-     * person, even without entries (e.g. after clearing their last day).
+     * People of the month: everyone with an entry or a balance, by name; with {@code allActive} (a PLANNING month,
+     * user decision: the PDL finds anyone and enters Urlaub/WF) also every active employee, entries [] and balance
+     * null. "Active" is the employee's flag as it is now (there is no active-from/to history). With
+     * {@code onlyEmployee}: just that person, even without entries (e.g. after clearing their last day).
      */
-    private List<PersonPlan> people(UUID home, UUID schedule, YearMonth month, UUID onlyEmployee) {
+    private List<PersonPlan> people(UUID home, UUID schedule, YearMonth month, UUID onlyEmployee, boolean allActive) {
         LocalDate first = month.atDay(1);
         Map<UUID, List<Entry>> entries = new LinkedHashMap<>();
         jdbc.query("""
@@ -219,7 +221,8 @@ public class ScheduleService {
                 FROM employee e LEFT JOIN building b ON b.id = e.home_building_id
                 LEFT JOIN month_balance m ON m.employee_id = e.id AND m.month = ?
                 WHERE e.home_id = ?
-                  AND (CAST(? AS uuid) IS NULL AND (m.id IS NOT NULL OR EXISTS (SELECT 1 FROM assignment a WHERE a.schedule_id = ? AND a.employee_id = e.id))
+                  AND (CAST(? AS uuid) IS NULL AND (m.id IS NOT NULL OR (? AND e.active)
+                                                    OR EXISTS (SELECT 1 FROM assignment a WHERE a.schedule_id = ? AND a.employee_id = e.id))
                        OR e.id = CAST(? AS uuid))
                 ORDER BY e.name""", (rs, n) -> {
             UUID id = rs.getObject("id", UUID.class);
@@ -227,7 +230,7 @@ public class ScheduleService {
                     rs.getBigDecimal("saldo_vm"), rs.getBigDecimal("ist_hours"), rs.getBigDecimal("saldo")) : null;
             return new PersonPlan(id, rs.getString("name"), rs.getString("staff_group"), rs.getString("station"),
                     rs.getBoolean("active"), balance, entries.getOrDefault(id, List.of()));
-        }, first, home, onlyEmployee, schedule, onlyEmployee);
+        }, first, home, onlyEmployee, allActive, schedule, onlyEmployee);
     }
 
     private static ResponseStatusException noPlan(YearMonth month) {
