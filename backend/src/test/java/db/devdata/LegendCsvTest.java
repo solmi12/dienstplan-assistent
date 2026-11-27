@@ -96,6 +96,12 @@ class LegendCsvTest {
             assertThat(flag(jdbc, "UR", "locked")).isTrue();      // ABWESEND
             assertThat(flag(jdbc, "SAF", "locked")).isTrue();     // SCHULE
             assertThat(flag(jdbc, "F6", "locked")).isFalse();
+            // Wunschfrei = fixed whole-day entry like Urlaub (user decision 2026-11-27); X stays a plain marker
+            assertThat(flag(jdbc, "WF", "locked")).isTrue();
+            assertThat(flag(jdbc, "WF", "blocks_day")).isTrue();
+            assertThat(flag(jdbc, "X", "locked")).isFalse();
+            assertThat(flag(jdbc, "X", "blocks_day")).isFalse();
+            assertThat(flag(jdbc, "FW", "blocks_day")).isFalse();
             assertThat(jdbc.queryForObject("SELECT kind FROM shift_code WHERE home_id = ? AND code = 'X'", String.class, HOME))
                     .isEqualTo("MARKER");
         });

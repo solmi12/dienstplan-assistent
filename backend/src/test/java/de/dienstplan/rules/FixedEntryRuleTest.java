@@ -89,6 +89,16 @@ class FixedEntryRuleTest {
     }
 
     @Test
+    void wunschfreiAndAShiftIsAViolation() {
+        assertThat(check(thursday().assign(anna, "2026-12-17", WF).assign(anna, "2026-12-17", F6)))
+                .singleElement().satisfies(v -> {
+                    assertThat(v.rule()).isEqualTo("FIXED_ENTRY");
+                    assertThat(v.strength()).isEqualTo(Strength.HARD);
+                    assertThat(v.message()).isEqualTo("Anna Test: WF am Do 17.12. ist ein ganzer Tag, aber auch F6 eingetragen");
+                });
+    }
+
+    @Test
     void sameCodeTwiceIsNoConflict() {
         assertThat(check(thursday().assign(anna, "2026-12-17", UR).assign(anna, "2026-12-17", UR))).isEmpty();
     }

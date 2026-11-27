@@ -125,11 +125,16 @@ class ShiftCode {
         allowedQualifications = r.allowedQualifications() == null ? null : new ArrayList<>(r.allowedQualifications());
         buildingId = r.buildingId();
         allBuildings = r.isAllBuildings();
-        // Project plan: Urlaub, Schule and FW are fixed entries (categories ABWESEND, SCHULE).
-        locked = r.category() == ShiftCategory.ABWESEND || r.category() == ShiftCategory.SCHULE;
+        // Project plan: Urlaub, Schule and FW are fixed entries (categories ABWESEND, SCHULE);
+        // Wunschfrei WF too, like Urlaub (user decision 2026-11-27).
+        locked = r.category() == ShiftCategory.ABWESEND || r.category() == ShiftCategory.SCHULE
+                || (r.category() == ShiftCategory.MARKER && WHOLE_DAY_MARKERS.contains(r.code()));
         blocksDay = r.blocksDay() != null ? r.blocksDay() : locked;
         validFrom = r.validFrom();
     }
+
+    /** Markers that are fixed whole-day entries: WF "Wunsch Frei" (user decision 2026-11-27). */
+    static final java.util.Set<String> WHOLE_DAY_MARKERS = java.util.Set.of("WF");
 
     /** This version ends the day before the next version starts. */
     void endBefore(LocalDate nextValidFrom) {

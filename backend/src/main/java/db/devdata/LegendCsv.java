@@ -107,8 +107,7 @@ public final class LegendCsv {
                 ps.setObject(10, row.breakMin().isEmpty() ? null : Integer.valueOf(row.breakMin()), java.sql.Types.INTEGER);
                 ps.setBigDecimal(11, row.paidHours().isEmpty() ? null : new BigDecimal(row.paidHours()));
                 ps.setBoolean(12, Boolean.parseBoolean(row.countsForCare()));
-                // Project plan: Urlaub, Schule and FW are fixed entries; in the legend they are ABWESEND / SCHULE.
-                ps.setBoolean(13, "ABWESEND".equals(row.category()) || "SCHULE".equals(row.category()));
+                ps.setBoolean(13, locked(row.code(), row.category()));
                 ps.setObject(14, validFrom);
                 ps.setBoolean(15, blocksDay(row));
                 ps.addBatch();
@@ -127,14 +126,26 @@ public final class LegendCsv {
     /** Codes of ABWESEND / SCHULE that may still go together with a shift (user decision 2026-11-25). */
     private static final java.util.Set<String> ALLOWED_WITH_SHIFT = java.util.Set.of("FW");
 
-    /** "Ganzer Tag – kein Dienst daneben": Urlaub, Krank, Schule yes; FW no; the PDL may change it. */
+    /** Markers that are fixed whole-day entries like Urlaub: WF "Wunsch Frei" (user decision 2026-11-27). */
+    private static final java.util.Set<String> WHOLE_DAY_MARKERS = java.util.Set.of("WF");
+
+    /**
+     * Fixed entry (the planner never changes it). Project plan: Urlaub, Schule and FW (categories ABWESEND,
+     * SCHULE); Wunschfrei WF too (user decision 2026-11-27).
+     */
+    static boolean locked(String code, String category) {
+        return "ABWESEND".equals(category) || "SCHULE".equals(category)
+                || ("MARKER".equals(category) && WHOLE_DAY_MARKERS.contains(code));
+    }
+
+    /** "Ganzer Tag – kein Dienst daneben": Urlaub, Krank, Schule, WF yes; FW no; the PDL may change it. */
     static boolean blocksDay(Row row) {
         return blocksDay(row.code(), row.category());
     }
 
     /** Same, for a code and its category as in the CSV (also used by the fake-data rule check). */
     public static boolean blocksDay(String code, String category) {
-        return ("ABWESEND".equals(category) || "SCHULE".equals(category)) && !ALLOWED_WITH_SHIFT.contains(code);
+        return locked(code, category) && !ALLOWED_WITH_SHIFT.contains(code);
     }
 
     private static Time time(String value) {

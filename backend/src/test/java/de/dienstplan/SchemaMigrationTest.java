@@ -10,8 +10,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 
 /**
  * Checks the Flyway schema on a real PostgreSQL 16 (Testcontainers). Runs as the superuser
@@ -233,6 +236,38 @@ class SchemaMigrationTest {
                     VALUES (?, 'F6', 'Frühdienst', 'FRUEH', 'MAIN', DATE '2020-01-01', ?, true)""", home, building))
                     .isInstanceOf(DataIntegrityViolationException.class);
         });
+    }
+
+    /** V13 again on test rows (its UPDATEs may run twice): only WF rows the PDL never saved get "ganzer Tag". */
+    @Test
+    void wunschfreiBecomesWholeDayUnlessThePdlSavedIt() {
+        admin.inRollback(jdbc -> {
+            UUID home = insertHome(jdbc, "Haus A");
+            UUID untouched = insertMarker(jdbc, home, "WF", "2020-01-01");
+            UUID savedByPdl = insertMarker(jdbc, home, "WF", "2021-01-01");
+            UUID frei = insertMarker(jdbc, home, "X", "2020-01-01");
+            jdbc.update("INSERT INTO audit_log (home_id, action, entity, entity_id) VALUES (?, 'UPDATE', 'shift_code', ?)",
+                    home, savedByPdl);
+
+            ScriptUtils.executeSqlScript(DataSourceUtils.getConnection(jdbc.getDataSource()),
+                    new ClassPathResource("db/migration/V13__wunschfrei_whole_day.sql"));
+
+            assertThat(flags(jdbc, untouched)).isEqualTo("true true");
+            assertThat(flags(jdbc, savedByPdl)).isEqualTo("true false"); // PDL value kept, still a fixed entry
+            assertThat(flags(jdbc, frei)).isEqualTo("false false");
+        });
+    }
+
+    private static UUID insertMarker(JdbcTemplate jdbc, UUID home, String code, String validFrom) {
+        return jdbc.queryForObject("""
+                INSERT INTO shift_code (home_id, code, label, category, kind, valid_from, locked, blocks_day)
+                VALUES (?, ?, 'Test', 'MARKER', 'MARKER', ?::date, false, false) RETURNING id""",
+                UUID.class, home, code, validFrom);
+    }
+
+    /** "locked blocks_day", e.g. "true false". */
+    private static String flags(JdbcTemplate jdbc, UUID id) {
+        return jdbc.queryForObject("SELECT locked || ' ' || blocks_day FROM shift_code WHERE id = ?", String.class, id);
     }
 
     private static UUID insertHome(JdbcTemplate jdbc, String name) {

@@ -170,6 +170,18 @@ class ShiftCodeApiTest {
                 .andExpect(jsonPath("$.blocksDay").value(true));
         mvc.perform(as(PDL_A, "PDL", post("/api/shift-codes").contentType(MediaType.APPLICATION_JSON).content(s1())))
                 .andExpect(jsonPath("$.blocksDay").value(false));
+        // Wunschfrei: fixed whole-day entry like Urlaub (user decision 2026-11-27); other markers are not
+        String wunschfrei = """
+                {"code":"WF","label":"Wunsch Frei","category":"MARKER","start":"12:00","end":"12:00","validFrom":"2000-01-01"}""";
+        mvc.perform(as(PDL_A, "PDL", post("/api/shift-codes").contentType(MediaType.APPLICATION_JSON).content(wunschfrei)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.locked").value(true))
+                .andExpect(jsonPath("$.blocksDay").value(true));
+        String frei = """
+                {"code":"X2","label":"Frei Test","category":"MARKER","start":"12:00","end":"12:00","validFrom":"2000-01-01"}""";
+        mvc.perform(as(PDL_A, "PDL", post("/api/shift-codes").contentType(MediaType.APPLICATION_JSON).content(frei)))
+                .andExpect(jsonPath("$.locked").value(false))
+                .andExpect(jsonPath("$.blocksDay").value(false));
         // set by the PDL, e.g. an internal training that may go with a shift
         String fortbildung = """
                 {"code":"FB2","label":"Fortbildung Test","category":"ABWESEND","start":"12:00","end":"12:00",

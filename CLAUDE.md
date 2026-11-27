@@ -45,6 +45,9 @@ Full spec: docs/project-plan.pdf
     V8 requirement per station and shift: min_fachkraft, min_helfer, ideal_fachkraft, ideal_helfer (no weekday),
     V9 building.active (stations are deactivated, never deleted),
     V10 template_rule (rules the PDL adds from templates; versions by series_id + valid_from, RLS).
+    V13 Wunschfrei: WF (MARKER) is locked + blocks_day (user decision 2026-11-27); existing WF rows: locked
+    always, blocks_day only where the PDL never saved the code (no audit entry). New WF codes (API, import
+    dialog, dev legend) default to locked + blocksDay yes.
     Dev profile also runs db/devdata: R__dev_home.sql (dev home, fixed IDs a0000000-..., b0000000-...)
     and R__dev_legend (Java, loads docs/shift-codes.csv, only confirmed rows = no "?" in any field;
     removed codes are retired; re-runs when the CSV changes). Dev ignores missing dev seeds ("*:missing").
