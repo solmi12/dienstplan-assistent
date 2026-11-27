@@ -123,6 +123,20 @@ Full spec: docs/project-plan.pdf
     (importer.PreferenceLearner, pure; kinds with equal counts are taken together, a tie is never split),
     applied via employees.ShiftPreferenceService.applyLearned; response field preferenceSuggestions.
     Later: legend sheet of the file.
+  - replacement (M4): POST /api/replacements {absentEmployeeId, dates} (PDL) -> per day the absent person's shift
+    (or note), ranked candidates (rank, penalty, newSaldo, fillsStaffing, lastResort, reasons OK/MINUS/ASK) and
+    excluded people with reasons. Pure ReplacementFinder runs the real RuleChecker on the saved month (latest
+    CHOSEN schedule, rules valid on the 1st): absent person's entries on those days removed (no absence code),
+    each active employee tried on the same code and station, only violations the change adds count. Hard =
+    excluded, except confirmed kann nur alone = lastResort (last), unconfirmed kann nur and Gruppe fehlt = ASK.
+    Order (user OK 2026-11-28): lastResort, fillsStaffing, penalty (soft × PDL weight, missing weight = ASK),
+    |Saldo as read + shift hours| (no balance = ASK, last), name. fillsStaffing = no new staffing gap (true when
+    the absence opened none). Lieber = reason only. Days tried one by one; weekday shift ignores new WEEKENDS
+    violations. Coordinator/backend choices, user may change. Frontend: results with emergency box, "Nicht möglich".
+  - Without docs/shift-codes.csv (git-ignored; CI, clean checkout) R__dev_legend loads nothing and logs a warning
+    (re-runs when the CSV appears); the real-legend tests skip.
+  - Frontend Dienstplan page (M5 step 1, read-only): month picker, grid with group, station, Soll/Saldo VM/Ist/
+    Saldo, locked cells marked; "Regeln prüfen" marks violations (hard red, soft amber).
   - schedules (M4 step 1, read-only): GET /api/schedules (imported months, newest first) and
     GET /api/schedules/{month} (people with entries and balance; days; PDL+WBL). WBL sees the whole home
     (no WBL->station link yet; on the user's list).
@@ -273,6 +287,9 @@ M7 Export + docs, M8 Pilot.
   - Plan editing: the PDL opens a (next) month's plan, selects days for a person, picks a code (e.g. Urlaub);
     stored as locked entries, used by the rule check and the planner. Allowed: PDL and anyone the PDL gives
     the permission ("Plan bearbeiten") to.
+  - Ersatz finden ranking (user OK 2026-11-28): "kann nur" emergency candidates last; then whoever closes the
+    Fachkraft/staffing gap; then fewest soft penalties (× PDL weight); then Saldo closest to 0; then name.
+  - docs/shift-codes.csv stays out of git (user 2026-11-28); tests that need it skip when it is missing.
   - Wunschfrei = legend code WF "Wunsch Frei" (MARKER). The PDL enters it in the plan like Urlaub; it is HARD
     like Urlaub/Krank: blocksDay defaults to yes for WF (no shift that day), locked, the planner never changes it.
     It is a fixed entry, not a weight.
