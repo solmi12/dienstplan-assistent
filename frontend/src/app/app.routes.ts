@@ -4,6 +4,8 @@ import { Home } from './pages/home/home';
 import { ComingSoon } from './pages/coming-soon/coming-soon';
 
 const APP = 'Dienstplan-Assistent';
+/** Features with a real page (their placeholder route is left out). */
+const BUILT = ['ersatz', 'regeln'];
 
 /**
  * The feature pages are loaded only when opened (loadComponent), so the first download stays small.
@@ -27,6 +29,11 @@ export const routes: Routes = [
     title: `Stationen · ${APP}`,
   },
   {
+    path: 'ersatz',
+    loadComponent: () => import('./replacement/replacement-page').then((m) => m.ReplacementPage),
+    title: `Ersatz finden · ${APP}`,
+  },
+  {
     path: 'import',
     loadComponent: () => import('./import/import-page').then((m) => m.ImportPage),
     title: `Import · ${APP}`,
@@ -41,8 +48,8 @@ export const routes: Routes = [
     loadComponent: () => import('./shiftcodes/shift-codes-page').then((m) => m.ShiftCodesPage),
     title: `Schichtcodes · ${APP}`,
   },
-  // One placeholder route per planned feature; replaced by the real page when it is built.
-  ...FEATURES.map((f) => ({
+  // One placeholder route per planned feature that has no page yet (built ones are matched above).
+  ...FEATURES.filter((f) => !BUILT.includes(f.path)).map((f) => ({
     path: f.path,
     component: ComingSoon,
     title: `${f.title} · ${APP}`,

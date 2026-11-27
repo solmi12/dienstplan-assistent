@@ -1,0 +1,130 @@
+:host {
+  display: block;
+}
+.day {
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-md);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--s-1) var(--s-3);
+    margin-bottom: var(--s-3);
+  }
+  h3 {
+    margin: 0;
+    font-size: 1.0625rem;
+  }
+}
+.shift {
+  color: var(--c-text-muted);
+}
+.none {
+  margin: 0;
+  font-weight: 600;
+  color: var(--c-danger);
+}
+.candidates {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.candidate {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: var(--s-1) var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--c-surface-2);
+  > .warn,
+  > .reasons {
+    grid-column: 2;
+  }
+  &.short {
+    border: 1px dashed var(--c-accent);
+    background: var(--c-accent-soft);
+  }
+}
+.rank {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  font-weight: 700;
+}
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-3);
+}
+.name {
+  font-weight: 700;
+}
+.group,
+.saldo {
+  font-size: 0.875rem;
+  color: var(--c-text-muted);
+}
+.warn {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reason {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: 0 var(--s-2);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  font-size: 0.8125rem;
+  &[data-kind='OK'] .sign {
+    color: var(--c-primary-strong);
+  }
+  &[data-kind='MINUS'] {
+    border-color: color-mix(in srgb, var(--c-danger) 35%, transparent);
+    .sign {
+      color: var(--c-danger);
+    }
+  }
+  &[data-kind='ASK'] {
+    border-style: dashed;
+    border-color: var(--c-accent);
+  }
+  .sign {
+    font-weight: 700;
+  }
+}
+.more {
+  margin-top: var(--s-2);
+}
+.excluded {
+  margin-top: var(--s-3);
+  font-size: 0.875rem;
+  summary {
+    cursor: pointer;
+    color: var(--c-text-muted);
+    font-weight: 600;
+  }
+  ul {
+    margin: var(--s-2) 0 0;
+    padding-left: var(--s-5);
+  }
+}

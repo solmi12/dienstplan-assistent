@@ -1,0 +1,113 @@
+<header class="head rise-in">
+  <h1>Ersatz finden</h1>
+  <p class="intro">
+    Wählen Sie den Monat und klicken Sie auf den Dienst der Person, die ausfällt. Die App sucht
+    passende Vertretungen und begründet die Reihenfolge. Sie entscheiden.
+  </p>
+</header>
+
+@if (months.isLoading()) {
+  <p class="state" aria-busy="true">Monate werden geladen …</p>
+} @else if (forbidden()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Keine Berechtigung</p>
+    <p>Die Dienstpläne sehen nur PDL und Wohnbereichsleitung.</p>
+  </section>
+} @else if (months.error()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Die Monate konnten nicht geladen werden.</p>
+    <p>Bitte prüfen Sie die Verbindung zum Server.</p>
+    <button type="button" class="btn primary" (click)="months.reload()">Erneut versuchen</button>
+  </section>
+} @else if (monthOptions().length === 0) {
+  <section class="state rise-in">
+    <p class="state-title">Noch kein Dienstplan importiert</p>
+    @if (user.isPdl()) {
+      <p><a routerLink="/import">Jetzt einen MediFox-Plan importieren</a></p>
+    } @else {
+      <p>Die PDL importiert die Pläne aus MediFox.</p>
+    }
+  </section>
+} @else {
+  <div class="controls rise-in">
+    <label class="field">
+      Monat
+      <select (change)="setMonth($event)">
+        @for (m of monthOptions(); track m) {
+          <option [value]="m" [selected]="m === month()">{{ monthLabel(m) }}</option>
+        }
+      </select>
+    </label>
+    @if (stations().length > 1) {
+      <div class="chips" role="group" aria-label="Station">
+        <button type="button" class="chip" [class.on]="!station()" (click)="setStation(null)">
+          Alle
+        </button>
+        @for (c of stations(); track c) {
+          <button type="button" class="chip" [class.on]="station() === c" (click)="setStation(c)">
+            {{ c }}
+          </button>
+        }
+      </div>
+    }
+  </div>
+
+  @if (schedule.isLoading()) {
+    <p class="state" aria-busy="true">Plan wird geladen …</p>
+  } @else if (scheduleError(); as e) {
+    <p class="state rise-in" role="alert">{{ e }}</p>
+  } @else if (rows().length === 0) {
+    <p class="state rise-in">Auf dieser Station ist in diesem Monat niemand eingeplant.</p>
+  } @else {
+    <p class="hint rise-in">Klickbar sind Pflegedienste (Früh, Spät, Nacht, Geteilt).</p>
+    <app-month-grid
+      class="rise-in"
+      [days]="days()"
+      [rows]="rows()"
+      [extraColumns]="extra"
+      [selected]="picked()"
+      [label]="'Dienstplan ' + monthLabel(month()) + ', waagerecht scrollbar'"
+      (pick)="onPick($event)"
+    />
+  }
+
+  @if (detail(); as d) {
+    <aside class="panel rise-in" aria-label="Gewählter Dienst">
+      <header>
+        <div>
+          <h2>{{ d.person.name }}</h2>
+          <p class="when">{{ shortDate(d.date) }}</p>
+        </div>
+        <button type="button" class="btn ghost" (click)="close()" aria-label="Auswahl schließen">
+          Schließen
+        </button>
+      </header>
+      <ul class="entries">
+        @for (e of d.entries; track e.assignmentId) {
+          <li>
+            <strong>{{ e.code }}</strong> {{ e.label }}
+            @if (timesOf(e); as t) {
+              · {{ t }}
+            }
+            @if (e.stationCode) {
+              · {{ e.stationCode }}
+            }
+            @if (e.locked) {
+              <span class="tag">fest</span>
+            }
+          </li>
+        }
+      </ul>
+      @if (user.isPdl()) {
+        <button type="button" class="btn primary" (click)="findReplacement()">Ersatz finden</button>
+        @if (comingSoon()) {
+          <p class="note" role="status">
+            Die Suche nach Vertretungen kommt im nächsten Schritt. Gespeichert wurde nichts.
+          </p>
+        }
+      } @else {
+        <p class="note">Ersatz suchen und eintragen darf die PDL.</p>
+      }
+    </aside>
+  }
+}

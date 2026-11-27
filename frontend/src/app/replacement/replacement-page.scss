@@ -1,0 +1,121 @@
+:host {
+  display: block;
+  max-width: 1200px;
+}
+.head {
+  margin-bottom: var(--s-5);
+}
+h1 {
+  font-size: 2rem;
+}
+.intro {
+  margin: var(--s-2) 0 0;
+  max-width: 40rem;
+  color: var(--c-text-muted);
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-4);
+  margin-bottom: var(--s-3);
+  .field {
+    min-width: 12rem;
+  }
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.chip {
+  min-height: 36px;
+  padding: var(--s-1) var(--s-4);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  &.on {
+    border-color: var(--c-primary);
+    background: var(--c-primary-soft);
+    color: var(--c-primary-strong);
+  }
+}
+.hint {
+  margin: 0 0 var(--s-2);
+  font-size: 0.875rem;
+  color: var(--c-text-muted);
+}
+
+/* Picked shift: stays at the bottom of the screen while the grid scrolls. */
+.panel {
+  position: sticky;
+  bottom: var(--s-3);
+  z-index: 5;
+  display: grid;
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+  padding: var(--s-4) var(--s-5);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  box-shadow: var(--shadow-lg);
+  header {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s-3);
+  }
+  h2 {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+  .btn.primary {
+    justify-self: start;
+  }
+}
+.when {
+  margin: 0;
+  color: var(--c-text-muted);
+}
+.entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tag {
+  margin-left: var(--s-2);
+  padding: 0 var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-border);
+  font-size: 0.75rem;
+}
+.note {
+  margin: 0;
+  color: var(--c-text-muted);
+}
+.state {
+  display: grid;
+  justify-items: center;
+  gap: var(--s-2);
+  padding: var(--s-7) var(--s-4);
+  border-radius: var(--r-md);
+  border: 1px dashed var(--c-border);
+  text-align: center;
+  color: var(--c-text-muted);
+  p {
+    margin: 0;
+  }
+}
+.state-title {
+  color: var(--c-text);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .panel {
+    bottom: calc(var(--bottomnav-h) + var(--s-2));
+  }
+}

@@ -1,0 +1,78 @@
+<div class="plan-scroll" tabindex="0" [attr.aria-label]="label()">
+  <table class="plan">
+    <thead>
+      <tr>
+        <th class="person" scope="col">Person</th>
+        @for (d of days(); track d.date) {
+          <th
+            scope="col"
+            class="day"
+            [class.weekend]="d.weekend"
+            [class.holiday]="d.holiday"
+            [attr.title]="d.holiday ? 'Feiertag' : null"
+          >
+            <span class="wd">{{ d.weekday }}</span>{{ d.day }}
+          </th>
+        }
+        @for (c of extraColumns(); track c) {
+          <th scope="col" class="num">{{ c }}</th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (r of rows(); track r.id) {
+        <tr>
+          <th scope="row" class="person">
+            <span class="p-name">{{ r.name }}</span>
+            @if (r.badge; as b) {
+              <span class="match" [class.setup]="b.setup">{{ b.label }}</span>
+            }
+            @if (r.sub) {
+              <span class="p-sub">{{ r.sub }}</span>
+            }
+          </th>
+          @for (d of days(); track d.date) {
+            @let cell = r.cells.get(d.date);
+            <td
+              class="day"
+              [class.weekend]="d.weekend"
+              [class.holiday]="d.holiday"
+              [class.flag]="!!cell?.flag"
+              [class.absent]="cell?.tone === 'absent'"
+              [class.replacement]="cell?.tone === 'replacement'"
+              [class.picked]="isSelected(r.id, d.date)"
+              [attr.title]="cell?.flag ?? null"
+            >
+              @if (cell?.selectable) {
+                <button
+                  type="button"
+                  class="cell-btn"
+                  [attr.aria-pressed]="isSelected(r.id, d.date)"
+                  [attr.aria-label]="
+                    r.name + ', ' + d.weekday + ' ' + d.day + '.: ' + (cell!.code ?? 'leer')
+                  "
+                  (click)="pick.emit({ rowId: r.id, date: d.date })"
+                >
+                  <span class="code">{{ cell!.code }}</span>
+                  @for (m of cell!.marks; track m) {
+                    <span class="mark">{{ m }}</span>
+                  }
+                </button>
+              } @else {
+                @if (cell?.code) {
+                  <span class="code">{{ cell!.code }}</span>
+                }
+                @for (m of cell?.marks ?? []; track m) {
+                  <span class="mark">{{ m }}</span>
+                }
+              }
+            </td>
+          }
+          @for (v of r.extra ?? []; track $index) {
+            <td class="num">{{ v }}</td>
+          }
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>

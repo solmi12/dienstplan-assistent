@@ -64,6 +64,25 @@
     &.holiday {
       background: var(--c-accent-soft);
     }
+    &.absent {
+      background: repeating-linear-gradient(
+        135deg,
+        var(--c-surface-2),
+        var(--c-surface-2) 4px,
+        var(--c-surface) 4px,
+        var(--c-surface) 8px
+      );
+      color: var(--c-text-muted);
+      text-decoration: line-through;
+    }
+    &.replacement {
+      background: var(--c-primary-soft);
+      color: var(--c-primary-strong);
+    }
+    &.picked {
+      outline: 2px solid var(--c-primary);
+      outline-offset: -2px;
+    }
     &.flag {
       outline: 2px dashed var(--c-accent);
       outline-offset: -3px;
@@ -99,10 +118,26 @@
   font-weight: 600;
   background: var(--c-surface-2);
   border: 1px solid var(--c-border);
-  &[data-match='SIMILAR'],
-  &[data-match='NEW'] {
+  &.setup {
     border-style: dashed;
     border-color: var(--c-accent);
     background: var(--c-accent-soft);
+  }
+}
+.cell-btn {
+  display: block;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  &:hover,
+  &:focus-visible {
+    background: var(--c-primary-soft);
+    outline: none;
   }
 }

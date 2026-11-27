@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { contractHours } from '../employees/employee';
+import { GridDay, gridDay } from '../plan/month-grid-model';
 
 /** Answer of POST /api/imports/preview (backend ImportPreview). Nothing is saved by the backend. */
 export interface ImportPreview {
@@ -154,30 +155,13 @@ export function hours(value: number | null): string {
   }).format(value);
 }
 
-export interface DayHeader {
-  date: string;
-  day: number;
-  weekday: string;
-  weekend: boolean;
-  holiday: boolean;
-}
-
-const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+/** A column of the plan table (same as a month-grid day). */
+export type DayHeader = GridDay;
 
 /** Column heads of the plan table, taken from the dates in the file (not from a calendar of our own). */
 export function dayHeaders(people: PersonPreview[], holidays: string[]): DayHeader[] {
   const dates = [...new Set(people.flatMap((p) => p.days.map((d) => d.date)))].sort();
-  return dates.map((date) => {
-    const d = new Date(date + 'T00:00:00Z');
-    const wd = d.getUTCDay();
-    return {
-      date,
-      day: d.getUTCDate(),
-      weekday: WEEKDAYS[wd],
-      weekend: wd === 0 || wd === 6,
-      holiday: holidays.includes(date),
-    };
-  });
+  return dates.map((date) => gridDay(date, holidays));
 }
 
 /** The person's days by date, so the table can put each one in its column. */
