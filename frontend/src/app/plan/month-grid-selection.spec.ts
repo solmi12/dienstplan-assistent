@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MonthGrid } from './month-grid';
-import { GridRow, GridSelection, monthDays, rangeTo, toggleDay } from './month-grid-model';
+import { GridRow, GridSelection, isOutside, monthDays, outsideText, rangeTo, toggleDay } from './month-grid-model';
 
 const days = monthDays('2026-12', []);
 
@@ -110,5 +110,45 @@ describe('MonthGrid selection mode', () => {
     key(cell(0, 0), 'ArrowLeft'); // first day: stays
     key(cell(0, 9), 'Escape');
     expect(selected()).toEqual([]);
+  });
+
+  it('days outside "Aktiv ab / bis" are greyed out, no buttons; arrows stop at the last active day', () => {
+    fixture = TestBed.createComponent(MonthGrid);
+    fixture.componentRef.setInput('days', days);
+    fixture.componentRef.setInput('rows', [
+      { id: 'e1', name: 'Muster, Anna', cells: new Map(), active: { from: '2026-12-01', until: '2026-12-10' } },
+    ]);
+    fixture.componentRef.setInput('selectMode', true);
+    fixture.componentInstance.selectionChange.subscribe((s) => {
+      fixture.componentRef.setInput('selection', s);
+      fixture.detectChanges();
+    });
+    fixture.detectChanges();
+    expect(el().querySelectorAll('button.sel-btn').length).toBe(10);
+    const outside = el().querySelectorAll<HTMLElement>('tbody td.day')[10]; // 11.12.
+    expect(outside.classList).toContain('outside');
+    expect(outside.title).toBe('Nicht aktiv (aktiv bis 10.12.2026)');
+    expect(outside.textContent).toContain('Nicht aktiv');
+    const last = cell(0, 9);
+    last.focus();
+    key(last, 'ArrowRight', true);
+    expect(document.activeElement).toBe(last); // no further active day
+    expect(selected()).toEqual([]);
+  });
+});
+
+describe('active range (pure)', () => {
+  it('knows the days outside and names the reason', () => {
+    const r = { from: '2027-02-10', until: '2027-02-20' };
+    expect([isOutside(r, '2027-02-09'), isOutside(r, '2027-02-10'), isOutside(r, '2027-02-20'), isOutside(r, '2027-02-21')]).toEqual([
+      true,
+      false,
+      false,
+      true,
+    ]);
+    expect(isOutside({ from: '2027-02-10', until: null }, '2099-01-01')).toBe(false);
+    expect(isOutside(undefined, '2027-02-01')).toBe(false);
+    expect(outsideText(r, '2027-02-01')).toBe('Nicht aktiv (aktiv ab 10.02.2027)');
+    expect(outsideText(r, '2027-02-28')).toBe('Nicht aktiv (aktiv bis 20.02.2027)');
   });
 });

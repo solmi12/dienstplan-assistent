@@ -31,7 +31,7 @@ import { emptyPlan, matchesName, monthMarks, replacePerson } from './plan-edit';
  *   hard red, soft amber, the message on hover / focus, the full list below.
  * - The PDL edits: select days of one person in the grid, pick a code, "Eintragen" / "Leeren"
  *   (PUT /api/schedules/{month}/entries).
- * - A month without a plan shows the PDL every active employee (GET /api/employees), days only, no rule
+ * - A month without a plan shows the PDL everyone active in that month (GET /api/employees?month=), days only, no rule
  *   check. Its plan (status PLANNING) is created on the first "Eintragen" (see PlanEditBar).
  * The WBL sees everything read-only.
  */
@@ -61,10 +61,10 @@ export class PlanPage {
       ? `${this.settings.apiUrl}/schedules/${this.month()}`
       : undefined,
   );
-  /** Active employees, only for the PDL's view of a month without a plan. */
+  /** Everyone active on at least one day of the month, only for the PDL's view of a month without a plan. */
   protected readonly employees = httpResource<Employee[]>(() =>
     this.month() && this.months.hasValue() && !this.hasPlan() && this.user.isPdl()
-      ? `${this.settings.apiUrl}/employees`
+      ? { url: `${this.settings.apiUrl}/employees`, params: { month: this.month() } }
       : undefined,
   );
   /** Entries made in a month without a plan, shown until the month's plan is loaded from the server. */

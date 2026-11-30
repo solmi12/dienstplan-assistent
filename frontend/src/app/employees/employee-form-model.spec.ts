@@ -2,12 +2,14 @@ import { employee } from '../testing/test-employees';
 import {
   EmployeeFormValue,
   contractHint,
+  datesChanged,
   formValueFrom,
   mapServerErrors,
   otherStationOptions,
   toContractRequest,
   toRequest,
   validateContract,
+  validateDates,
   validateForm,
 } from './employee-form-model';
 
@@ -75,7 +77,14 @@ describe('toRequest', () => {
       homeBuildingId: null,
       otherBuildingIds: [],
       contract: null,
+      activeFrom: TODAY,
+      activeUntil: null,
     });
+  });
+
+  it('sends the dates only when creating (later: PUT active-dates)', () => {
+    expect(toRequest(valid({ activeUntil: '2027-03-31' }), false)).not.toHaveProperty('activeFrom');
+    expect(toRequest(valid({ activeUntil: '2027-03-31' }), true)).toMatchObject({ activeFrom: TODAY, activeUntil: '2027-03-31' });
   });
 
   it('sends the other stations without the home station', () => {
@@ -169,4 +178,32 @@ describe('otherStationOptions', () => {
   it('keeps an inactive station that is already chosen, so it is not dropped unseen', () => {
     expect(otherStationOptions(stations, 'b1', ['b3']).map((s) => s.id)).toEqual(['b2', 'b3']);
   });
+
+describe('Aktiv ab / bis', () => {
+  it('starts a new person today, open-ended; fills a stored person as stored', () => {
+    expect(formValueFrom(null, TODAY)).toMatchObject({ activeFrom: TODAY, activeUntil: '' });
+    const v = formValueFrom(employee({ activeFrom: '2024-01-01', activeUntil: '2027-03-31' }), TODAY);
+    expect([v.activeFrom, v.activeUntil]).toEqual(['2024-01-01', '2027-03-31']);
+  });
+
+  it('requires "Aktiv ab" and no "Aktiv bis" before it (the same day is fine)', () => {
+    expect(validateDates({ activeFrom: '', activeUntil: '' })).toEqual({ activeFrom: 'Aktiv ab fehlt' });
+    expect(validateDates({ activeFrom: '2027-03-01', activeUntil: '2027-02-28' })).toEqual({
+      activeUntil: 'Aktiv bis darf nicht vor Aktiv ab liegen',
+    });
+    expect(validateDates({ activeFrom: '2027-03-01', activeUntil: '2027-03-01' })).toEqual({});
+    expect(validateForm(valid({ activeFrom: '' })).activeFrom).toBe('Aktiv ab fehlt');
+  });
+
+  it('knows when the dates in the form differ from the stored ones', () => {
+    const e = employee({ activeFrom: '2024-01-01', activeUntil: null });
+    expect(datesChanged({ activeFrom: '2024-01-01', activeUntil: '' }, e)).toBe(false);
+    expect(datesChanged({ activeFrom: '2024-01-01', activeUntil: '2027-03-31' }, e)).toBe(true);
+    expect(datesChanged({ activeFrom: '2024-02-01', activeUntil: '' }, e)).toBe(true);
+  });
+
+  it('maps the backend fields activeFrom / activeUntil to the inputs', () => {
+    expect(mapServerErrors([{ field: 'activeUntil', message: 'x' }]).fields).toEqual({ activeUntil: 'x' });
+  });
+});
 });

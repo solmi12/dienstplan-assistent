@@ -70,5 +70,15 @@ describe('violation groups', () => {
     expect(g.title).toBe('SOMETHING_NEW');
     expect(g.subjects[0].name).toBe('Unbekannte Person');
     expect(ruleTitle('MAX_NIGHTS_IN_ROW')).toBe('Zu viele Nächte am Stück');
+    expect(ruleTitle('WEEKENDS')).toBe('Wochenenden (frei / gearbeitet)');
+  });
+
+  it('names a shift outside "Aktiv ab / bis" and links to the person', () => {
+    const [g] = groupViolations(
+      [violation({ rule: 'ACTIVE_DATES', employeeId: 'e1', date: '2026-12-20', message: 'Testtext' })],
+      names,
+    );
+    expect([g.title, g.hard, g.fix]).toEqual(['Dienst außerhalb von „Aktiv ab / bis“', 1, '„Aktiv ab / bis“ prüfen']);
+    expect(g.subjects[0].name).toBe('Muster, Anna');
   });
 });

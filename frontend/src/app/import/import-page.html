@@ -1,3 +1,36 @@
+<ng-template #card let-q>
+  <li>
+    <app-import-question
+      [question]="q"
+      [draft]="drafts()[q.id]"
+      [errors]="shownErrors()"
+      [stations]="stations()"
+      [person]="personOf(q)"
+      (draftChange)="onDraft(q, $event)"
+    >
+      @if (q.type === 'MONTH_MISSING') {
+        <div class="month-answer">
+          <label class="field">
+            Monat
+            <input type="month" [value]="month()" (input)="onMonth($event)" />
+          </label>
+          <button
+            type="button"
+            class="btn primary"
+            [disabled]="!month() || busy()"
+            (click)="sendMonth()"
+          >
+            Mit diesem Monat neu lesen
+          </button>
+          @if (busy()) {
+            <span class="note" aria-live="polite">Wird gelesen …</span>
+          }
+        </div>
+      }
+    </app-import-question>
+  </li>
+</ng-template>
+
 <header class="head rise-in">
   <h1>Dienstplan importieren</h1>
   <p class="intro">
@@ -153,40 +186,49 @@
               </button>
             }
           </div>
-          <ul class="questions">
-            @for (q of g.questions; track q.id) {
-              <li>
-                <app-import-question
-                  [question]="q"
-                  [draft]="drafts()[q.id]"
-                  [errors]="shownErrors()"
-                  [stations]="stations()"
-                  [person]="personOf(q)"
-                  (draftChange)="onDraft(q, $event)"
-                >
-                  @if (q.type === 'MONTH_MISSING') {
-                    <div class="month-answer">
-                      <label class="field">
-                        Monat
-                        <input type="month" [value]="month()" (input)="onMonth($event)" />
-                      </label>
-                      <button
-                        type="button"
-                        class="btn primary"
-                        [disabled]="!month() || busy()"
-                        (click)="sendMonth()"
-                      >
-                        Mit diesem Monat neu lesen
-                      </button>
-                      @if (busy()) {
-                        <span class="note" aria-live="polite">Wird gelesen …</span>
-                      }
-                    </div>
-                  }
-                </app-import-question>
-              </li>
+          @if (g.title === conflictGroup) {
+            @for (cp of conflictsByPerson(g.questions); track cp.key) {
+              <div class="person-head">
+                <h4>
+                  {{ cp.name }}: {{ cp.questions.length }}
+                  {{ cp.questions.length === 1 ? 'Tag' : 'Tage' }}
+                </h4>
+                @if (cp.questions.length > 1) {
+                  <div class="all" role="group" [attr.aria-label]="'Alle Tage von ' + cp.name">
+                    <button
+                      type="button"
+                      class="btn ghost"
+                      [class.primary]="allAre(cp.questions, 'KEEP_APP')"
+                      [attr.aria-pressed]="allAre(cp.questions, 'KEEP_APP')"
+                      (click)="setAll(cp.questions, 'KEEP_APP')"
+                    >
+                      Alle App-Einträge behalten
+                    </button>
+                    <button
+                      type="button"
+                      class="btn ghost"
+                      [class.primary]="allAre(cp.questions, 'TAKE_FILE')"
+                      [attr.aria-pressed]="allAre(cp.questions, 'TAKE_FILE')"
+                      (click)="setAll(cp.questions, 'TAKE_FILE')"
+                    >
+                      Alle aus der Datei übernehmen
+                    </button>
+                  </div>
+                }
+              </div>
+              <ul class="questions">
+                @for (q of cp.questions; track q.id) {
+                  <ng-container *ngTemplateOutlet="card; context: { $implicit: q }" />
+                }
+              </ul>
             }
-          </ul>
+          } @else {
+            <ul class="questions">
+              @for (q of g.questions; track q.id) {
+                <ng-container *ngTemplateOutlet="card; context: { $implicit: q }" />
+              }
+            </ul>
+          }
         }
       </section>
     } @else if (p.canImport) {

@@ -200,16 +200,13 @@ describe('PlanPage', () => {
     );
   });
 
-  it('without any plan opens this month for the PDL: every active employee, note with import link', async () => {
+  it('without any plan opens this month for the PDL: everyone active in it, note with import link', async () => {
     http.expectOne(`${api}/schedules`).flush([]);
     http.expectOne((r) => r.url === `${api}/buildings`).flush(TEST_BUILDINGS);
     await settle();
-    http
-      .expectOne(`${api}/employees`)
-      .flush([
-        employee({ id: 'e1', name: 'Muster, Anna' }),
-        employee({ id: 'e3', name: 'Alt, Otto', active: false }),
-      ]);
+    const req = http.expectOne((r) => r.url === `${api}/employees`);
+    expect(req.request.params.get('month')).toBe(todayIso().slice(0, 7));
+    req.flush([employee({ id: 'e1', name: 'Muster, Anna' })]);
     await settle();
     expect(el().querySelector('.no-plan')?.textContent).toContain(
       'Der Plan wird mit dem ersten Eintrag',
@@ -448,7 +445,9 @@ describe('PlanPage', () => {
   async function enterUrlaubIn2028() {
     await load();
     pickMonth('2028-02');
-    http.expectOne(`${api}/employees`).flush(PEOPLE);
+    const req = http.expectOne((r) => r.url === `${api}/employees`);
+    expect(req.request.params.get('month')).toBe('2028-02');
+    req.flush(PEOPLE);
     await settle();
     expect(pickerValue()).toBe('Februar 2028');
     expect(el().querySelectorAll('app-month-grid thead th.day')).toHaveLength(29);
@@ -586,5 +585,26 @@ describe('PlanPage', () => {
     http.expectNone({ method: 'PUT', url: `${api}/schedules/2028-02/entries` });
     expect(bar()!.textContent).toContain('Es wurde nichts gespeichert.');
     expect(el().querySelector('.no-plan')).toBeTruthy();
+  });
+
+  it('greys out the days outside "Aktiv ab / bis": not selectable, a Shift range skips them', async () => {
+    await load();
+    pickMonth('2028-02');
+    http.expectOne((r) => r.url === `${api}/employees`).flush([
+      employee({ id: 'e2', name: 'Beispiel, Ben', activeFrom: '2028-02-10', activeUntil: '2028-02-20' }),
+    ]);
+    await settle();
+    expect(td(0, 8).classList).toContain('outside'); // 9.2.
+    expect(td(0, 8).title).toBe('Nicht aktiv (aktiv ab 10.02.2028)');
+    expect(td(0, 8).querySelector('button')).toBeNull();
+    expect(td(0, 9).classList).not.toContain('outside'); // 10.2.
+    expect(td(0, 20).title).toBe('Nicht aktiv (aktiv bis 20.02.2028)'); // 21.2.
+    expect(el().querySelectorAll('app-month-grid tbody button.sel-btn')).toHaveLength(11);
+
+    td(0, 19).querySelector('button')!.click(); // 20.2.
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === `${api}/shift-codes`).flush(CODES);
+    await settle();
+    expect(bar()?.querySelector('h2')?.textContent).toBe('Beispiel, Ben: 1 Tag');
   });
 });

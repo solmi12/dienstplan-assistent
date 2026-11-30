@@ -1,5 +1,5 @@
 import { Contract, ContractPeriod, Employee, StaffGroup, formatDate } from './employee';
-import { ContractRequest, EmployeeRequest } from './employee-api';
+import { ActiveDatesRequest, ContractRequest, EmployeeRequest } from './employee-api';
 
 /** The values of the form, as the inputs hold them. */
 export interface EmployeeFormValue {
@@ -11,6 +11,10 @@ export interface EmployeeFormValue {
   building: string;
   /** "Arbeitet auch auf": other station ids */
   otherBuildings: string[];
+  /** "Aktiv ab", "YYYY-MM-DD", required */
+  activeFrom: string;
+  /** "Aktiv bis", '' = open */
+  activeUntil: string;
   /** New person: enter the first contract now. Existing person: the "Neuer Vertrag" fields are open. */
   withContract: boolean;
   contractName: string;
@@ -29,6 +33,8 @@ export function formValueFrom(employee: Employee | null, today: string): Employe
     group: employee?.group ?? '',
     building: employee?.homeBuildingId ?? '',
     otherBuildings: [...(employee?.otherBuildingIds ?? [])],
+    activeFrom: employee?.activeFrom ?? today,
+    activeUntil: employee?.activeUntil ?? '',
     withContract: false,
     contractName: '',
     hours: '',
@@ -55,7 +61,10 @@ export function validatePerson(v: EmployeeFormValue): FormErrors {
  * Same checks as the backend (ContractRequest). `previous` = the contract shown now: a new one must start
  * after it starts (the backend checks this again against the latest contract).
  */
-export function validateContract(v: EmployeeFormValue, previous: Contract | null = null): FormErrors {
+export function validateContract(
+  v: EmployeeFormValue,
+  previous: Contract | null = null,
+): FormErrors {
   const e: FormErrors = {};
   const contractName = v.contractName.trim();
   if (!contractName) e.contractName = 'Vertragsname fehlt';
@@ -71,9 +80,40 @@ export function validateContract(v: EmployeeFormValue, previous: Contract | null
   return e;
 }
 
-/** A new person: name and title, plus the first contract when it is entered now. */
+/** Same checks as the backend: "Aktiv ab" required, "Aktiv bis" (optional) not before it. */
+export function validateDates(
+  v: Pick<EmployeeFormValue, 'activeFrom' | 'activeUntil'>,
+): FormErrors {
+  const e: FormErrors = {};
+  if (!v.activeFrom) e.activeFrom = 'Aktiv ab fehlt';
+  else if (v.activeUntil && v.activeUntil < v.activeFrom) {
+    e.activeUntil = 'Aktiv bis darf nicht vor Aktiv ab liegen';
+  }
+  return e;
+}
+
+/** The dates as the backend wants them ('' = open = null). */
+export function toActiveDatesRequest(
+  v: Pick<EmployeeFormValue, 'activeFrom' | 'activeUntil'>,
+): ActiveDatesRequest {
+  return { activeFrom: v.activeFrom, activeUntil: v.activeUntil || null };
+}
+
+/** The dates in the form differ from the person's stored ones. */
+export function datesChanged(
+  v: Pick<EmployeeFormValue, 'activeFrom' | 'activeUntil'>,
+  e: Employee,
+): boolean {
+  return v.activeFrom !== e.activeFrom || (v.activeUntil || null) !== e.activeUntil;
+}
+
+/** A new person: name, title and dates, plus the first contract when it is entered now. */
 export function validateForm(v: EmployeeFormValue): FormErrors {
-  return { ...validatePerson(v), ...(v.withContract ? validateContract(v) : {}) };
+  return {
+    ...validatePerson(v),
+    ...validateDates(v),
+    ...(v.withContract ? validateContract(v) : {}),
+  };
 }
 
 /** The contract part of the form, hours as written (only a German comma becomes a point). */
@@ -87,7 +127,10 @@ export function toContractRequest(v: EmployeeFormValue): ContractRequest {
 }
 
 /** What happens to the current contract, shown under "Gültig ab". */
-export function contractHint(v: Pick<EmployeeFormValue, 'validFrom'>, previous: Contract | null): string {
+export function contractHint(
+  v: Pick<EmployeeFormValue, 'validFrom'>,
+  previous: Contract | null,
+): string {
   if (!previous || !v.validFrom || v.validFrom <= previous.validFrom) return '';
   const [y, m, d] = v.validFrom.split('-').map(Number);
   const dayBefore = new Date(y, m - 1, d - 1);
@@ -105,6 +148,7 @@ export function toRequest(v: EmployeeFormValue, isNew: boolean): EmployeeRequest
     homeBuildingId: v.building || null,
     otherBuildingIds: v.otherBuildings.filter((id) => id !== v.building),
     contract: isNew && v.withContract ? toContractRequest(v) : null,
+    ...(isNew ? toActiveDatesRequest(v) : {}),
   };
 }
 
@@ -115,6 +159,8 @@ const SERVER_FIELDS: Record<string, keyof EmployeeFormValue> = {
   group: 'group',
   homeBuildingId: 'building',
   otherBuildingIds: 'otherBuildings',
+  activeFrom: 'activeFrom',
+  activeUntil: 'activeUntil',
   'contract.name': 'contractName',
   'contract.hours': 'hours',
   'contract.period': 'period',

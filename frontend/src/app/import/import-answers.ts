@@ -21,7 +21,9 @@ export type Action =
   | 'DEFINE'
   | 'CREATE_STATION'
   | 'IGNORE'
-  | 'KEEP_APP';
+  | 'KEEP_APP'
+  | 'EXTEND_DATES'
+  | 'SKIP_SHIFTS';
 
 export interface ActionOption {
   action: Action;
@@ -39,10 +41,6 @@ export const ACTIONS: Record<QuestionType, ActionOption[]> = {
   SIMILAR_PERSON: [
     { action: 'MATCH', label: 'Ist diese Person' },
     { action: 'CREATE', label: 'Neue Person anlegen' },
-    { action: 'SKIP', label: 'Nicht übernehmen' },
-  ],
-  INACTIVE_PERSON: [
-    { action: 'ACTIVATE', label: 'Wieder aktivieren' },
     { action: 'SKIP', label: 'Nicht übernehmen' },
   ],
   CONTRACT_MISSING: [
@@ -69,6 +67,10 @@ export const ACTIONS: Record<QuestionType, ActionOption[]> = {
     { action: 'KEEP_APP', label: 'Eintrag der App behalten (empfohlen)' },
     { action: 'TAKE_FILE', label: 'Aus der Datei übernehmen' },
   ],
+  OUTSIDE_DATES: [
+    { action: 'EXTEND_DATES', label: '„Aktiv ab / bis“ erweitern' },
+    { action: 'SKIP_SHIFTS', label: 'Diese Einträge auslassen' },
+  ],
 };
 
 /** The PDL's answer while it is being filled in. Only the fields of the chosen action are sent. */
@@ -80,7 +82,6 @@ export interface AnswerDraft {
   homeStationCode: string | null;
   /** MATCH */
   employeeId: string | null;
-  activate: boolean | null;
   contract: 'TAKE_FILE' | 'KEEP' | null;
   /** SET, as typed ("38,5" is fine; sent as "38.50") */
   hours: string;
@@ -104,7 +105,6 @@ export function emptyDraft(q: ImportQuestion): AnswerDraft {
     group: null,
     homeStationCode: null,
     employeeId: q.candidates?.length === 1 ? q.candidates[0].employeeId : null,
-    activate: null,
     contract: null,
     hours: '',
     period: 'WOCHE',
@@ -149,40 +149,35 @@ const personKey = (row: number | null) => `person:${row}`;
 /**
  * A contract question is not shown when the PDL skips that person: the backend ignores it then,
  * but still wants one answer per question, so LATER / KEEP is sent.
- * A conflict with an app entry is shown only while it concerns the employee the person ends up as
- * (see conflictApplies); the backend needs no answer for the others.
+ * A conflict with an app entry and days outside "Aktiv ab / bis" are shown only while they concern the
+ * employee the person ends up as (see conflictApplies); the backend needs no answer for the others.
  */
 export function isHidden(q: ImportQuestion, drafts: Drafts): boolean {
-  if (q.type === 'ENTRY_CONFLICT') return !conflictApplies(q, drafts);
+  if (isPerEmployee(q)) return !conflictApplies(q, drafts);
   if (q.type !== 'CONTRACT_MISSING' && q.type !== 'CONTRACT_CHANGED') return false;
   return drafts[personKey(q.row)]?.action === 'SKIP';
 }
 
+/** Questions asked per candidate employee: only the one the person ends up as needs an answer. */
+function isPerEmployee(q: ImportQuestion): boolean {
+  return q.type === 'ENTRY_CONFLICT' || q.type === 'OUTSIDE_DATES';
+}
+
 /**
- * Does the conflict concern the employee the file's person becomes? Known person (no person question):
- * yes. Similar person: only when matched to this candidate (and not "not activated" = skipped).
- * Inactive person: only when re-activated. Skipped, created new or not decided yet: no.
+ * Does the question (ENTRY_CONFLICT, OUTSIDE_DATES) concern the employee the file's person becomes?
+ * Known person (no person question): yes. Similar person: only when matched to this candidate.
+ * Skipped, created new or not decided yet: no.
  */
 export function conflictApplies(q: ImportQuestion, drafts: Drafts): boolean {
   const person = drafts[personKey(q.row)];
   if (!person) return true;
-  switch (person.action) {
-    case 'MATCH':
-      return person.employeeId === q.conflict?.employeeId && person.activate !== false;
-    case 'ACTIVATE':
-      return true;
-    default:
-      return false;
-  }
+  const employeeId = q.conflict?.employeeId ?? q.activeDates?.employeeId;
+  return person.action === 'MATCH' && person.employeeId === employeeId;
 }
 
 /** MATCH must say which contract counts only when the backend found that they differ. */
 export function needsContractChoice(q: ImportQuestion, d: AnswerDraft): boolean {
   return q.candidates?.find((c) => c.employeeId === d.employeeId)?.contractDiffers === true;
-}
-
-export function needsActivateChoice(q: ImportQuestion, d: AnswerDraft): boolean {
-  return q.candidates?.find((c) => c.employeeId === d.employeeId)?.active === false;
 }
 
 export interface StationOption {
@@ -254,12 +249,8 @@ export function validateAnswers(
         break;
       case 'MATCH':
         if (!d.employeeId) e[key(q, 'employeeId')] = 'Bitte die Person wählen';
-        else {
-          if (needsActivateChoice(q, d) && d.activate === null)
-            e[key(q, 'activate')] = 'Bitte wählen';
-          if (needsContractChoice(q, d) && !d.contract) {
-            e[key(q, 'contract')] = 'Bitte wählen, welcher Vertrag gilt';
-          }
+        else if (needsContractChoice(q, d) && !d.contract) {
+          e[key(q, 'contract')] = 'Bitte wählen, welcher Vertrag gilt';
         }
         break;
       case 'SET': {
@@ -297,7 +288,7 @@ export function toAnswers(preview: ImportPreview, drafts: Drafts): ImportAnswer[
   for (const q of preview.questions) {
     if (q.type === 'MONTH_MISSING') continue;
     const d = drafts[q.id];
-    if (q.type === 'ENTRY_CONFLICT' && isHidden(q, drafts)) continue; // not this person's employee
+    if (isPerEmployee(q) && isHidden(q, drafts)) continue; // not this person's employee
     if (isHidden(q, drafts)) {
       answers.push({ questionId: q.id, action: q.type === 'CONTRACT_MISSING' ? 'LATER' : 'KEEP' });
       continue;
@@ -310,7 +301,6 @@ export function toAnswers(preview: ImportPreview, drafts: Drafts): ImportAnswer[
         break;
       case 'MATCH':
         a['employeeId'] = d.employeeId;
-        if (needsActivateChoice(q, d)) a['activate'] = d.activate;
         if (needsContractChoice(q, d)) a['contract'] = d.contract;
         break;
       case 'SET':

@@ -123,7 +123,9 @@
           @for (m of e.missing; track m) {
             <span class="tag setup" title="Noch von der PDL festzulegen">{{ m }}</span>
           }
-          @if (!e.active) {
+          @if (e.dates) {
+            <span class="tag dates" title="Aktiv ab / bis">{{ e.dates }}</span>
+          } @else if (!e.active) {
             <span class="tag">inaktiv</span>
           }
         </span>

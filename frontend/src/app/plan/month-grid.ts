@@ -5,6 +5,8 @@ import {
   GridPick,
   GridRow,
   GridSelection,
+  isOutside,
+  outsideText,
   rangeTo,
   toggleDay,
 } from './month-grid-model';
@@ -20,6 +22,8 @@ import {
  * days of ONE person. Click / Enter / Space toggles a day, Shift adds the range from the last clicked
  * day, arrows move along the row (Shift+arrow extends), Escape clears. The parent holds the selection
  * (`selection` in, `selectionChange` out).
+ * Days outside a row's active range (`GridRow.active`, "Aktiv ab / bis") are greyed out and never selectable;
+ * a Shift range skips them.
  */
 @Component({
   selector: 'app-month-grid',
@@ -54,6 +58,15 @@ export class MonthGrid {
     return p.strength === 'HARD' ? 'Harter Verstoß' : 'Weicher Verstoß';
   }
 
+  protected readonly isOutside = isOutside;
+  protected readonly outsideText = outsideText;
+
+  /** The days of a row that can be selected (inside its active range). */
+  private selectableDays(rowId: string): GridDay[] {
+    const range = this.rows().find((r) => r.id === rowId)?.active;
+    return this.days().filter((d) => !isOutside(range, d.date));
+  }
+
   protected inSelection(rowId: string, date: string): boolean {
     const s = this.selection();
     return !!s && s.rowId === rowId && s.dates.includes(date);
@@ -62,7 +75,7 @@ export class MonthGrid {
   protected onSelectClick(rowId: string, date: string, event: MouseEvent): void {
     this.selectionChange.emit(
       event.shiftKey
-        ? rangeTo(this.selection(), rowId, date, this.days())
+        ? rangeTo(this.selection(), rowId, date, this.selectableDays(rowId))
         : toggleDay(this.selection(), rowId, date),
     );
   }
@@ -78,16 +91,18 @@ export class MonthGrid {
     }
     if ((event.key === ' ' || event.key === 'Enter') && event.shiftKey) {
       event.preventDefault(); // else the browser would also fire a click
-      this.selectionChange.emit(rangeTo(this.selection(), rowId, date, this.days()));
+      this.selectionChange.emit(rangeTo(this.selection(), rowId, date, this.selectableDays(rowId)));
       return;
     }
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    const order = this.days().map((d) => d.date);
+    const order = this.selectableDays(rowId).map((d) => d.date);
     const next = order[order.indexOf(date) + (event.key === 'ArrowRight' ? 1 : -1)];
     if (!next) return;
     event.preventDefault();
     this.cellButton(rowId, next)?.focus();
-    if (event.shiftKey) this.selectionChange.emit(rangeTo(this.selection(), rowId, next, this.days()));
+    if (event.shiftKey) {
+      this.selectionChange.emit(rangeTo(this.selection(), rowId, next, this.selectableDays(rowId)));
+    }
   }
 
   private cellButton(rowId: string, date: string): HTMLButtonElement | null {

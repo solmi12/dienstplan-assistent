@@ -28,6 +28,8 @@ export function schedulePerson(o: Partial<SchedulePerson>): SchedulePerson {
     group: 'FACHKRAFT',
     homeStationCode: 'AB',
     active: true,
+    activeFrom: '2020-01-01',
+    activeUntil: null,
     balance: { soll: 154, saldoVm: -2.5, ist: 150, saldo: -6.5 },
     entries: [entry({})],
     ...o,

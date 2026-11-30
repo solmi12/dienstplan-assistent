@@ -42,17 +42,63 @@ describe('ImportQuestionCard', () => {
     expect(el().querySelector('.fields')).toBeNull();
   });
 
-  it('asks to activate and which contract counts, with both contracts', () => {
+  it('asks which contract counts, with both contracts; never "activate?" (retired)', () => {
     render(similar(candidate({ active: false, contractDiffers: true })), { action: 'MATCH' });
     const subs = [...el().querySelectorAll('.sub')].map((s) => s.textContent);
-    expect(subs[0]).toContain('ist inaktiv');
-    expect(subs[1]).toContain('Aus der Datei: 38,50 Std./Woche');
-    expect(subs[1]).toContain('Bisherigen behalten: 40,00 Std./Woche');
+    expect(subs).toHaveLength(1);
+    expect(el().textContent).not.toContain('aktivieren?');
+    expect(subs[0]).toContain('Aus der Datei: 38,50 Std./Woche');
+    expect(subs[0]).toContain('Bisherigen behalten: 40,00 Std./Woche');
   });
 
   it('shows a backend message for a field without an input under the answer', () => {
-    render(similar(), { action: 'MATCH' }, { 'person:9.activate': 'Aktivieren fehlt' });
-    expect(el().textContent).toContain('Aktivieren fehlt');
+    render(similar(), { action: 'MATCH' }, { 'person:9.something': 'Testtext ohne Feld' });
+    expect(el().textContent).toContain('Testtext ohne Feld');
+  });
+
+  it('shows the dates now and the proposed ones for days outside "Aktiv ab / bis"; nothing chosen', () => {
+    const q = question({
+      id: 'dates:9:e1',
+      type: 'OUTSIDE_DATES',
+      row: 9,
+      text: 'Muster, Anna ist nur bis 29.12.2026 aktiv, die Datei hat aber Einträge am Mi 30.12., Do 31.12. …',
+      cells: ['AF9', 'AG9'],
+      activeDates: {
+        employeeId: 'e1',
+        employeeName: 'Muster, Anna',
+        activeFrom: '2024-01-01',
+        activeUntil: '2026-12-29',
+        firstDay: '2026-12-30',
+        lastDay: '2026-12-31',
+        proposedFrom: '2024-01-01',
+        proposedUntil: '2026-12-31',
+      },
+    });
+    render(q);
+    expect(el().textContent).toContain('In der App: aktiv ab 01.01.2024 bis 29.12.2026');
+    const options = [...el().querySelectorAll('.option')];
+    expect(options.map((o) => o.textContent?.trim())).toEqual([
+      'Erweitern auf: aktiv ab 01.01.2024 bis 31.12.2026',
+      'Diese Einträge auslassen',
+    ]);
+    expect(options.some((o) => (o.querySelector('input') as HTMLInputElement).checked)).toBe(false);
+    expect(el().textContent).toContain('AF9');
+    (options[0].querySelector('input') as HTMLInputElement).click();
+    expect(emitted.at(-1)?.action).toBe('EXTEND_DATES');
+
+    render({
+      ...q,
+      activeDates: {
+        ...q.activeDates!,
+        activeFrom: '2027-01-01',
+        activeUntil: null,
+        proposedFrom: '2026-12-30',
+        proposedUntil: null,
+      },
+    });
+    expect(el().querySelector('.option')?.textContent?.trim()).toBe(
+      'Erweitern auf: aktiv ab 30.12.2026, unbefristet',
+    );
   });
 
   it('suggests "Ganzer Tag" again when the category of a new code changes', () => {

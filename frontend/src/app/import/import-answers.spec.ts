@@ -102,7 +102,7 @@ describe('import answers', () => {
     ).toContain('gibt es nicht mehr');
   });
 
-  it('asks MATCH for activate and contract only when the backend says they are needed', () => {
+  it('asks MATCH for the contract only when the backend says it is needed; never "activate?" (retired)', () => {
     const plain = setup([similar()], (d) => (d['person:9'].action = 'MATCH'));
     expect(plain.errors).toEqual({});
     expect(toAnswers(plain.p, plain.drafts)).toEqual([
@@ -111,19 +111,15 @@ describe('import answers', () => {
 
     const q = similar(candidate({ active: false, contractDiffers: true }));
     const open = setup([q], (d) => (d['person:9'].action = 'MATCH'));
-    expect(open.errors).toEqual({
-      'person:9.activate': 'Bitte wählen',
-      'person:9.contract': 'Bitte wählen, welcher Vertrag gilt',
-    });
+    expect(open.errors).toEqual({ 'person:9.contract': 'Bitte wählen, welcher Vertrag gilt' });
     const done = setup([q], (d) => {
-      d['person:9'] = { ...d['person:9'], action: 'MATCH', activate: false, contract: 'KEEP' };
+      d['person:9'] = { ...d['person:9'], action: 'MATCH', contract: 'KEEP' };
     });
     expect(done.errors).toEqual({});
     expect(toAnswers(done.p, done.drafts)[0]).toEqual({
       questionId: 'person:9',
       action: 'MATCH',
       employeeId: 'e1',
-      activate: false,
       contract: 'KEEP',
     });
   });
@@ -284,19 +280,64 @@ describe('import answers', () => {
     }
   });
 
-  it('drops the conflicts of an inactive candidate the PDL does not activate', () => {
-    const inactive = similar(candidate({ employeeId: 'e1', active: false }));
-    const c = conflict(9, 'e1');
-    const no = setup([inactive, c], (d) =>
-      Object.assign(d['person:9'], { action: 'MATCH', activate: false }),
-    );
-    expect(isHidden(c, no.drafts)).toBe(true);
-    const yes = setup([inactive, c], (d) =>
-      Object.assign(d['person:9'], { action: 'MATCH', activate: true }),
-    );
-    expect(isHidden(c, yes.drafts)).toBe(false);
-    const inactivePerson = question({ id: 'person:9', type: 'INACTIVE_PERSON', row: 9 });
-    const back = setup([inactivePerson, c], (d) => (d['person:9'].action = 'ACTIVATE'));
-    expect(isHidden(c, back.drafts)).toBe(false);
+  // --- OUTSIDE_DATES: file days outside the employee's "Aktiv ab / bis"
+
+  const outside = (row: number, employeeId: string) =>
+    question({
+      id: `dates:${row}:${employeeId}`,
+      type: 'OUTSIDE_DATES',
+      row,
+      name: 'Muster, Anna',
+      cells: ['AF6', 'AG6'],
+      activeDates: {
+        employeeId,
+        employeeName: 'Muster, Anna',
+        activeFrom: '2024-01-01',
+        activeUntil: '2026-12-29',
+        firstDay: '2026-12-30',
+        lastDay: '2026-12-31',
+        proposedFrom: '2024-01-01',
+        proposedUntil: '2026-12-31',
+      },
+    });
+
+  it('chooses nothing for days outside "Aktiv ab / bis": the PDL must pick', () => {
+    const q = outside(6, 'e1');
+    const open = setup([q]);
+    expect(open.drafts[q.id].action).toBeNull();
+    expect(open.errors).toEqual({ [q.id]: 'Bitte eine Antwort wählen' });
+    const extend = setup([q], (d) => (d[q.id].action = 'EXTEND_DATES'));
+    expect(toAnswers(extend.p, extend.drafts)).toEqual([
+      { questionId: q.id, action: 'EXTEND_DATES' },
+    ]);
+    const skip = setup([q], (d) => (d[q.id].action = 'SKIP_SHIFTS'));
+    expect(toAnswers(skip.p, skip.drafts)).toEqual([{ questionId: q.id, action: 'SKIP_SHIFTS' }]);
+  });
+
+  it("asks a similar person's dates only for the matched candidate; no answer for the others", () => {
+    const two = question({
+      id: 'person:9',
+      type: 'SIMILAR_PERSON',
+      row: 9,
+      candidates: [
+        candidate({ employeeId: 'e1' }),
+        candidate({ employeeId: 'e2', name: 'Muster, Anja' }),
+      ],
+    });
+    const ofE1 = outside(9, 'e1');
+    const ofE2 = outside(9, 'e2');
+    const matched = setup([two, ofE1, ofE2], (d) => {
+      Object.assign(d['person:9'], { action: 'MATCH', employeeId: 'e1' });
+      d[ofE1.id].action = 'SKIP_SHIFTS';
+    });
+    expect([isHidden(ofE1, matched.drafts), isHidden(ofE2, matched.drafts)]).toEqual([false, true]);
+    expect(matched.errors).toEqual({});
+    expect(toAnswers(matched.p, matched.drafts)).toEqual([
+      { questionId: 'person:9', action: 'MATCH', employeeId: 'e1' },
+      { questionId: ofE1.id, action: 'SKIP_SHIFTS' },
+    ]);
+    const created = setup([two, ofE1, ofE2], (d) => (d['person:9'].action = 'CREATE'));
+    expect(created.errors).toEqual({});
+    expect(toAnswers(created.p, created.drafts).map((a) => a.questionId)).toEqual(['person:9']);
   });
 });

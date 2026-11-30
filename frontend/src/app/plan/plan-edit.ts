@@ -77,8 +77,9 @@ export function monthMarks(
 }
 
 /**
- * The planning view of a month that has no plan yet: every active employee, no entries, no balance.
- * The plan itself is created on the first "Eintragen" (POST /api/schedules).
+ * The planning view of a month that has no plan yet: the employees whose "Aktiv ab / bis" overlaps the
+ * month (as GET /api/employees?month= returns them), no entries, no balance. The plan itself is created
+ * on the first "Eintragen" (POST /api/schedules).
  */
 export function emptyPlan(month: string, employees: Employee[], buildings: Building[]): Schedule {
   const codeOf = new Map(buildings.map((b) => [b.id, b.code]));
@@ -88,13 +89,14 @@ export function emptyPlan(month: string, employees: Employee[], buildings: Build
     status: 'PLANNING',
     days: [],
     people: employees
-      .filter((e) => e.active)
       .map((e) => ({
         employeeId: e.id,
         name: e.name,
         group: e.group,
         homeStationCode: e.homeBuildingId ? (codeOf.get(e.homeBuildingId) ?? null) : null,
-        active: true,
+        active: e.active,
+        activeFrom: e.activeFrom,
+        activeUntil: e.activeUntil,
         balance: null,
         entries: [],
       }))

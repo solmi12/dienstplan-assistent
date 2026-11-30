@@ -12,6 +12,7 @@ import {
   groupLabel,
   matchesSearch,
   missingSetupLabels,
+  activeDatesText,
 } from './employee';
 import { CanOnly, Preference, canOnlyLabel, preferenceLabel } from '../canonly/can-only';
 import { CanOnlyReview } from '../canonly/can-only-review';
@@ -38,6 +39,8 @@ interface EmployeeView {
   contractDates: string;
   missing: string[];
   active: boolean;
+  /** "ab 01.02.2027", "bis 31.03.2027", "ausgeschieden am …", or '' */
+  dates: string;
   /** The person as loaded, for the edit panel */
   source: Employee;
 }
@@ -126,6 +129,7 @@ export class EmployeesPage {
         contractDates: e.contract ? contractDates(e.contract, today) : '',
         missing: missingSetupLabels(e.missingSetup ?? []),
         active: e.active,
+        dates: activeDatesText(e, today),
         canOnly: this.canOnlyById().has(e.id)
           ? canOnlyLabel(this.canOnlyById().get(e.id)!.shifts)
           : '',

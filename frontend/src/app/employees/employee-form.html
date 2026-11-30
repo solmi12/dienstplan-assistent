@@ -78,6 +78,36 @@
       </fieldset>
 
       <fieldset>
+        <legend>Aktiv</legend>
+        @if (datesText(); as t) {
+          <p class="current">{{ t }}</p>
+        }
+        <div class="row">
+          <label class="field">
+            Aktiv ab
+            <input type="date" formControlName="activeFrom" required [attr.aria-invalid]="!!errorOf('activeFrom')" />
+            @if (errorOf('activeFrom'); as e) {
+              <span class="error">{{ e }}</span>
+            }
+          </label>
+          <label class="field">
+            Aktiv bis
+            <input type="date" formControlName="activeUntil" [attr.aria-invalid]="!!errorOf('activeUntil')" />
+            @if (errorOf('activeUntil'); as e) {
+              <span class="error">{{ e }}</span>
+            }
+          </label>
+        </div>
+        <span class="hint">„Aktiv bis“ leer = unbefristet. Außerhalb dieser Tage wird die Person nicht eingeplant; alte Pläne bleiben.</span>
+        @if (employee() && datesDirty()) {
+          <div class="actions">
+            <button type="button" class="btn primary" [disabled]="busy()" (click)="saveDates()">Aktiv ab / bis speichern</button>
+            <button type="button" class="btn ghost" [disabled]="busy()" (click)="resetDates()">Verwerfen</button>
+          </div>
+        }
+      </fieldset>
+
+      <fieldset>
         <legend>Vertrag</legend>
         @if (employee()) {
           @if (contractText(); as c) {
@@ -174,17 +204,19 @@
         {{ busy() ? 'Speichert …' : 'Speichern' }}
       </button>
       @if (employee(); as e) {
-        <button
-          type="button"
-          class="btn"
-          [class.danger]="e.active"
-          [class.armed]="confirmDeactivate()"
-          [disabled]="busy()"
-          (click)="toggleActive()"
-          [title]="e.active ? 'Nicht mehr in der Planung, bleibt in alten Plänen' : ''"
-        >
-          {{ e.active ? (confirmDeactivate() ? 'Wirklich deaktivieren?' : 'Deaktivieren') : 'Wieder aktivieren' }}
-        </button>
+        @if (e.active || hasLeft()) {
+          <button
+            type="button"
+            class="btn"
+            [class.danger]="e.active"
+            [class.armed]="confirmDeactivate()"
+            [disabled]="busy()"
+            (click)="toggleActive()"
+            [title]="e.active ? 'Aktiv bis heute: ab morgen nicht mehr in der Planung, bleibt in alten Plänen' : 'Aktiv bis wird gelöscht'"
+          >
+            {{ e.active ? (confirmDeactivate() ? 'Wirklich deaktivieren?' : 'Deaktivieren') : 'Wieder aktivieren' }}
+          </button>
+        }
       }
       <button type="button" class="btn ghost" (click)="close()">Abbrechen</button>
     </footer>

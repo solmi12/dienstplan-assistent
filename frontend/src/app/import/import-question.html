@@ -27,6 +27,11 @@
       In der Datei steht: <strong>{{ q.contractText }}</strong>
     </p>
   }
+  @if (currentDates(); as cd) {
+    <p class="q-detail">
+      In der App: <strong>{{ cd }}</strong>
+    </p>
+  }
   @if (q.cells?.length) {
     <p class="q-detail">
       {{ q.cells!.length === 1 ? 'Zelle' : 'Zellen' }}:
@@ -101,7 +106,7 @@
       </div>
     }
     @case ('MATCH') {
-      @if ((q.candidates?.length ?? 0) > 1 || askActivate() || askContract()) {
+      @if ((q.candidates?.length ?? 0) > 1 || askContract()) {
         <div class="fields col">
           @if ((q.candidates?.length ?? 0) > 1) {
             <div class="options" role="radiogroup" aria-label="Welche Person?">
@@ -111,7 +116,7 @@
                     type="radio"
                     [name]="name('employee')"
                     [checked]="d.employeeId === c.employeeId"
-                    (change)="patch({ employeeId: c.employeeId, activate: null, contract: null })"
+                    (change)="patch({ employeeId: c.employeeId, contract: null })"
                   />
                   {{ c.name }}{{ c.active ? '' : ' (inaktiv)' }}
                 </label>
@@ -120,34 +125,6 @@
             @if (errorOf('employeeId'); as e) {
               <p class="error">{{ e }}</p>
             }
-          }
-          @if (askActivate()) {
-            <div class="sub">
-              <span class="sub-title">{{ candidate()?.name }} ist inaktiv. Wieder aktivieren?</span>
-              <div class="options" role="radiogroup" aria-label="Wieder aktivieren?">
-                <label class="option" [class.on]="d.activate === true">
-                  <input
-                    type="radio"
-                    [name]="name('activate')"
-                    [checked]="d.activate === true"
-                    (change)="patch({ activate: true })"
-                  />
-                  Ja, aktivieren
-                </label>
-                <label class="option" [class.on]="d.activate === false">
-                  <input
-                    type="radio"
-                    [name]="name('activate')"
-                    [checked]="d.activate === false"
-                    (change)="patch({ activate: false })"
-                  />
-                  Nein
-                </label>
-              </div>
-              @if (errorOf('activate'); as e) {
-                <p class="error">{{ e }}</p>
-              }
-            </div>
           }
           @if (askContract()) {
             <div class="sub">

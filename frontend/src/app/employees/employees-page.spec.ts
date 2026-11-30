@@ -128,10 +128,14 @@ describe('EmployeesPage', () => {
     fixture.detectChanges();
     const req = httpMock.expectOne((r) => r.url === url);
     expect(req.request.params.get('includeInactive')).toBe('true');
-    req.flush([employee({ active: false })]);
+    req.flush([
+      employee({ active: false, activeUntil: '2020-12-31' }),
+      employee({ id: 'e2', name: 'Beispiel, Bert', active: false, activeFrom: '2099-02-01' }),
+    ]);
     await fixture.whenStable();
     expect(rows()[0].classList).toContain('inactive');
-    expect(rows()[0].textContent).toContain('inaktiv');
+    expect(rows()[0].querySelector('.tag.dates')?.textContent).toBe('ausgeschieden am 31.12.2020');
+    expect(rows()[1].querySelector('.tag.dates')?.textContent).toBe('ab 01.02.2099');
   });
 
   it('explains a missing permission (403) instead of a connection error', async () => {

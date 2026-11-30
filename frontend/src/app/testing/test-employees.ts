@@ -10,6 +10,8 @@ export function employee(overrides: Partial<Employee>): Employee {
     homeBuildingId: 'b1',
     otherBuildingIds: [],
     active: true,
+    activeFrom: '2020-01-01',
+    activeUntil: null,
     contract: {
       id: 'c1',
       name: 'Vollzeit',

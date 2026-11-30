@@ -25,6 +25,17 @@ export interface EmployeeRequest {
   otherBuildingIds: string[];
   /** Only when creating; changes later go through "Neuer Vertrag". */
   contract: ContractRequest | null;
+  /** Only when creating ("Aktiv ab", required); changes later go through setActiveDates. */
+  activeFrom?: string;
+  /** Only when creating; null = open */
+  activeUntil?: string | null;
+}
+
+/** "Aktiv ab" / "Aktiv bis" (backend PUT /employees/{id}/active-dates). */
+export interface ActiveDatesRequest {
+  activeFrom: string;
+  /** null = open */
+  activeUntil: string | null;
 }
 
 /** Changes to the staff list. Only role PDL may call these; the backend refuses everyone else. */
@@ -47,11 +58,17 @@ export class EmployeeApi {
     return firstValueFrom(this.http.post<Employee>(`${this.url}/${id}/contracts`, request));
   }
 
-  /** Hidden from planning, kept in old plans. There is no delete. */
+  /** "Aktiv ab" / "Aktiv bis". Days outside them cannot be planned; old plans stay as they are. */
+  setActiveDates(id: string, request: ActiveDatesRequest): Promise<Employee> {
+    return firstValueFrom(this.http.put<Employee>(`${this.url}/${id}/active-dates`, request));
+  }
+
+  /** "Aktiv bis" = today: from tomorrow on not planned, kept in old plans. There is no delete. */
   deactivate(id: string): Promise<Employee> {
     return firstValueFrom(this.http.post<Employee>(`${this.url}/${id}/deactivate`, null));
   }
 
+  /** Clears "Aktiv bis". */
   activate(id: string): Promise<Employee> {
     return firstValueFrom(this.http.post<Employee>(`${this.url}/${id}/activate`, null));
   }
@@ -60,7 +77,8 @@ export class EmployeeApi {
 /** One message per field from a 400 answer: [{ field: "contract.hours", message: "..." }]. */
 export function fieldErrors(error: unknown): { field: string; message: string }[] {
   if (!(error instanceof HttpErrorResponse) || error.status !== 400) return [];
-  const errors = typeof error.error === 'object' && error.error !== null ? error.error.errors : undefined;
+  const errors =
+    typeof error.error === 'object' && error.error !== null ? error.error.errors : undefined;
   return Array.isArray(errors)
     ? errors.filter((e) => typeof e?.field === 'string' && typeof e?.message === 'string')
     : [];

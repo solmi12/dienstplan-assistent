@@ -83,6 +83,17 @@
       outline: 2px solid var(--c-primary);
       outline-offset: -2px;
     }
+    /* outside "Aktiv ab / bis": no entry possible */
+    &.outside {
+      background: repeating-linear-gradient(
+        45deg,
+        var(--c-surface-2),
+        var(--c-surface-2) 3px,
+        color-mix(in srgb, var(--c-text-muted) 14%, var(--c-surface-2)) 3px,
+        color-mix(in srgb, var(--c-text-muted) 14%, var(--c-surface-2)) 6px
+      );
+      color: var(--c-text-muted);
+    }
     /* selection mode: the chosen days of one person */
     &.in-selection {
       background: var(--c-primary-soft);

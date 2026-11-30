@@ -86,4 +86,20 @@ describe('countText', () => {
     expect(countText(2, 3)).toBe('5 Verstöße: 2 hart, 3 weich');
     expect(countText(0, 2)).toBe('2 Verstöße: 2 weich');
   });
+
+describe('markViolations on a day outside "Aktiv ab / bis"', () => {
+  it('marks the cell hard and keeps the active range of the row', () => {
+    const row: GridRow = {
+      id: 'e1',
+      name: 'Muster, Anna',
+      cells: new Map([['2026-12-20', { code: 'F6', marks: ['AB'] }]]),
+      active: { from: '2026-01-01', until: '2026-12-15' },
+    };
+    const out = markViolations([row], monthDays('2026-12', []), [
+      violation({ rule: 'ACTIVE_DATES', date: '2026-12-20', message: 'Testtext außerhalb' }),
+    ]);
+    expect(out.rows[0].active).toEqual({ from: '2026-01-01', until: '2026-12-15' });
+    expect(out.rows[0].cells.get('2026-12-20')?.problem).toEqual({ strength: 'HARD', text: 'Testtext außerhalb' });
+  });
+});
 });

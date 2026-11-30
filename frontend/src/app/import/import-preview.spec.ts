@@ -7,6 +7,7 @@ import {
   hours,
   monthLabel,
   uploadErrorMessage,
+  conflictsByPerson,
 } from './import-preview';
 
 describe('import preview helpers', () => {
@@ -66,5 +67,34 @@ describe('import preview helpers', () => {
     expect(uploadErrorMessage(err(403))).toContain('nur die PDL');
     expect(uploadErrorMessage(err(0))).toBe('Keine Verbindung zum Server.');
     expect(uploadErrorMessage(new Error('x'))).toContain('nicht geklappt');
+  });
+
+  it('puts the conflicts with app entries together per person (file row), in their order', () => {
+    const c = (row: number, date: string) =>
+      question({
+        id: `entry:${row}:${date}:e${row}`,
+        type: 'ENTRY_CONFLICT',
+        row,
+        name: 'Datei-Name',
+        conflict: {
+          employeeId: `e${row}`,
+          employeeName: row === 6 ? 'Muster, Anna' : 'Beispiel, Ben',
+          date,
+          appCode: 'UR',
+          appLabel: 'Urlaub',
+          fileCode: 'F6',
+          recommended: 'KEEP_APP',
+        },
+      });
+    const people = conflictsByPerson([
+      c(6, '2026-12-01'),
+      c(9, '2026-12-02'),
+      question({ id: 'code:F9', type: 'UNKNOWN_CODE' }),
+      c(6, '2026-12-03'),
+    ]);
+    expect(people.map((p) => [p.key, p.name, p.questions.map((q) => q.conflict?.date)])).toEqual([
+      ['row:6', 'Muster, Anna', ['2026-12-01', '2026-12-03']],
+      ['row:9', 'Beispiel, Ben', ['2026-12-02']],
+    ]);
   });
 });

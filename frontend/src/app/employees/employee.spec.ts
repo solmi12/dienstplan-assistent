@@ -1,4 +1,4 @@
-import { contractDates, contractHours, formatDate, groupLabel, matchesSearch, missingSetupLabels } from './employee';
+import { activeDatesText, contractDates, contractHours, formatDate, groupLabel, matchesSearch, missingSetupLabels } from './employee';
 
 describe('employee helpers', () => {
   it('shows contract hours exactly as stored, German style, per week or year', () => {
@@ -37,4 +37,16 @@ describe('employee helpers', () => {
     expect(matchesSearch(anna, 'Bert')).toBe(false);
     expect(matchesSearch({ name: 'Beispiel, Bert', title: null }, 'bert')).toBe(true);
   });
+
+describe('activeDatesText', () => {
+  const today = '2026-11-30';
+  it('names a later start, an end date, or that the person has left', () => {
+    expect(activeDatesText({ activeFrom: '2020-01-01', activeUntil: null }, today)).toBe('');
+    expect(activeDatesText({ activeFrom: '2027-02-01', activeUntil: null }, today)).toBe('ab 01.02.2027');
+    expect(activeDatesText({ activeFrom: '2020-01-01', activeUntil: '2027-03-31' }, today)).toBe('bis 31.03.2027');
+    expect(activeDatesText({ activeFrom: '2027-02-01', activeUntil: '2027-03-31' }, today)).toBe('ab 01.02.2027, bis 31.03.2027');
+    expect(activeDatesText({ activeFrom: '2020-01-01', activeUntil: today }, today)).toBe('bis 30.11.2026');
+    expect(activeDatesText({ activeFrom: '2020-01-01', activeUntil: '2026-10-31' }, today)).toBe('ausgeschieden am 31.10.2026');
+  });
+});
 });

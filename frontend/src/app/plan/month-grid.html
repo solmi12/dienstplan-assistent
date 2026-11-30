@@ -50,8 +50,10 @@
           @for (d of days(); track d.date) {
             @let cell = r.cells.get(d.date);
             @let where = r.name + ', ' + d.weekday + ' ' + d.day + '.';
+            @let out = isOutside(r.active, d.date);
             <td
               class="day"
+              [class.outside]="out"
               [class.weekend]="d.weekend"
               [class.holiday]="d.holiday"
               [class.flag]="!!cell?.flag"
@@ -65,14 +67,14 @@
               [attr.title]="
                 cell?.problem
                   ? strengthWord(cell!.problem!) + ': ' + cell!.problem!.text
-                  : (cell?.flag ?? (cell?.locked ? 'Fest eingetragen' : null))
+                  : (cell?.flag ?? (out ? outsideText(r.active!, d.date) : cell?.locked ? 'Fest eingetragen' : null))
               "
               (mouseenter)="showNote(where, cell?.problem)"
               (mouseleave)="hideNote()"
               (focusin)="showNote(where, cell?.problem)"
               (focusout)="hideNote()"
             >
-              @if (selectMode()) {
+              @if (selectMode() && !out) {
                 <button
                   type="button"
                   class="cell-btn sel-btn"
@@ -147,6 +149,9 @@
                 }
                 @if (cell?.locked) {
                   <span class="sr-only">fest eingetragen</span>
+                }
+                @if (out) {
+                  <span class="sr-only">{{ outsideText(r.active!, d.date) }}</span>
                 }
               }
             </td>

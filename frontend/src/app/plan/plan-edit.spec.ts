@@ -83,24 +83,37 @@ describe('monthMarks', () => {
 });
 
 describe('emptyPlan', () => {
-  it('lists every active employee by name with home station, no entries, no balance', () => {
+  it('lists the employees as given (active in the month) by name, with home station and dates, no entries', () => {
     const plan = emptyPlan(
       '2027-03',
       [
         employee({ id: 'e1', name: 'Muster, Anna', homeBuildingId: 'b2' }),
         employee({ id: 'e2', name: 'Beispiel, Ben', group: null, homeBuildingId: null }),
-        employee({ id: 'e3', name: 'Alt, Otto', active: false }),
+        employee({ id: 'e3', name: 'Alt, Otto', active: false, activeFrom: '2027-03-15' }),
       ],
       TEST_BUILDINGS,
     );
     expect(plan).toMatchObject({ scheduleId: '', month: '2027-03', status: 'PLANNING', days: [] });
     expect(plan.people).toEqual([
       {
+        employeeId: 'e3',
+        name: 'Alt, Otto',
+        group: 'FACHKRAFT',
+        homeStationCode: 'AB',
+        active: false,
+        activeFrom: '2027-03-15',
+        activeUntil: null,
+        balance: null,
+        entries: [],
+      },
+      {
         employeeId: 'e2',
         name: 'Beispiel, Ben',
         group: null,
         homeStationCode: null,
         active: true,
+        activeFrom: '2020-01-01',
+        activeUntil: null,
         balance: null,
         entries: [],
       },
@@ -110,6 +123,8 @@ describe('emptyPlan', () => {
         group: 'FACHKRAFT',
         homeStationCode: 'NB',
         active: true,
+        activeFrom: '2020-01-01',
+        activeUntil: null,
         balance: null,
         entries: [],
       },

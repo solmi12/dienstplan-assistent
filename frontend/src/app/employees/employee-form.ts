@@ -23,6 +23,7 @@ import {
   Employee,
   GROUP_LABELS,
   StaffGroup,
+  activeDatesText,
   contractDates,
   contractHours,
   formatDate,
@@ -32,20 +33,24 @@ import {
   EmployeeFormValue,
   FormErrors,
   contractHint,
+  datesChanged,
   formValueFrom,
   otherStationOptions,
   mapServerErrors,
+  toActiveDatesRequest,
   toContractRequest,
   toRequest,
   validateContract,
+  validateDates,
   validateForm,
   validatePerson,
 } from './employee-form-model';
 
 /**
  * Side panel for one person (PDL only). `employee` = null creates a new one (optionally with the first
- * contract). For an existing person: change name, title, group and building; add a new contract from a
- * date; deactivate or activate. Emits `saved` with a short message after every change, `closed` on close.
+ * contract and "Aktiv ab/bis"). For an existing person: change name, title, group and building; add a new
+ * contract from a date; change "Aktiv ab/bis" (own button, PUT active-dates); deactivate (= "Aktiv bis"
+ * today) or activate again (clears "Aktiv bis"). Emits `saved` with a short message after every change, `closed` on close.
  */
 @Component({
   selector: 'app-employee-form',
@@ -102,6 +107,22 @@ export class EmployeeForm implements OnInit {
     return `${c.name} · ${contractHours(c)} (${dates})`;
   });
   protected readonly hint = computed(() => contractHint(this.value(), this.contract()));
+  protected readonly today = todayIso();
+  /** "ab 01.02.2027", "bis 31.03.2027", "ausgeschieden am …" */
+  protected readonly datesText = computed(() => {
+    const e = this.employee();
+    return e ? activeDatesText(e, this.today) : '';
+  });
+  /** Existing person: the dates in the form are not saved yet. */
+  protected readonly datesDirty = computed(() => {
+    const e = this.employee();
+    return !!e && datesChanged(this.value(), e);
+  });
+  /** "Wieder aktivieren" only for someone who has left (not for someone who starts later). */
+  protected readonly hasLeft = computed(() => {
+    const e = this.employee();
+    return !!e?.activeUntil && e.activeUntil < this.today;
+  });
 
   constructor() {
     afterNextRender(() => this.dialog().nativeElement.showModal());
@@ -135,6 +156,10 @@ export class EmployeeForm implements OnInit {
       this.serverError.set('Bitte den neuen Vertrag zuerst speichern oder verwerfen.');
       return;
     }
+    if (original && this.datesDirty()) {
+      this.serverError.set('Bitte „Aktiv ab / bis“ zuerst speichern oder verwerfen.');
+      return;
+    }
     const errors = original ? validatePerson(value) : validateForm(value);
     const request = toRequest(value, !original);
     await this.run(
@@ -157,7 +182,31 @@ export class EmployeeForm implements OnInit {
     );
   }
 
-  /** Deactivating asks once more ("Wirklich deaktivieren?"); activating does not. */
+  /** "Aktiv ab / bis" of an existing person (PUT active-dates). */
+  protected async saveDates(): Promise<void> {
+    const e = this.employee();
+    if (!e) return;
+    const value = this.current();
+    const until = value.activeUntil ? ` bis ${formatDate(value.activeUntil)}` : '';
+    await this.run(
+      validateDates(value),
+      () => this.api.setActiveDates(e.id, toActiveDatesRequest(value)),
+      `${e.name}: aktiv ab ${formatDate(value.activeFrom)}${until} gespeichert`,
+    );
+  }
+
+  protected resetDates(): void {
+    const e = this.employee();
+    if (!e) return;
+    this.form.patchValue({ activeFrom: e.activeFrom, activeUntil: e.activeUntil ?? '' });
+    this.errors.set({});
+    this.serverError.set('');
+  }
+
+  /**
+   * "Deaktivieren" = "Aktiv bis" today, asks once more ("Wirklich deaktivieren?").
+   * "Wieder aktivieren" (someone who has left) clears "Aktiv bis", right away.
+   */
   protected async toggleActive(): Promise<void> {
     const e = this.employee();
     if (!e) return;
@@ -168,7 +217,9 @@ export class EmployeeForm implements OnInit {
     await this.run(
       {},
       () => (e.active ? this.api.deactivate(e.id) : this.api.activate(e.id)),
-      e.active ? `${e.name} deaktiviert` : `${e.name} wieder aktiv`,
+      e.active
+        ? `${e.name} deaktiviert (aktiv bis ${formatDate(this.today)})`
+        : `${e.name} wieder aktiv`,
     );
   }
 

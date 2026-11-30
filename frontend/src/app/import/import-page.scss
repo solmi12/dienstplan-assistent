@@ -196,7 +196,9 @@ h1 {
   font-family: ui-monospace, monospace;
   font-size: 0.8125rem;
 }
-.group-head {
+.group-head,
+.person-head,
+.person-head .all {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

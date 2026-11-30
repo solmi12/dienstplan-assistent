@@ -629,6 +629,46 @@ describe('ImportPage', () => {
       );
     });
 
+    it("sets all of a person's conflicts at once; single days can still be changed", async () => {
+      pick(xlsx());
+      await answer(
+        preview({
+          questions,
+          people: [
+            importedPerson({ row: 9, name: 'Muster, Ana', match: 'SIMILAR', employeeId: null }),
+          ],
+        }),
+      );
+      option(cards()[0], 'Ist diese Person').click();
+      fixture.detectChanges();
+      option(cards()[0], 'Muster, Anna').click();
+      fixture.detectChanges();
+      const head = el().querySelector('.person-head')!;
+      expect(head.querySelector('h4')?.textContent?.trim()).toBe('Muster, Anna: 2 Tage');
+      const all = (label: string) =>
+        [...head.querySelectorAll<HTMLButtonElement>('button')].find(
+          (b) => b.textContent?.trim() === label,
+        )!;
+      expect(all('Alle App-Einträge behalten').getAttribute('aria-pressed')).toBe('true'); // preselected
+      all('Alle aus der Datei übernehmen').click();
+      fixture.detectChanges();
+      expect(option(cards()[1], 'F6 aus der Datei').checked).toBe(true);
+      expect(option(cards()[2], 'F6 aus der Datei').checked).toBe(true);
+      expect(all('Alle aus der Datei übernehmen').getAttribute('aria-pressed')).toBe('true');
+      option(cards()[1], 'UR (Urlaub) behalten').click(); // one day back
+      fixture.detectChanges();
+      expect(option(cards()[1], 'UR (Urlaub) behalten').checked).toBe(true);
+      expect(option(cards()[2], 'F6 aus der Datei').checked).toBe(true);
+      expect(all('Alle aus der Datei übernehmen').getAttribute('aria-pressed')).toBe('false');
+      expect(all('Alle App-Einträge behalten').getAttribute('aria-pressed')).toBe('false');
+
+      // the other candidate has a single conflict: no shortcut there
+      option(cards()[0], 'Muster, Anja').click();
+      fixture.detectChanges();
+      expect(el().querySelector('.person-head h4')?.textContent?.trim()).toBe('Muster, Anja: 1 Tag');
+      expect(el().querySelector('.person-head .all')).toBeNull();
+    });
+
     it('asks no conflict when the person is skipped', async () => {
       pick(xlsx());
       await answer(

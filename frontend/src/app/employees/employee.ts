@@ -27,7 +27,12 @@ export interface Employee {
   homeBuildingId: string | null;
   /** Stations the person also works in, besides the home station */
   otherBuildingIds: string[];
+  /** true = active today (worked out by the backend from the dates below) */
   active: boolean;
+  /** "Aktiv ab", always set, "2026-01-01" */
+  activeFrom: string;
+  /** "Aktiv bis", last working day; null = open */
+  activeUntil: string | null;
   /** null = no contract */
   contract: Contract | null;
   /** What the PDL still has to set: GROUP and/or CONTRACT */
@@ -82,10 +87,29 @@ export function formatDate(iso: string): string {
 }
 
 /** "ab 01.12.2026" when the contract starts after today, "bis 31.12.2026" when it ends; else empty. */
-export function contractDates(contract: Pick<Contract, 'validFrom' | 'validTo'>, today: string): string {
+export function contractDates(
+  contract: Pick<Contract, 'validFrom' | 'validTo'>,
+  today: string,
+): string {
   const parts: string[] = [];
   if (contract.validFrom > today) parts.push(`ab ${formatDate(contract.validFrom)}`);
   if (contract.validTo) parts.push(`bis ${formatDate(contract.validTo)}`);
+  return parts.join(', ');
+}
+
+/**
+ * The person's dates when they matter: "ab 01.02.2027" (starts later), "bis 31.03.2027" (leaves),
+ * "ausgeschieden am 31.10.2026" (left). Empty for someone active with no end date.
+ */
+export function activeDatesText(
+  e: Pick<Employee, 'activeFrom' | 'activeUntil'>,
+  today: string,
+): string {
+  if (e.activeUntil && e.activeUntil < today)
+    return `ausgeschieden am ${formatDate(e.activeUntil)}`;
+  const parts: string[] = [];
+  if (e.activeFrom > today) parts.push(`ab ${formatDate(e.activeFrom)}`);
+  if (e.activeUntil) parts.push(`bis ${formatDate(e.activeUntil)}`);
   return parts.join(', ');
 }
 

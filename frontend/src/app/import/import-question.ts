@@ -10,10 +10,15 @@ import {
   StationOption,
   key,
   marksHint,
-  needsActivateChoice,
   needsContractChoice,
 } from './import-answers';
 import { ImportQuestion, PersonPreview, contractLabel } from './import-preview';
+import { formatDate } from '../employees/employee';
+
+/** "aktiv ab 01.01.2024 bis 31.03.2027" / "aktiv ab 01.01.2024, unbefristet" */
+function datesText(from: string, until: string | null): string {
+  return `aktiv ab ${formatDate(from)}${until ? ` bis ${formatDate(until)}` : ', unbefristet'}`;
+}
 
 /** Fields that have their own input (and error) per action; MATCH fields are checked separately. */
 const SHOWN_FIELDS: Record<string, string[]> = {
@@ -47,6 +52,17 @@ export class ImportQuestionCard {
 
   protected readonly options = computed(() => {
     const q = this.question();
+    const dates = q.activeDates;
+    if (q.type === 'OUTSIDE_DATES' && dates) {
+      // the new dates as the backend proposes them, not worked out here
+      return [
+        {
+          action: 'EXTEND_DATES' as const,
+          label: `Erweitern auf: ${datesText(dates.proposedFrom, dates.proposedUntil)}`,
+        },
+        { action: 'SKIP_SHIFTS' as const, label: 'Diese Einträge auslassen' },
+      ];
+    }
     const c = q.conflict;
     if (q.type !== 'ENTRY_CONFLICT' || !c) return ACTIONS[q.type] ?? [];
     // name the codes: "UR (Urlaub) behalten" / "F6 aus der Datei übernehmen"
@@ -56,9 +72,11 @@ export class ImportQuestionCard {
     ];
   });
   protected readonly marks = computed(() => marksHint(this.person()));
-  protected readonly askActivate = computed(() =>
-    needsActivateChoice(this.question(), this.draft()),
-  );
+  /** OUTSIDE_DATES: "aktiv ab 01.01.2024 bis 31.03.2027" now. */
+  protected readonly currentDates = computed(() => {
+    const d = this.question().activeDates;
+    return d ? datesText(d.activeFrom, d.activeUntil) : '';
+  });
   protected readonly askContract = computed(() =>
     needsContractChoice(this.question(), this.draft()),
   );
@@ -71,7 +89,7 @@ export class ImportQuestionCard {
     return p?.contract ? contractLabel(p.contract) : (p?.contractText ?? '');
   });
 
-  /** Backend messages for a field that has no input here (e.g. activate of an active person): shown under the answer. */
+  /** Backend messages for a field that has no input here: shown under the answer. */
   protected readonly otherErrors = computed(() => {
     const q = this.question();
     const shown = SHOWN_FIELDS[this.draft().action ?? ''] ?? [];
@@ -81,7 +99,6 @@ export class ImportQuestionCard {
       .filter(([k]) => {
         const field = k.slice(q.id.length + 1);
         if (field === 'employeeId') return !multi;
-        if (field === 'activate') return !this.askActivate();
         if (field === 'contract') return !this.askContract();
         return !shown.includes(field);
       })

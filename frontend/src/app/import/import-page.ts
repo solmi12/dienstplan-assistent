@@ -1,4 +1,5 @@
 import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { CurrentUser } from '../auth/current-user';
 import { Building } from '../employees/employee';
@@ -8,6 +9,7 @@ import { Names } from '../rulecheck/violations';
 import { Icon } from '../shared/icon';
 import { ImportApi } from './import-api';
 import {
+  Action,
   AnswerDraft,
   AnswerErrors,
   Drafts,
@@ -21,9 +23,11 @@ import {
 } from './import-answers';
 import { ImportPlanTable } from './import-plan-table';
 import {
+  CONFLICT_GROUP,
   ImportPreview,
   ImportQuestion,
   PersonPreview,
+  conflictsByPerson,
   groupQuestions,
   monthLabel,
   uploadErrorMessage,
@@ -51,6 +55,7 @@ import {
 @Component({
   selector: 'app-import-page',
   imports: [
+    NgTemplateOutlet,
     Icon,
     ImportPlanTable,
     ImportQuestionCard,
@@ -196,6 +201,22 @@ export class ImportPage {
         Object.entries(e).filter(([k]) => k !== q.id && !k.startsWith(q.id + '.')),
       ),
     );
+  }
+
+  protected readonly conflictGroup = CONFLICT_GROUP;
+  protected readonly conflictsByPerson = conflictsByPerson;
+
+  /**
+   * "Alle App-Einträge behalten" / "Alle aus der Datei übernehmen": the same answer for every shown
+   * conflict of one person; single days can be changed afterwards.
+   */
+  protected setAll(questions: ImportQuestion[], action: Action): void {
+    for (const q of questions) this.onDraft(q, { ...this.drafts()[q.id], action });
+  }
+
+  /** The person's conflicts all have this answer (the button shows as chosen). */
+  protected allAre(questions: ImportQuestion[], action: Action): boolean {
+    return questions.every((q) => this.drafts()[q.id]?.action === action);
   }
 
   /** "Alle neuen Personen anlegen": only those without an answer; group and station stay "später". */

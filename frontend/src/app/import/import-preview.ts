@@ -60,13 +60,13 @@ export type QuestionType =
   | 'MONTH_EXISTS'
   | 'NEW_PERSON'
   | 'SIMILAR_PERSON'
-  | 'INACTIVE_PERSON'
   | 'CONTRACT_MISSING'
   | 'CONTRACT_CHANGED'
   | 'UNKNOWN_CODE'
   | 'UNKNOWN_MARK'
   | 'INACTIVE_STATION'
-  | 'ENTRY_CONFLICT';
+  | 'ENTRY_CONFLICT'
+  | 'OUTSIDE_DATES';
 
 /** Something the PDL must decide. Only the fields of its type are set, the others are null. */
 export interface ImportQuestion {
@@ -85,6 +85,26 @@ export interface ImportQuestion {
   cells: string[] | null;
   /** ENTRY_CONFLICT only */
   conflict?: EntryConflict | null;
+  /** OUTSIDE_DATES only */
+  activeDates?: ActiveDates | null;
+}
+
+/**
+ * OUTSIDE_DATES: the file has entries for an employee on days outside "Aktiv ab / bis". For a similar
+ * person there is one per candidate; only the matched one counts. Dates "YYYY-MM-DD".
+ */
+export interface ActiveDates {
+  employeeId: string;
+  employeeName: string;
+  activeFrom: string;
+  /** null = open */
+  activeUntil: string | null;
+  /** earliest and latest file day outside the dates */
+  firstDay: string;
+  lastDay: string;
+  /** "Aktiv ab / bis" after EXTEND_DATES (worked out by the backend; until null stays open) */
+  proposedFrom: string;
+  proposedUntil: string | null;
 }
 
 /**
@@ -121,16 +141,45 @@ export interface QuestionGroup {
   questions: ImportQuestion[];
 }
 
+/** Title of the group with the ENTRY_CONFLICT questions. */
+export const CONFLICT_GROUP = 'Einträge in der App';
+
 const GROUPS: { title: string; types: QuestionType[] }[] = [
   { title: 'Monat', types: ['MONTH_MISSING', 'MONTH_EXISTS'] },
-  { title: 'Personen', types: ['NEW_PERSON', 'SIMILAR_PERSON', 'INACTIVE_PERSON'] },
+  { title: 'Personen', types: ['NEW_PERSON', 'SIMILAR_PERSON', 'OUTSIDE_DATES'] },
   { title: 'Verträge', types: ['CONTRACT_MISSING', 'CONTRACT_CHANGED'] },
-  { title: 'Einträge in der App', types: ['ENTRY_CONFLICT'] },
+  { title: CONFLICT_GROUP, types: ['ENTRY_CONFLICT'] },
   {
     title: 'Schichtcodes und Stationen',
     types: ['UNKNOWN_CODE', 'UNKNOWN_MARK', 'INACTIVE_STATION'],
   },
 ];
+
+/** The conflicts of one person (file row), for "Alle App-Einträge behalten" / "Alle aus der Datei übernehmen". */
+export interface ConflictPerson {
+  /** "row:9" */
+  key: string;
+  /** the employee in the app */
+  name: string;
+  questions: ImportQuestion[];
+}
+
+/** ENTRY_CONFLICT questions by person (file row), in the order they come; other questions are ignored. */
+export function conflictsByPerson(questions: ImportQuestion[]): ConflictPerson[] {
+  const byRow = new Map<string, ConflictPerson>();
+  for (const q of questions) {
+    if (q.type !== 'ENTRY_CONFLICT') continue;
+    const key = `row:${q.row}`;
+    const person = byRow.get(key) ?? {
+      key,
+      name: q.conflict?.employeeName ?? q.name ?? '',
+      questions: [],
+    };
+    person.questions.push(q);
+    byRow.set(key, person);
+  }
+  return [...byRow.values()];
+}
 
 export function groupQuestions(questions: ImportQuestion[]): QuestionGroup[] {
   const groups = GROUPS.map((g) => ({

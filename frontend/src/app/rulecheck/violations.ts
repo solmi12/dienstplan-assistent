@@ -34,6 +34,8 @@ const RULE_TITLES: Record<string, string> = {
   GROUP_MISSING: 'Gruppe fehlt',
   CAN_ONLY: 'Kann nur',
   FIXED_ENTRY: 'Ganzer Tag mit Dienst daneben',
+  ACTIVE_DATES: 'Dienst außerhalb von „Aktiv ab / bis“',
+  WEEKENDS: 'Wochenenden (frei / gearbeitet)',
   MAX_DAYS_IN_ROW: 'Zu viele Tage am Stück',
   MAX_NIGHTS_IN_ROW: 'Zu viele Nächte am Stück',
   MAX_WEEKENDS_PER_MONTH: 'Zu viele Wochenenden',
@@ -51,6 +53,7 @@ const RULE_FIXES: Record<string, string> = {
   GROUP_MISSING: 'Gruppe festlegen',
   ALLOWED_BUILDING: 'Stationen der Person prüfen',
   CAN_ONLY: '„Kann nur“ prüfen',
+  ACTIVE_DATES: '„Aktiv ab / bis“ prüfen',
 };
 
 /** One person (or one station for shift rules) inside a rule, with all their violations of it. */

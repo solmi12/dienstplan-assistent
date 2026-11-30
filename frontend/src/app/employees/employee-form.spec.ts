@@ -1,3 +1,5 @@
+import { formatDate } from './employee';
+import { todayIso } from '../shiftcodes/shift-code';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -61,6 +63,7 @@ describe('EmployeeForm', () => {
     type('contractName', 'Teilzeit');
     type('hours', '27,00');
     type('validFrom', '2026-12-01');
+    type('activeFrom', '2027-01-01'); // starts later; "Aktiv bis" left empty = open
     click('Speichern');
     await settle();
 
@@ -72,6 +75,8 @@ describe('EmployeeForm', () => {
       homeBuildingId: 'b2',
       otherBuildingIds: [],
       contract: { name: 'Teilzeit', hours: '27.00', period: 'WOCHE', validFrom: '2026-12-01' },
+      activeFrom: '2027-01-01',
+      activeUntil: null,
     });
     req.flush(employee({ name: 'Beispiel, Bert' }));
     await settle();
@@ -272,16 +277,92 @@ describe('EmployeeForm', () => {
       await settle();
       httpMock.expectOne({ method: 'POST', url: `${url}/e1/deactivate` }).flush(anna());
       await settle();
-      expect(saved).toEqual(['Muster, Anna deaktiviert']);
+      expect(saved).toEqual([`Muster, Anna deaktiviert (aktiv bis ${formatDate(todayIso())})`]);
     });
 
     it('activates an inactive person right away', async () => {
-      await open(employee({ id: 'e2', name: 'Beispiel, Bert', active: false }));
+      await open(employee({ id: 'e2', name: 'Beispiel, Bert', active: false, activeUntil: '2020-12-31' }));
+      expect(el().textContent).toContain('ausgeschieden am 31.12.2020');
       click('Wieder aktivieren');
       await settle();
       httpMock.expectOne({ method: 'POST', url: `${url}/e2/activate` }).flush(employee({}));
       await settle();
       expect(saved).toEqual(['Beispiel, Bert wieder aktiv']);
+    });
+  });
+
+  describe('Aktiv ab / bis', () => {
+    const leaving = () => employee({ id: 'e1', name: 'Muster, Anna', activeFrom: '2024-01-01' });
+
+    it('shows the dates and saves them with their own button (PUT active-dates)', async () => {
+      await open(leaving());
+      expect(control<HTMLInputElement>('activeFrom').value).toBe('2024-01-01');
+      expect(control<HTMLInputElement>('activeUntil').value).toBe('');
+      expect([...el().querySelectorAll('button')].some((b) => b.textContent?.includes('Aktiv ab / bis speichern'))).toBe(false);
+      type('activeUntil', '2099-03-31');
+      fixture.detectChanges();
+      click('Aktiv ab / bis speichern');
+      await settle();
+      const req = httpMock.expectOne({ method: 'PUT', url: `${url}/e1/active-dates` });
+      expect(req.request.body).toEqual({ activeFrom: '2024-01-01', activeUntil: '2099-03-31' });
+      req.flush(employee({ activeUntil: '2099-03-31' }));
+      await settle();
+      expect(saved).toEqual(['Muster, Anna: aktiv ab 01.01.2024 bis 31.03.2099 gespeichert']);
+    });
+
+    it('checks the dates first, and shows the backend message at the field', async () => {
+      await open(leaving());
+      type('activeUntil', '2023-12-31');
+      fixture.detectChanges();
+      click('Aktiv ab / bis speichern');
+      await settle();
+      fixture.detectChanges();
+      httpMock.expectNone(`${url}/e1/active-dates`);
+      expect(errorText()).toContain('Aktiv bis darf nicht vor Aktiv ab liegen');
+
+      type('activeUntil', '2099-01-01');
+      fixture.detectChanges();
+      click('Aktiv ab / bis speichern');
+      await settle();
+      httpMock.expectOne({ method: 'PUT', url: `${url}/e1/active-dates` }).flush(
+        { detail: 'Testtext', errors: [{ field: 'activeFrom', message: 'Testtext Aktiv ab' }] },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await settle();
+      fixture.detectChanges();
+      expect(errorText()).toContain('Testtext Aktiv ab');
+    });
+
+    it('does not drop changed dates on "Speichern"; "Verwerfen" restores them', async () => {
+      await open(leaving());
+      type('activeFrom', '2025-01-01');
+      fixture.detectChanges();
+      click('Speichern');
+      await settle();
+      fixture.detectChanges();
+      httpMock.expectNone({ method: 'PUT', url: `${url}/e1` });
+      expect(el().querySelector('.server-error')?.textContent).toContain('zuerst speichern oder verwerfen');
+      click('Verwerfen');
+      fixture.detectChanges();
+      expect(control<HTMLInputElement>('activeFrom').value).toBe('2024-01-01');
+    });
+
+    it('requires "Aktiv ab" for a new person', async () => {
+      await open(null);
+      type('name', 'Beispiel, Bert');
+      type('activeFrom', '');
+      click('Speichern');
+      await settle();
+      fixture.detectChanges();
+      httpMock.expectNone({ method: 'POST', url });
+      expect(errorText()).toContain('Aktiv ab fehlt');
+    });
+
+    it('offers neither "Deaktivieren" nor "Wieder aktivieren" to someone who starts later', async () => {
+      await open(employee({ id: 'e3', active: false, activeFrom: '2099-02-01' }));
+      expect(el().textContent).toContain('ab 01.02.2099');
+      const labels = [...el().querySelectorAll('footer button')].map((b) => b.textContent?.trim());
+      expect(labels).toEqual(['Speichern', 'Abbrechen']);
     });
   });
 });

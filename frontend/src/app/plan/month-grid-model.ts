@@ -50,6 +50,27 @@ export interface GridRow {
   cells: Map<string, GridCell>;
   /** values for the extra columns at the end, in their order */
   extra?: string[];
+  /** "Aktiv ab / bis": days outside are greyed out and cannot be selected. Missing = every day. */
+  active?: ActiveRange;
+}
+
+/** A person's active days: from (always) and until (null = open), "YYYY-MM-DD". */
+export interface ActiveRange {
+  from: string;
+  until: string | null;
+}
+
+/** The day is outside the person's active days. */
+export function isOutside(range: ActiveRange | undefined, date: string): boolean {
+  return !!range && (date < range.from || (!!range.until && date > range.until));
+}
+
+/** "Nicht aktiv (aktiv ab 01.02.2027)" / "(aktiv bis 31.03.2027)" for a day outside. */
+export function outsideText(range: ActiveRange, date: string): string {
+  const de = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+  return date < range.from
+    ? `Nicht aktiv (aktiv ab ${de(range.from)})`
+    : `Nicht aktiv (aktiv bis ${de(range.until!)})`;
 }
 
 /** A cell the PDL picked. */
@@ -98,9 +119,15 @@ export interface GridSelection {
 }
 
 /** Click (or Enter/Space): toggles the day; a day of another person starts a new selection. null = empty. */
-export function toggleDay(sel: GridSelection | null, rowId: string, date: string): GridSelection | null {
+export function toggleDay(
+  sel: GridSelection | null,
+  rowId: string,
+  date: string,
+): GridSelection | null {
   if (!sel || sel.rowId !== rowId) return { rowId, dates: [date], anchor: date };
-  const dates = sel.dates.includes(date) ? sel.dates.filter((d) => d !== date) : [...sel.dates, date].sort();
+  const dates = sel.dates.includes(date)
+    ? sel.dates.filter((d) => d !== date)
+    : [...sel.dates, date].sort();
   return dates.length ? { rowId, dates, anchor: date } : null;
 }
 

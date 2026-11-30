@@ -35,6 +35,10 @@ export interface SchedulePerson {
   group: StaffGroup | null;
   homeStationCode: string | null;
   active: boolean;
+  /** "Aktiv ab"; days before cannot be planned */
+  activeFrom: string;
+  /** "Aktiv bis", null = open; days after cannot be planned */
+  activeUntil: string | null;
   /** numbers as read from the export; null = not in the file */
   balance: {
     soll: number | null;
@@ -121,6 +125,7 @@ export function scheduleRows(
           .join(' · '),
         cells: new Map([...byDate.entries()].map(([date, es]) => [date, cellOf(es, canPick)])),
         extra: [num(b?.soll), num(b?.saldoVm), num(b?.ist), num(b?.saldo)],
+        active: p.activeFrom ? { from: p.activeFrom, until: p.activeUntil ?? null } : undefined,
       };
     });
 }
