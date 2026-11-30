@@ -1,5 +1,14 @@
-import { HttpClient, httpResource } from '@angular/common/http';
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Building } from '../employees/employee';
 import { SchedulePerson } from '../schedule/schedule';
@@ -13,6 +22,8 @@ const NO_ERRORS: EditErrors = { days: {}, general: [] };
  * Action bar for the days the PDL selected in the plan: "<Name>: n Tage", a code (UR and WF first),
  * for care shifts a station, then "Eintragen" (PUT the code), "Leeren" (PUT null) or "Auswahl aufheben".
  * Emits the saved person row; problems stay at the bar, a day's problem also goes to `dayErrors`.
+ * `createPlan` (month without a plan yet): "Eintragen" first opens the month (POST /api/schedules); 409 =
+ * someone opened it meanwhile, which is fine, the entries are saved anyway. "Leeren" is off (nothing to clear).
  */
 @Component({
   selector: 'app-plan-edit-bar',
@@ -25,6 +36,8 @@ export class PlanEditBar {
   /** the selected days, sorted */
   readonly dates = input.required<string[]>();
   readonly buildings = input<Building[]>([]);
+  /** The month has no plan yet: create it on the first "Eintragen". */
+  readonly createPlan = input(false);
   readonly saved = output<SchedulePerson>();
   readonly dayErrors = output<Record<string, string>>();
   readonly cancel = output<void>();
@@ -39,11 +52,15 @@ export class PlanEditBar {
     url: `${this.settings.apiUrl}/shift-codes`,
     params: { date: this.firstDay() },
   }));
-  protected readonly options = computed(() => orderCodes(this.codes.hasValue() ? this.codes.value() : []));
+  protected readonly options = computed(() =>
+    orderCodes(this.codes.hasValue() ? this.codes.value() : []),
+  );
   protected readonly codeId = signal('');
   /** '' = home station (the backend's default for care shifts) */
   protected readonly stationId = signal('');
-  protected readonly chosen = computed(() => this.options().find((c) => c.id === this.codeId()) ?? null);
+  protected readonly chosen = computed(
+    () => this.options().find((c) => c.id === this.codeId()) ?? null,
+  );
   protected readonly showStation = computed(() => needsStation(this.chosen()));
   protected readonly stations = computed(() => this.buildings().filter((b) => b.active));
   protected readonly busy = signal(false);
@@ -66,7 +83,8 @@ export class PlanEditBar {
     effect(() => {
       const ids = this.options().map((c) => c.id);
       untracked(() => {
-        if (this.codeId() && this.codes.hasValue() && !ids.includes(this.codeId())) this.codeId.set('');
+        if (this.codeId() && this.codes.hasValue() && !ids.includes(this.codeId()))
+          this.codeId.set('');
       });
     });
   }
@@ -98,14 +116,29 @@ export class PlanEditBar {
     this.busy.set(true);
     this.setErrors(NO_ERRORS);
     try {
+      if (shiftCodeId && this.createPlan()) await this.openMonth();
       const person = await firstValueFrom(
-        this.http.put<SchedulePerson>(`${this.settings.apiUrl}/schedules/${this.month()}/entries`, body),
+        this.http.put<SchedulePerson>(
+          `${this.settings.apiUrl}/schedules/${this.month()}/entries`,
+          body,
+        ),
       );
       this.saved.emit(person);
     } catch (error) {
       this.setErrors(editErrors(error, dates));
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  /** POST /api/schedules {month}; 409 = the month has a plan already (opened meanwhile), go on. */
+  private async openMonth(): Promise<void> {
+    try {
+      await firstValueFrom(
+        this.http.post(`${this.settings.apiUrl}/schedules`, { month: this.month() }),
+      );
+    } catch (error) {
+      if (!(error instanceof HttpErrorResponse && error.status === 409)) throw error;
     }
   }
 

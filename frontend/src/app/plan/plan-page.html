@@ -2,40 +2,16 @@
   <h1>Dienstplan</h1>
   <p class="intro">
     @if (canEdit()) {
-      Tage einer Person im Plan anklicken, einen Code wählen und eintragen (z. B. Urlaub oder Wunschfrei).
-      Importierte Monate prüft „Regeln prüfen“: rot = hart, gelb = weich.
+      Tage einer Person im Plan anklicken, einen Code wählen und eintragen (z. B. Urlaub oder
+      Wunschfrei). Importierte Monate prüft „Regeln prüfen“: rot = hart, gelb = weich.
     } @else {
-      Ein gespeicherter Monat zum Ansehen. Importierte Monate prüft „Regeln prüfen“: rot = hart, gelb = weich.
+      Ein gespeicherter Monat zum Ansehen. Importierte Monate prüft „Regeln prüfen“: rot = hart,
+      gelb = weich.
     }
   </p>
 </header>
 
-<ng-template #createForm>
-  <div class="create rise-in" role="group" aria-label="Monat anlegen">
-    <label class="field">
-      Neuer Monat
-      <input
-        type="month"
-        [value]="newMonth()"
-        (change)="setNewMonth($event)"
-        [attr.aria-invalid]="!!createError()"
-      />
-      @if (createError(); as e) {
-        <span class="error">{{ e }}</span>
-      } @else {
-        <span class="hint">Leerer Plan mit allen aktiven Mitarbeitenden, zum Eintragen von Urlaub und Wunschfrei.</span>
-      }
-    </label>
-    <button type="button" class="btn primary" [disabled]="createBusy()" (click)="createMonth()">
-      {{ createBusy() ? 'Legt an …' : 'Anlegen' }}
-    </button>
-    <button type="button" class="btn ghost" [disabled]="createBusy()" (click)="creating.set(false)">
-      Abbrechen
-    </button>
-  </div>
-</ng-template>
-
-@if (months.isLoading()) {
+@if (months.isLoading() && !months.hasValue()) {
   <p class="state" aria-busy="true">Monate werden geladen …</p>
 } @else if (forbidden()) {
   <section class="state rise-in" role="alert">
@@ -48,42 +24,23 @@
     <p>Bitte prüfen Sie die Verbindung zum Server.</p>
     <button type="button" class="btn primary" (click)="months.reload()">Erneut versuchen</button>
   </section>
-} @else if (monthOptions().length === 0) {
-  <section class="state rise-in">
-    <p class="state-title">Noch kein Dienstplan vorhanden</p>
-    @if (canEdit()) {
-      <p><a routerLink="/import">Einen MediFox-Plan importieren</a> oder einen Monat neu anlegen.</p>
-      @if (creating()) {
-        <ng-container *ngTemplateOutlet="createForm" />
-      } @else {
-        <button type="button" class="btn primary" (click)="openCreate()">Monat anlegen</button>
-      }
-    } @else {
-      <p>Die PDL importiert die Pläne aus MediFox oder legt einen Monat an.</p>
-    }
-  </section>
 } @else {
   <div class="controls rise-in">
-    <label class="field">
-      Monat
-      <select (change)="setMonth($event)">
-        @for (m of monthOptions(); track m.month) {
-          <option [value]="m.month" [selected]="m.month === month()">
-            {{ monthLabel(m.month) }}{{ m.planning ? ' – in Planung' : '' }}
-          </option>
-        }
-      </select>
-    </label>
-    @if (canEdit() && !creating()) {
-      <button type="button" class="btn ghost" (click)="openCreate()">Monat anlegen</button>
-    }
+    <app-month-picker
+      [value]="month()"
+      [marks]="marks()"
+      [today]="thisMonth"
+      (pick)="showMonth($event)"
+    />
     <label class="field search">
       Person suchen
       <input type="search" [value]="nameQuery()" (input)="setQuery($event)" placeholder="Name" />
     </label>
     @if (stations().length > 1) {
       <div class="chips" role="group" aria-label="Station">
-        <button type="button" class="chip" [class.on]="!station()" (click)="setStation(null)">Alle</button>
+        <button type="button" class="chip" [class.on]="!station()" (click)="setStation(null)">
+          Alle
+        </button>
         @for (c of stations(); track c) {
           <button type="button" class="chip" [class.on]="station() === c" (click)="setStation(c)">
             {{ c }}
@@ -103,14 +60,22 @@
     }
   </div>
 
-  @if (creating()) {
-    <ng-container *ngTemplateOutlet="createForm" />
-  }
-
-  @if (planning()) {
+  @if (noPlanYet()) {
+    <section class="no-plan rise-in">
+      <p class="state-title">Für {{ monthLabel(month()) }} gibt es noch keinen Plan.</p>
+      @if (canEdit()) {
+        <p>
+          Urlaub, Wunschfrei und feste Einträge direkt eintragen: Der Plan wird mit dem ersten
+          Eintrag angelegt. Oder <a routerLink="/import">einen MediFox-Plan importieren</a>.
+        </p>
+      } @else {
+        <p>Die PDL importiert die Pläne aus MediFox oder trägt den Monat ein.</p>
+      }
+    </section>
+  } @else if (planning()) {
     <p class="planning-note rise-in">
-      In Planung: Urlaub, Wunschfrei und feste Einträge eintragen. Die Regeln werden geprüft, wenn der
-      Plan erstellt wird.
+      In Planung: Urlaub, Wunschfrei und feste Einträge eintragen. Die Regeln werden geprüft, wenn
+      der Plan erstellt wird.
     </p>
   }
 
@@ -123,17 +88,23 @@
     </p>
   }
 
-  @if (schedule.isLoading() && !current()) {
+  @if ((schedule.isLoading() || employees.isLoading()) && !current()) {
     <p class="state" aria-busy="true">Plan wird geladen …</p>
   } @else if (scheduleError(); as e) {
     <p class="state rise-in" role="alert">{{ e }}</p>
+  } @else if (employees.error()) {
+    <p class="state rise-in" role="alert">Die Mitarbeitenden konnten nicht geladen werden.</p>
+  } @else if (!current()) {
+    <!-- a month without a plan, seen by the WBL: the note above says it -->
   } @else if (hiddenByFilter()) {
     <p class="state rise-in">Niemand mit diesem Namen. Suche ändern oder leeren.</p>
   } @else if (rows().length === 0) {
     <p class="state rise-in">Auf dieser Station ist in diesem Monat niemand eingeplant.</p>
   } @else {
     <ul class="legend rise-in" aria-label="Legende">
-      <li><span class="swatch locked" aria-hidden="true"></span> Fest eingetragen (Urlaub, Schule, …)</li>
+      <li>
+        <span class="swatch locked" aria-hidden="true"></span> Fest eingetragen (Urlaub, Schule, …)
+      </li>
       @if (canEdit()) {
         <li><span class="swatch picked" aria-hidden="true"></span> Ausgewählt</li>
       }
@@ -162,6 +133,7 @@
           [person]="p"
           [dates]="sel.dates"
           [buildings]="activeBuildings()"
+          [createPlan]="noPlanYet()"
           (saved)="onSaved($event)"
           (dayErrors)="onDayErrors($event)"
           (cancel)="clearSelection()"

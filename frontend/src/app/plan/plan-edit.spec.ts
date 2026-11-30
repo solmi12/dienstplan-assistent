@@ -1,7 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { schedule, schedulePerson } from '../testing/test-schedule';
 import { shiftCode } from '../testing/test-shift-codes';
-import { editErrors, matchesName, needsStation, orderCodes, replacePerson, suggestMonth } from './plan-edit';
+import { TEST_BUILDINGS, employee } from '../testing/test-employees';
+import {
+  editErrors,
+  emptyPlan,
+  matchesName,
+  monthMarks,
+  needsStation,
+  orderCodes,
+  replacePerson,
+} from './plan-edit';
 
 describe('orderCodes', () => {
   it('puts UR and WF first, then the legend order; retired codes are left out', () => {
@@ -24,7 +33,8 @@ describe('orderCodes', () => {
 });
 
 describe('editErrors', () => {
-  const bad = (errors: object[]) => new HttpErrorResponse({ status: 400, error: { detail: 'x', errors } });
+  const bad = (errors: object[]) =>
+    new HttpErrorResponse({ status: 400, error: { detail: 'x', errors } });
 
   it('puts "dates[i]" at the day sent there, the rest at the bar', () => {
     expect(
@@ -39,7 +49,10 @@ describe('editErrors', () => {
   });
 
   it('shows the detail of a 404', () => {
-    const e = new HttpErrorResponse({ status: 404, error: { detail: 'Für April 2027 gibt es keinen Plan' } });
+    const e = new HttpErrorResponse({
+      status: 404,
+      error: { detail: 'Für April 2027 gibt es keinen Plan' },
+    });
     expect(editErrors(e, []).general).toEqual(['Für April 2027 gibt es keinen Plan']);
   });
 });
@@ -57,11 +70,50 @@ describe('replacePerson', () => {
   });
 });
 
-describe('suggestMonth', () => {
-  it('suggests next month, or the next one without a plan, also over the year end', () => {
-    expect(suggestMonth('2026-11-28', [])).toBe('2026-12');
-    expect(suggestMonth('2026-11-28', [{ month: '2026-12' }, { month: '2027-01' }])).toBe('2027-02');
-    expect(suggestMonth('2026-12-05', [])).toBe('2027-01');
+describe('monthMarks', () => {
+  it('marks imported months and months in planning', () => {
+    expect(
+      monthMarks([
+        { month: '2026-12', status: 'PLANNING' },
+        { month: '2026-11', status: 'CHOSEN' },
+      ]),
+    ).toEqual({ '2026-12': 'PLANNING', '2026-11': 'CHOSEN' });
+    expect(monthMarks([])).toEqual({});
+  });
+});
+
+describe('emptyPlan', () => {
+  it('lists every active employee by name with home station, no entries, no balance', () => {
+    const plan = emptyPlan(
+      '2027-03',
+      [
+        employee({ id: 'e1', name: 'Muster, Anna', homeBuildingId: 'b2' }),
+        employee({ id: 'e2', name: 'Beispiel, Ben', group: null, homeBuildingId: null }),
+        employee({ id: 'e3', name: 'Alt, Otto', active: false }),
+      ],
+      TEST_BUILDINGS,
+    );
+    expect(plan).toMatchObject({ scheduleId: '', month: '2027-03', status: 'PLANNING', days: [] });
+    expect(plan.people).toEqual([
+      {
+        employeeId: 'e2',
+        name: 'Beispiel, Ben',
+        group: null,
+        homeStationCode: null,
+        active: true,
+        balance: null,
+        entries: [],
+      },
+      {
+        employeeId: 'e1',
+        name: 'Muster, Anna',
+        group: 'FACHKRAFT',
+        homeStationCode: 'NB',
+        active: true,
+        balance: null,
+        entries: [],
+      },
+    ]);
   });
 });
 

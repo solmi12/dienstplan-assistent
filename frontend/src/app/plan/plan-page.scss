@@ -138,24 +138,20 @@ h1 {
 .field.search {
   min-width: 12rem;
 }
-/* "Monat anlegen" */
-.create {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--s-3);
+/* month without a plan */
+.no-plan {
   margin: 0 0 var(--s-3);
-  padding: var(--s-3) var(--s-4);
-  border-radius: var(--r-md);
-  border: 1px solid var(--c-border);
-  background: var(--c-surface);
-  text-align: left;
-  .field {
-    min-width: 14rem;
-    max-width: 24rem;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  border: 1px dashed var(--c-accent);
+  background: var(--c-accent-soft);
+  font-size: 0.875rem;
+  p {
+    margin: 0;
   }
-  .btn {
-    margin-top: 1.4rem;
+  .state-title {
+    font-weight: 600;
+    margin-bottom: var(--s-1);
   }
 }
 .planning-note {

@@ -30,7 +30,7 @@
       <button type="button" class="btn primary" [disabled]="busy() || !codeId()" (click)="enter()">
         {{ busy() ? 'Speichert …' : 'Eintragen' }}
       </button>
-      <button type="button" class="btn ghost" [disabled]="busy()" (click)="clear()">Leeren</button>
+      <button type="button" class="btn ghost" [disabled]="busy() || createPlan()" (click)="clear()">Leeren</button>
       <button type="button" class="btn ghost" [disabled]="busy()" (click)="cancel.emit()">
         Auswahl aufheben
       </button>

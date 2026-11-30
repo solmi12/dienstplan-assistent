@@ -1,7 +1,9 @@
 import { fieldErrors } from '../employees/employee-api';
+import { Building, Employee } from '../employees/employee';
 import { Schedule, SchedulePerson, ScheduleSummary } from '../schedule/schedule';
 import { CATEGORIES, ShiftCode } from '../shiftcodes/shift-code';
 import { errorMessage } from '../shiftcodes/shift-code-api';
+import { MonthMark } from './month-picker';
 
 /** PUT /api/schedules/{month}/entries: one code (or none = clear) on days of one person. */
 export interface EntriesRequest {
@@ -65,20 +67,39 @@ export function replacePerson(schedule: Schedule, person: SchedulePerson): Sched
   };
 }
 
-/** "2026-11-28" -> the first month from next month on that has no plan yet ("2026-12" or later). */
-export function suggestMonth(today: string, existing: Pick<ScheduleSummary, 'month'>[]): string {
-  const taken = new Set(existing.map((m) => m.month));
-  let [y, m] = today.split('-').map(Number);
-  for (let i = 0; i < 120; i++) {
-    m += 1;
-    if (m > 12) {
-      m = 1;
-      y += 1;
-    }
-    const month = `${y}-${String(m).padStart(2, '0')}`;
-    if (!taken.has(month)) return month;
-  }
-  return '';
+/** Picker marks: which months already have a plan (imported or in planning). */
+export function monthMarks(
+  summaries: Pick<ScheduleSummary, 'month' | 'status'>[],
+): Record<string, MonthMark> {
+  const marks: Record<string, MonthMark> = {};
+  for (const m of summaries) marks[m.month] = m.status === 'PLANNING' ? 'PLANNING' : 'CHOSEN';
+  return marks;
+}
+
+/**
+ * The planning view of a month that has no plan yet: every active employee, no entries, no balance.
+ * The plan itself is created on the first "Eintragen" (POST /api/schedules).
+ */
+export function emptyPlan(month: string, employees: Employee[], buildings: Building[]): Schedule {
+  const codeOf = new Map(buildings.map((b) => [b.id, b.code]));
+  return {
+    scheduleId: '',
+    month,
+    status: 'PLANNING',
+    days: [],
+    people: employees
+      .filter((e) => e.active)
+      .map((e) => ({
+        employeeId: e.id,
+        name: e.name,
+        group: e.group,
+        homeStationCode: e.homeBuildingId ? (codeOf.get(e.homeBuildingId) ?? null) : null,
+        active: true,
+        balance: null,
+        entries: [],
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'de')),
+  };
 }
 
 /** Name search: every typed word must be in the name; case, umlauts and accents do not matter. */

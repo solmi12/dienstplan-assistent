@@ -4,11 +4,10 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { CurrentUser } from '../auth/current-user';
-import { TEST_BUILDINGS } from '../testing/test-employees';
+import { TEST_BUILDINGS, employee } from '../testing/test-employees';
 import { todayIso } from '../shiftcodes/shift-code';
 import { entry, schedule, schedulePerson } from '../testing/test-schedule';
 import { shiftCode } from '../testing/test-shift-codes';
-import { suggestMonth } from './plan-edit';
 import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
 import { violation } from '../testing/test-violations';
 import { PlanPage } from './plan-page';
@@ -20,8 +19,22 @@ describe('PlanPage', () => {
   const el = () => fixture.nativeElement as HTMLElement;
   const isPdl = signal(true);
   const months = [
-    { scheduleId: 's1', month: '2026-12', status: 'CHOSEN', createdAt: '2026-11-26T10:00:00Z', people: 2, entries: 3 },
-    { scheduleId: 's0', month: '2026-11', status: 'CHOSEN', createdAt: '2026-11-25T10:00:00Z', people: 2, entries: 3 },
+    {
+      scheduleId: 's1',
+      month: '2026-12',
+      status: 'CHOSEN',
+      createdAt: '2026-11-26T10:00:00Z',
+      people: 2,
+      entries: 3,
+    },
+    {
+      scheduleId: 's0',
+      month: '2026-11',
+      status: 'CHOSEN',
+      createdAt: '2026-11-25T10:00:00Z',
+      people: 2,
+      entries: 3,
+    },
   ];
 
   beforeEach(() => {
@@ -60,15 +73,38 @@ describe('PlanPage', () => {
   }
 
   const button = (text: string) =>
-    [...el().querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
+    [...el().querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === text,
+    );
   const checkButton = () =>
-    [...el().querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('prüfen'))!;
+    [...el().querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('prüfen'),
+    )!;
+  const pickerValue = () => el().querySelector('app-month-picker .toggle .value')?.textContent;
+  /** Opens the picker, moves to the year and clicks the month. */
+  function pickMonth(month: string) {
+    el().querySelector<HTMLButtonElement>('app-month-picker .toggle')!.click();
+    fixture.detectChanges();
+    const year = () => Number(el().querySelector('app-month-picker .year .y')!.textContent);
+    const arrows = el().querySelectorAll<HTMLButtonElement>('app-month-picker .year .arrow');
+    while (year() !== Number(month.slice(0, 4))) {
+      arrows[year() < Number(month.slice(0, 4)) ? 1 : 0].click();
+      fixture.detectChanges();
+    }
+    el()
+      .querySelector<HTMLButtonElement>(`app-month-picker button.month[data-month="${month}"]`)!
+      .click();
+    fixture.detectChanges();
+  }
   const td = (row: number, day: number) =>
-    el().querySelectorAll('app-month-grid tbody tr')[row].querySelectorAll<HTMLElement>('td.day')[day];
+    el().querySelectorAll('app-month-grid tbody tr')[row].querySelectorAll<HTMLElement>('td.day')[
+      day
+    ];
 
   it('shows the newest month read-only: people with group, station and balance, locked cells marked', async () => {
     await load();
-    expect((el().querySelector('select') as HTMLSelectElement).value).toBe('2026-12');
+    expect(pickerValue()).toBe('Dezember 2026');
+    expect(el().querySelector('.no-plan')).toBeNull();
     const rows = el().querySelectorAll('app-month-grid tbody tr');
     expect(rows.length).toBe(2);
     expect(rows[0].querySelector('.p-sub')?.textContent).toContain('AB');
@@ -102,8 +138,20 @@ describe('PlanPage', () => {
       softCount: 1,
       violations: [
         violation({ employeeId: 'e1', date: '2026-12-01', message: 'Testtext hart' }),
-        violation({ employeeId: 'e2', date: '2026-12-01', strength: 'SOFT', rule: 'IDEAL_STAFF', message: 'Testtext weich' }),
-        violation({ employeeId: null, buildingId: 'b1', date: '2026-12-03', rule: 'MIN_STAFF', message: 'Testtext Tag' }),
+        violation({
+          employeeId: 'e2',
+          date: '2026-12-01',
+          strength: 'SOFT',
+          rule: 'IDEAL_STAFF',
+          message: 'Testtext weich',
+        }),
+        violation({
+          employeeId: null,
+          buildingId: 'b1',
+          date: '2026-12-03',
+          rule: 'MIN_STAFF',
+          message: 'Testtext Tag',
+        }),
       ],
     });
     await settle();
@@ -129,12 +177,11 @@ describe('PlanPage', () => {
   it('forgets the check when another month is chosen', async () => {
     await load();
     checkButton().click();
-    http.expectOne(`${api}/rule-check`).flush({ hardCount: 1, softCount: 0, violations: [violation({})] });
+    http
+      .expectOne(`${api}/rule-check`)
+      .flush({ hardCount: 1, softCount: 0, violations: [violation({})] });
     await settle();
-    const select = el().querySelector('select') as HTMLSelectElement;
-    select.value = '2026-11';
-    select.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
+    pickMonth('2026-11');
     http.expectOne(`${api}/schedules/2026-11`).flush(schedule({ month: '2026-11', days: [] }));
     await settle();
     expect(el().querySelector('.summary')).toBeNull();
@@ -148,22 +195,54 @@ describe('PlanPage', () => {
     checkButton().click();
     http.expectOne(`${api}/rule-check`).flush('x', { status: 500, statusText: 'Error' });
     await settle();
-    expect(el().querySelector('.check-error')?.textContent).toContain('Die Regelprüfung hat nicht geklappt');
+    expect(el().querySelector('.check-error')?.textContent).toContain(
+      'Die Regelprüfung hat nicht geklappt',
+    );
   });
 
-  it('says when there is no plan yet and offers import or a new month', async () => {
+  it('without any plan opens this month for the PDL: every active employee, note with import link', async () => {
     http.expectOne(`${api}/schedules`).flush([]);
     http.expectOne((r) => r.url === `${api}/buildings`).flush(TEST_BUILDINGS);
     await settle();
-    expect(el().textContent).toContain('Noch kein Dienstplan vorhanden');
-    expect(el().querySelector('a')?.getAttribute('href')).toBe('/import');
-    expect(button('Monat anlegen')).toBeTruthy();
+    http
+      .expectOne(`${api}/employees`)
+      .flush([
+        employee({ id: 'e1', name: 'Muster, Anna' }),
+        employee({ id: 'e3', name: 'Alt, Otto', active: false }),
+      ]);
+    await settle();
+    expect(el().querySelector('.no-plan')?.textContent).toContain(
+      'Der Plan wird mit dem ersten Eintrag',
+    );
+    expect(el().querySelector('.no-plan a')?.getAttribute('href')).toBe('/import');
+    expect([...el().querySelectorAll('app-month-grid .p-name')].map((n) => n.textContent)).toEqual([
+      'Muster, Anna',
+    ]);
+    expect(el().querySelectorAll('app-month-grid thead th.day')).toHaveLength(
+      new Date(Number(todayIso().slice(0, 4)), Number(todayIso().slice(5, 7)), 0).getDate(),
+    );
+    expect(checkButton()).toBeUndefined();
+    expect(button('Monat anlegen')).toBeUndefined();
+  });
+
+  it('shows a WBL that a month has no plan, without names', async () => {
+    isPdl.set(false);
+    await load();
+    pickMonth('2028-02');
+    await settle(); // no request: the WBL does not plan
+    expect(pickerValue()).toBe('Februar 2028');
+    expect(el().querySelector('.no-plan')?.textContent).toContain(
+      'Für Februar 2028 gibt es noch keinen Plan.',
+    );
+    expect(el().querySelector('app-month-grid')).toBeNull();
   });
 
   // --- editing (PDL)
 
   const sel = (row: number, day: number) =>
-    el().querySelectorAll('app-month-grid tbody tr')[row].querySelectorAll<HTMLButtonElement>('button.sel-btn')[day];
+    el()
+      .querySelectorAll('app-month-grid tbody tr')
+      [row].querySelectorAll<HTMLButtonElement>('button.sel-btn')[day];
   const bar = () => el().querySelector('app-plan-edit-bar');
   /** Invented legend extract for the picker (codes as in docs/shift-codes.csv). */
   const CODES = [
@@ -194,8 +273,15 @@ describe('PlanPage', () => {
     await load();
     await selectDays();
     expect(bar()?.querySelector('h2')?.textContent).toBe('Muster, Anna: 3 Tage');
-    const options = [...bar()!.querySelectorAll('.field.code option')].map((o) => o.textContent?.trim());
-    expect(options).toEqual(['– Code wählen –', 'UR – Urlaub', 'WF – Wunsch Frei', 'F6 – Frühdienst']);
+    const options = [...bar()!.querySelectorAll('.field.code option')].map((o) =>
+      o.textContent?.trim(),
+    );
+    expect(options).toEqual([
+      '– Code wählen –',
+      'UR – Urlaub',
+      'WF – Wunsch Frei',
+      'F6 – Frühdienst',
+    ]);
     expect(button('Eintragen')?.disabled).toBe(true); // no code yet
   });
 
@@ -215,7 +301,14 @@ describe('PlanPage', () => {
     req.flush(
       schedulePerson({
         entries: ['2026-12-03', '2026-12-04', '2026-12-05'].map((date) =>
-          entry({ date, code: 'UR', label: 'Urlaub', category: 'ABWESEND', stationCode: null, locked: true }),
+          entry({
+            date,
+            code: 'UR',
+            label: 'Urlaub',
+            category: 'ABWESEND',
+            stationCode: null,
+            locked: true,
+          }),
         ),
       }),
     );
@@ -233,7 +326,11 @@ describe('PlanPage', () => {
     await selectDays();
     chooseCode('c-f6');
     const station = bar()!.querySelector('.field.station select') as HTMLSelectElement;
-    expect([...station.options].map((o) => o.textContent?.trim())).toEqual(['Stammstation', 'Altbau (AB)', 'Neubau (NB)']);
+    expect([...station.options].map((o) => o.textContent?.trim())).toEqual([
+      'Stammstation',
+      'Altbau (AB)',
+      'Neubau (NB)',
+    ]);
     station.value = 'b2';
     station.dispatchEvent(new Event('change'));
     fixture.detectChanges();
@@ -259,10 +356,12 @@ describe('PlanPage', () => {
     await selectDays();
     chooseCode('c-ur');
     button('Eintragen')!.click();
-    http.expectOne({ method: 'PUT', url: `${api}/schedules/2026-12/entries` }).flush(
-      { detail: 'Tag 2: Testtext Tag', errors: [{ field: 'dates[1]', message: 'Testtext Tag' }] },
-      { status: 400, statusText: 'Bad Request' },
-    );
+    http
+      .expectOne({ method: 'PUT', url: `${api}/schedules/2026-12/entries` })
+      .flush(
+        { detail: 'Tag 2: Testtext Tag', errors: [{ field: 'dates[1]', message: 'Testtext Tag' }] },
+        { status: 400, statusText: 'Bad Request' },
+      );
     await settle();
     expect(bar()!.querySelector('.errors')?.textContent).toContain('4.12.: Testtext Tag');
     expect(bar()!.textContent).toContain('Es wurde nichts gespeichert.');
@@ -293,7 +392,9 @@ describe('PlanPage', () => {
     search.value = 'beisp';
     search.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect([...el().querySelectorAll('app-month-grid .p-name')].map((n) => n.textContent)).toEqual(['Beispiel, Ben']);
+    expect([...el().querySelectorAll('app-month-grid .p-name')].map((n) => n.textContent)).toEqual([
+      'Beispiel, Ben',
+    ]);
     search.value = 'niemand';
     search.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -307,43 +408,183 @@ describe('PlanPage', () => {
     http.expectOne(`${api}/schedules/2026-12`).flush(
       schedule({
         status: 'PLANNING',
-        people: [schedulePerson({ entries: [], balance: null }), schedulePerson({ employeeId: 'e2', name: 'Beispiel, Ben', entries: [], balance: null })],
+        people: [
+          schedulePerson({ entries: [], balance: null }),
+          schedulePerson({ employeeId: 'e2', name: 'Beispiel, Ben', entries: [], balance: null }),
+        ],
       }),
     );
     await settle();
-    expect(el().querySelector('select option')?.textContent).toContain('Dezember 2026 – in Planung');
+    expect(el().querySelector('app-month-picker .toggle .mark')?.textContent).toBe('in Planung');
     expect(checkButton()).toBeUndefined();
-    expect(el().querySelector('.planning-note')?.textContent).toContain('Die Regeln werden geprüft, wenn der');
+    expect(el().querySelector('.planning-note')?.textContent).toContain(
+      'Die Regeln werden geprüft, wenn der',
+    );
     expect(el().querySelectorAll('app-month-grid tbody tr')).toHaveLength(2);
     expect(el().querySelector('app-month-grid td.num')).toBeNull();
     expect(el().querySelectorAll('app-month-grid thead th.num')).toHaveLength(0);
   });
 
-  it('creates a month: suggests the next one without a plan, shows a refusal, then opens the new month', async () => {
-    await load();
-    button('Monat anlegen')!.click();
-    fixture.detectChanges();
-    const input = el().querySelector('.create input[type=month]') as HTMLInputElement;
-    expect(input.value).toBe(suggestMonth(todayIso(), months));
-    input.value = '2026-11';
-    input.dispatchEvent(new Event('change'));
-    button('Anlegen')!.click();
-    const refused = http.expectOne({ method: 'POST', url: `${api}/schedules` });
-    expect(refused.request.body).toEqual({ month: '2026-11' });
-    refused.flush({ detail: 'Für November 2026 gibt es schon einen Plan' }, { status: 409, statusText: 'Conflict' });
-    await settle();
-    expect(el().querySelector('.create .error')?.textContent).toBe('Für November 2026 gibt es schon einen Plan');
+  // --- a month without a plan (any month and year)
 
-    input.value = '2027-03';
-    input.dispatchEvent(new Event('change'));
-    button('Anlegen')!.click();
-    http.expectOne({ method: 'POST', url: `${api}/schedules` }).flush(schedule({ month: '2027-03', status: 'PLANNING', days: [] }));
+  const PEOPLE = [
+    employee({ id: 'e1', name: 'Muster, Anna' }),
+    employee({ id: 'e2', name: 'Beispiel, Ben', group: null }),
+  ];
+  const FEB = Array.from({ length: 29 }, (_, i) => `2028-02-${String(i + 1).padStart(2, '0')}`);
+  const urlaub = (dates: string[]) =>
+    dates.map((date) =>
+      entry({
+        date,
+        code: 'UR',
+        label: 'Urlaub',
+        category: 'ABWESEND',
+        stationCode: null,
+        locked: true,
+      }),
+    );
+
+  /** Picks Februar 2028 (15 months ahead of November 2026), selects 3.–4.2. of "Beispiel, Ben", chooses UR. */
+  async function enterUrlaubIn2028() {
+    await load();
+    pickMonth('2028-02');
+    http.expectOne(`${api}/employees`).flush(PEOPLE);
     await settle();
-    http.expectOne(`${api}/schedules`).flush([{ ...months[0], month: '2027-03', status: 'PLANNING' }, ...months]);
-    http.expectOne(`${api}/schedules/2027-03`).flush(schedule({ month: '2027-03', status: 'PLANNING', days: [] }));
+    expect(pickerValue()).toBe('Februar 2028');
+    expect(el().querySelectorAll('app-month-grid thead th.day')).toHaveLength(29);
+    sel(0, 2).click();
+    fixture.detectChanges();
+    sel(0, 3).dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true }));
+    fixture.detectChanges();
+    http
+      .expectOne((r) => r.url === `${api}/shift-codes` && r.params.get('date') === '2028-02-03')
+      .flush(CODES);
     await settle();
-    expect(el().querySelector('.create')).toBeNull();
-    expect((el().querySelector('.controls select') as HTMLSelectElement).value).toBe('2027-03');
-    expect(el().querySelector('.toast')?.textContent).toContain('März 2027 angelegt');
+    expect(button('Leeren')?.disabled).toBe(true); // nothing to clear yet
+    chooseCode('c-ur');
+    button('Eintragen')!.click();
+  }
+
+  /** After the save: the month list comes again (now with 2028-02), then the plan of 2028-02. */
+  async function reloadAfterSave(people: ReturnType<typeof schedulePerson>[]) {
+    http
+      .expectOne(`${api}/schedules`)
+      .flush([{ ...months[0], scheduleId: 's9', month: '2028-02', status: 'PLANNING' }, ...months]);
+    await settle();
+    http
+      .expectOne(`${api}/schedules/2028-02`)
+      .flush(
+        schedule({ scheduleId: 's9', month: '2028-02', status: 'PLANNING', days: FEB, people }),
+      );
+    await settle();
+  }
+
+  it('creates the plan of a month 15 months ahead on the first "Eintragen", saves there and shows it after reload', async () => {
+    await enterUrlaubIn2028();
+    const post = http.expectOne({ method: 'POST', url: `${api}/schedules` });
+    expect(post.request.body).toEqual({ month: '2028-02' });
+    post.flush(
+      schedule({ scheduleId: 's9', month: '2028-02', status: 'PLANNING', days: FEB, people: [] }),
+    );
+    await settle();
+    const put = http.expectOne({ method: 'PUT', url: `${api}/schedules/2028-02/entries` });
+    expect(put.request.body).toEqual({
+      employeeId: 'e2',
+      dates: ['2028-02-03', '2028-02-04'],
+      shiftCodeId: 'c-ur',
+      buildingId: null,
+    });
+    const ben = schedulePerson({
+      employeeId: 'e2',
+      name: 'Beispiel, Ben',
+      group: null,
+      homeStationCode: 'AB',
+      balance: null,
+      entries: urlaub(['2028-02-03', '2028-02-04']),
+    });
+    put.flush(ben);
+    await settle();
+    expect(td(0, 2).textContent).toContain('UR'); // at once, before the reload
+    expect(el().querySelector('.toast')?.textContent).toContain(
+      'Beispiel, Ben: 2 Tage gespeichert',
+    );
+
+    await reloadAfterSave([ben, schedulePerson({ entries: [], balance: null })]);
+    expect(pickerValue()).toBe('Februar 2028');
+    expect(el().querySelector('app-month-picker .toggle .mark')?.textContent).toBe('in Planung');
+    expect(el().querySelector('.no-plan')).toBeNull();
+    expect(el().querySelector('.planning-note')).toBeTruthy();
+    expect(td(0, 2).textContent).toContain('UR');
+    expect(td(0, 3).classList).toContain('locked');
+
+    // the next entry goes straight to PUT: the plan exists now
+    sel(1, 9).click();
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === `${api}/shift-codes`).flush(CODES);
+    await settle();
+    chooseCode('c-wf');
+    button('Eintragen')!.click();
+    http.expectNone({ method: 'POST', url: `${api}/schedules` });
+    http
+      .expectOne({ method: 'PUT', url: `${api}/schedules/2028-02/entries` })
+      .flush(schedulePerson({ balance: null, entries: [] }));
+    await settle();
+
+    // and the current month has nothing of it
+    pickMonth('2026-12');
+    http.expectOne(`${api}/schedules/2026-12`).flush(schedule());
+    await settle();
+    expect(pickerValue()).toBe('Dezember 2026');
+    expect(td(0, 2).textContent).not.toContain('UR'); // 3.12. stays empty: the Urlaub went to 3.2.2028
+  });
+
+  it("a month opened meanwhile (POST 409) is saved anyway, then the month is loaded with everyone's entries", async () => {
+    await enterUrlaubIn2028();
+    http
+      .expectOne({ method: 'POST', url: `${api}/schedules` })
+      .flush(
+        { detail: 'Für Februar 2028 gibt es schon einen Plan' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await settle();
+    const ben = schedulePerson({
+      employeeId: 'e2',
+      name: 'Beispiel, Ben',
+      group: null,
+      balance: null,
+      entries: urlaub(['2028-02-03', '2028-02-04']),
+    });
+    http.expectOne({ method: 'PUT', url: `${api}/schedules/2028-02/entries` }).flush(ben);
+    await settle();
+    expect(bar()).toBeNull();
+    expect(el().querySelector('.errors')).toBeNull();
+    // the colleague's Wunschfrei on 1.2. appears after the reload
+    const anna = schedulePerson({
+      balance: null,
+      entries: [
+        entry({
+          date: '2028-02-01',
+          code: 'WF',
+          label: 'Wunsch Frei',
+          category: 'MARKER',
+          stationCode: null,
+          locked: true,
+        }),
+      ],
+    });
+    await reloadAfterSave([ben, anna]);
+    expect(td(0, 2).textContent).toContain('UR');
+    expect(td(1, 0).textContent).toContain('WF');
+  });
+
+  it('shows another refusal of the POST at the bar; nothing is saved', async () => {
+    await enterUrlaubIn2028();
+    http
+      .expectOne({ method: 'POST', url: `${api}/schedules` })
+      .flush('x', { status: 500, statusText: 'Error' });
+    await settle();
+    http.expectNone({ method: 'PUT', url: `${api}/schedules/2028-02/entries` });
+    expect(bar()!.textContent).toContain('Es wurde nichts gespeichert.');
+    expect(el().querySelector('.no-plan')).toBeTruthy();
   });
 });

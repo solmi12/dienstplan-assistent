@@ -1,0 +1,118 @@
+:host {
+  position: relative;
+  display: inline-block;
+}
+.toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 12rem;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--c-focus);
+    outline-offset: 2px;
+  }
+  .label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--c-text-muted);
+  }
+  .value {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+}
+.mark,
+.mark-text {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--c-text-muted);
+}
+[data-mark='PLANNING'] .mark-text,
+.mark[data-mark='PLANNING'] {
+  color: var(--c-text);
+}
+.panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + var(--s-1));
+  left: 0;
+  width: 18rem;
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  box-shadow: var(--shadow-lg);
+}
+.year {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--s-2);
+  .y {
+    font-weight: 700;
+  }
+}
+.arrow {
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-pill);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  font-size: 1.125rem;
+  cursor: pointer;
+}
+.months {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s-1);
+}
+.month {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  min-height: 3rem;
+  padding: var(--s-1);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  cursor: pointer;
+  .m {
+    font-weight: 600;
+  }
+  &[data-mark='CHOSEN'] {
+    background: var(--c-primary-soft);
+  }
+  &[data-mark='PLANNING'] {
+    background: var(--c-accent-soft);
+    border-style: dashed;
+    border-color: var(--c-accent);
+  }
+  &.today {
+    box-shadow: inset 0 -3px 0 var(--c-text-muted);
+  }
+  &.on {
+    border: 2px solid var(--c-primary);
+  }
+  &:focus-visible,
+  .arrow:focus-visible {
+    outline: 2px solid var(--c-focus);
+    outline-offset: 1px;
+  }
+}
+.arrow:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 1px;
+}
