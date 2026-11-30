@@ -30,8 +30,8 @@ export interface GridCell {
   flag?: string;
   /** the PDL can click it (e.g. a care shift for "Ersatz finden") */
   selectable?: boolean;
-  /** extra look: the person is away (marked abwesend), or the cell was filled as a replacement */
-  tone?: 'absent' | 'replacement';
+  /** extra look: the person is away (marked abwesend), filled as a replacement, or from a plan suggestion */
+  tone?: 'absent' | 'replacement' | 'suggested';
   /** fixed entry (Urlaub, Schule, …): never changed by the planner; marked in the corner */
   locked?: boolean;
   /** broken rules of this person on this day (rule check) */

@@ -48,10 +48,23 @@
         }
       </div>
     }
-    @if (current() && !planning()) {
+    @if (canEdit() && current()) {
       <button
         type="button"
-        class="btn primary check-btn"
+        class="btn primary generate-btn"
+        [disabled]="generating() || !!selection()"
+        (click)="generate()"
+      >
+        {{
+          generating() ? 'Berechnet …' : shownSuggestion() ? 'Neu vorschlagen' : 'Plan vorschlagen'
+        }}
+      </button>
+    }
+    @if (current() && !planning() && !shownSuggestion() && !generating()) {
+      <button
+        type="button"
+        class="btn check-btn"
+        [class.primary]="!canEdit()"
         [disabled]="checking() || !buildings.hasValue()"
         (click)="runCheck()"
       >
@@ -59,6 +72,43 @@
       </button>
     }
   </div>
+
+  @if (generating()) {
+    <div class="generating rise-in" role="status" aria-live="polite">
+      <span class="bar" aria-hidden="true"
+        ><span [style.width.%]="(seconds() / 30) * 100"></span
+      ></span>
+      Plan wird berechnet … {{ seconds() }} s (dauert bis zu 30 s)
+    </div>
+  }
+  @if (generateError(); as e) {
+    <p class="check-error" role="alert">Kein Vorschlag: {{ e }}</p>
+  }
+  @if (shownSuggestion(); as sug) {
+    <section class="suggestion rise-in" aria-labelledby="suggestion-title">
+      <div class="sug-head">
+        <h2 id="suggestion-title">Vorschlag für {{ monthLabel(sug.month) }}</h2>
+        <button type="button" class="btn ghost" (click)="discardSuggestion()">Verwerfen</button>
+      </div>
+      <p class="sug-score" [class.clean]="sug.score.hard === 0">{{ scoreText() }}</p>
+      <p class="hint">
+        Nur ein Vorschlag: Ihre Einträge bleiben, die Schichten des Vorschlags sind farbig. Im Plan
+        wird noch nichts gespeichert.
+      </p>
+      @if (sug.openSlots.length) {
+        <div class="open-slots">
+          <p class="state-title">
+            Nicht besetzt ({{ sug.openSlots.length }}): dafür war niemand ohne harten Verstoß frei.
+          </p>
+          <ul>
+            @for (o of sug.openSlots; track o.date + o.shift + o.group + (o.buildingId ?? '')) {
+              <li>Offen: {{ openSlotText(o) }}</li>
+            }
+          </ul>
+        </div>
+      }
+    </section>
+  }
 
   @if (noPlanYet()) {
     <section class="no-plan rise-in">
@@ -82,7 +132,7 @@
   @if (checkError(); as e) {
     <p class="check-error" role="alert">{{ e }}</p>
   }
-  @if (check(); as c) {
+  @if (!shownSuggestion() && check(); as c) {
     <p class="summary rise-in" role="status" [class.clean]="c.hardCount + c.softCount === 0">
       {{ summary() }}
     </p>
@@ -105,10 +155,13 @@
       <li>
         <span class="swatch locked" aria-hidden="true"></span> Fest eingetragen (Urlaub, Schule, …)
       </li>
-      @if (canEdit()) {
+      @if (editing()) {
         <li><span class="swatch picked" aria-hidden="true"></span> Ausgewählt</li>
       }
-      @if (check()) {
+      @if (shownSuggestion()) {
+        <li><span class="swatch suggested" aria-hidden="true"></span> Vom Vorschlag</li>
+      }
+      @if (activeCheck()) {
         <li><span class="swatch hard" aria-hidden="true"></span> Harter Verstoß</li>
         <li><span class="swatch soft" aria-hidden="true"></span> Weicher Verstoß</li>
       }
@@ -118,14 +171,14 @@
       [days]="days()"
       [rows]="rows()"
       [extraColumns]="extra()"
-      [selectMode]="canEdit()"
+      [selectMode]="editing()"
       [selection]="selection()"
       (selectionChange)="onSelection($event)"
       [label]="'Dienstplan ' + monthLabel(month()) + ', waagerecht scrollbar'"
     />
   }
 
-  @if (canEdit()) {
+  @if (editing()) {
     @if (selection(); as sel) {
       @if (selectedPerson(); as p) {
         <app-plan-edit-bar
@@ -142,7 +195,7 @@
     }
   }
 
-  @if (check(); as c) {
+  @if (activeCheck(); as c) {
     @if (c.violations.length) {
       <section class="violations rise-in" aria-labelledby="violations-title">
         <h2 id="violations-title">Alle Verstöße</h2>

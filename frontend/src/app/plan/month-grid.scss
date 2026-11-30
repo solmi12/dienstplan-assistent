@@ -79,6 +79,11 @@
       background: var(--c-primary-soft);
       color: var(--c-primary-strong);
     }
+    /* M6: a shift from the plan suggestion (the PDL's entries look as always) */
+    &.suggested {
+      background: color-mix(in srgb, var(--c-accent) 14%, var(--c-surface));
+      font-style: italic;
+    }
     &.picked {
       outline: 2px solid var(--c-primary);
       outline-offset: -2px;

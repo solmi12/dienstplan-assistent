@@ -1,4 +1,4 @@
-import { HttpClient, httpResource } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -23,6 +23,7 @@ import { checkRequest, countText, markViolations } from './plan-check';
 import { PlanEditBar } from './plan-edit-bar';
 import { MonthPicker } from './month-picker';
 import { emptyPlan, matchesName, monthMarks, replacePerson } from './plan-edit';
+import { Suggestion, markSuggested, openSlotText, scoreText, withSuggestion } from './suggestion';
 
 /**
  * "Dienstplan" (M5): any month and year from the picker (GET /api/schedules marks the months with a plan,
@@ -33,6 +34,11 @@ import { emptyPlan, matchesName, monthMarks, replacePerson } from './plan-edit';
  *   (PUT /api/schedules/{month}/entries).
  * - A month without a plan shows the PDL everyone active in that month (GET /api/employees?month=), days only, no rule
  *   check. Its plan (status PLANNING) is created on the first "Eintragen" (see PlanEditBar).
+ * - "Plan vorschlagen" (PDL, M6 step 1): POST /api/schedules/{month}/generate (waits up to ~30 s; a month
+ *   without a plan is opened first, 409 = already open). The suggestion is shown on top of the plan: the
+ *   PDL's entries as always, the planner's shifts tinted ("Vom Vorschlag"), its rule check marked, places it
+ *   could not fill listed as "Offen". No editing meanwhile; "Verwerfen" leaves it. Nothing in the plan
+ *   changes ("Übernehmen" comes in step 2).
  * The WBL sees everything read-only.
  */
 @Component({
@@ -87,7 +93,15 @@ export class PlanPage {
   protected readonly notice = signal('');
   private noticeTimer?: ReturnType<typeof setTimeout>;
 
+  /** Plan suggestion (M6): the last one of this month, while generating the seconds so far. */
+  protected readonly suggestion = signal<Suggestion | null>(null);
+  protected readonly generating = signal(false);
+  protected readonly seconds = signal(0);
+  protected readonly generateError = signal('');
+  private secondsTimer?: ReturnType<typeof setInterval>;
+
   protected readonly monthLabel = monthLabel;
+  protected readonly openSlotText = openSlotText;
   private readonly balanceColumns = ['Soll', 'Saldo VM', 'Ist', 'Saldo'];
 
   /** A month without a plan, as the PDL sees it: every active employee, no entries. */
@@ -107,7 +121,27 @@ export class PlanPage {
   /** A month opened in the app for planning: only days and names, no balance, no rule check yet. */
   protected readonly planning = computed(() => this.current()?.status === 'PLANNING');
   protected readonly canEdit = computed(() => this.user.isPdl());
-  protected readonly extra = computed(() => (this.planning() ? [] : this.balanceColumns));
+  /** The suggestion of the month shown (null = none, or another month's). */
+  protected readonly shownSuggestion = computed(() => {
+    const sug = this.suggestion();
+    return sug && sug.month === this.month() ? sug : null;
+  });
+  /** Selecting days and the edit bar: PDL, not while a suggestion is shown or computed. */
+  protected readonly editing = computed(
+    () => this.canEdit() && !this.shownSuggestion() && !this.generating(),
+  );
+  /** The suggestion's rule check, else the PDL's own "Regeln prüfen". */
+  protected readonly activeCheck = computed(
+    () => this.shownSuggestion()?.ruleCheck ?? this.check(),
+  );
+  /** Soll / Ist of the plan do not fit a suggestion (its Ist / Saldo come later): no balance columns. */
+  protected readonly extra = computed(() =>
+    this.planning() || this.shownSuggestion() ? [] : this.balanceColumns,
+  );
+  protected readonly scoreText = computed(() => {
+    const s = this.shownSuggestion();
+    return s ? scoreText(s.score) : '';
+  });
   protected readonly forbidden = computed(
     () => (this.months.error() as { status?: number })?.status === 403,
   );
@@ -128,12 +162,15 @@ export class PlanPage {
   });
   /** Grid rows and days: station and name filter, rule-check marks, problems of the last save. */
   private readonly grid = computed(() => {
-    const s = this.current();
+    const plan = this.current();
+    const sug = this.shownSuggestion();
+    const s = plan && sug ? withSuggestion(plan, sug) : plan;
     const query = this.nameQuery().trim();
     let rows = s ? scheduleRows(s, false, this.station()) : [];
     if (query) rows = rows.filter((r) => matchesName(r.name, query));
-    if (this.planning()) rows = rows.map((r) => ({ ...r, extra: undefined }));
-    const c = this.check();
+    if (sug) rows = markSuggested(rows, sug);
+    if (this.extra().length === 0) rows = rows.map((r) => ({ ...r, extra: undefined }));
+    const c = this.activeCheck();
     const marked = c
       ? markViolations(rows, this.plainDays(), c.violations)
       : { rows, days: this.plainDays() };
@@ -190,6 +227,8 @@ export class PlanPage {
   protected showMonth(month: string): void {
     this.month.set(month);
     this.localPlan.set(null);
+    this.suggestion.set(null);
+    this.generateError.set('');
     this.station.set(null);
     this.clearSelection();
     this.resetCheck();
@@ -232,6 +271,56 @@ export class PlanPage {
     this.clearSelection();
     if (this.check()) this.resetCheck();
     this.showNotice(`${person.name}: ${n} ${n === 1 ? 'Tag' : 'Tage'} gespeichert`);
+  }
+
+  // --- plan suggestion (M6 step 1)
+
+  /**
+   * "Plan vorschlagen": opens the month first if it has no plan (409 = someone did meanwhile, fine),
+   * then waits for the suggestion (up to ~30 s, the seconds are counted).
+   */
+  protected async generate(): Promise<void> {
+    const month = this.month();
+    if (!month || this.generating()) return;
+    this.clearSelection();
+    this.resetCheck();
+    this.generateError.set('');
+    this.generating.set(true);
+    this.seconds.set(0);
+    clearInterval(this.secondsTimer);
+    this.secondsTimer = setInterval(() => this.seconds.update((n) => n + 1), 1000);
+    const api = this.settings.apiUrl;
+    try {
+      if (this.noPlanYet()) {
+        await this.openMonth(month);
+        // keep showing the names until the new plan is loaded
+        const shown = this.current();
+        if (shown) this.localPlan.set(shown);
+        this.months.reload();
+      }
+      const result = await firstValueFrom(
+        this.http.post<Suggestion>(`${api}/schedules/${month}/generate`, null),
+      );
+      if (this.month() === month) this.suggestion.set(result);
+    } catch (error) {
+      if (this.month() === month) this.generateError.set(errorMessage(error));
+    } finally {
+      clearInterval(this.secondsTimer);
+      this.generating.set(false);
+    }
+  }
+
+  private async openMonth(month: string): Promise<void> {
+    try {
+      await firstValueFrom(this.http.post(`${this.settings.apiUrl}/schedules`, { month }));
+    } catch (error) {
+      if (!(error instanceof HttpErrorResponse && error.status === 409)) throw error;
+    }
+  }
+
+  /** "Verwerfen": back to the plan as it is (nothing was changed in it). */
+  protected discardSuggestion(): void {
+    this.suggestion.set(null);
   }
 
   // --- rule check (imported months)

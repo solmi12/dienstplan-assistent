@@ -10,6 +10,7 @@ import { entry, schedule, schedulePerson } from '../testing/test-schedule';
 import { shiftCode } from '../testing/test-shift-codes';
 import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
 import { violation } from '../testing/test-violations';
+import { generated, openSlot, suggestion } from '../testing/test-suggestion';
 import { PlanPage } from './plan-page';
 
 describe('PlanPage', () => {
@@ -590,9 +591,16 @@ describe('PlanPage', () => {
   it('greys out the days outside "Aktiv ab / bis": not selectable, a Shift range skips them', async () => {
     await load();
     pickMonth('2028-02');
-    http.expectOne((r) => r.url === `${api}/employees`).flush([
-      employee({ id: 'e2', name: 'Beispiel, Ben', activeFrom: '2028-02-10', activeUntil: '2028-02-20' }),
-    ]);
+    http
+      .expectOne((r) => r.url === `${api}/employees`)
+      .flush([
+        employee({
+          id: 'e2',
+          name: 'Beispiel, Ben',
+          activeFrom: '2028-02-10',
+          activeUntil: '2028-02-20',
+        }),
+      ]);
     await settle();
     expect(td(0, 8).classList).toContain('outside'); // 9.2.
     expect(td(0, 8).title).toBe('Nicht aktiv (aktiv ab 10.02.2028)');
@@ -606,5 +614,160 @@ describe('PlanPage', () => {
     http.expectOne((r) => r.url === `${api}/shift-codes`).flush(CODES);
     await settle();
     expect(bar()?.querySelector('h2')?.textContent).toBe('Beispiel, Ben: 1 Tag');
+  });
+
+  // --- plan suggestion (M6 step 1)
+
+  const generateUrl = (month: string) => `${api}/schedules/${month}/generate`;
+
+  it('suggests a plan: tinted shifts on top of the plan, open places, its rule check; nothing editable; Verwerfen', async () => {
+    await load();
+    button('Plan vorschlagen')!.click();
+    fixture.detectChanges();
+    expect(el().querySelector('.generating')?.textContent).toContain('dauert bis zu 30 s');
+    expect(button('Berechnet …')?.disabled).toBe(true);
+    expect(el().querySelector('button.sel-btn')).toBeNull(); // no editing while it runs
+    const req = http.expectOne({ method: 'POST', url: generateUrl('2026-12') });
+    req.flush(
+      suggestion({
+        score: { hard: 0, soft: 1 },
+        generated: [
+          generated({}),
+          generated({ employeeId: 'e2', date: '2026-12-05', code: 'N', category: 'NACHT' }),
+        ],
+        openSlots: [openSlot()],
+        ruleCheck: {
+          hardCount: 0,
+          softCount: 1,
+          violations: [
+            violation({
+              rule: 'IDEAL_STAFF',
+              strength: 'SOFT',
+              date: '2026-12-03',
+              message: 'Testtext weich',
+            }),
+          ],
+        },
+      }),
+    );
+    await settle();
+    expect(el().querySelector('.generating')).toBeNull();
+    const box = el().querySelector('.suggestion')!;
+    expect(box.querySelector('h2')?.textContent).toBe('Vorschlag für Dezember 2026');
+    expect(box.querySelector('.sug-score')?.textContent).toBe('keine harten Verstöße · 1 weicher');
+    expect([...box.querySelectorAll('.open-slots li')].map((li) => li.textContent?.trim())).toEqual(
+      ['Offen: Do 10.12. Früh, Fachkraft (AB)'],
+    );
+    expect(button('Übernehmen')).toBeUndefined(); // comes in step 2
+
+    expect(td(0, 2).textContent).toContain('S1');
+    expect(td(0, 2).classList).toContain('suggested');
+    expect(td(0, 2).classList).toContain('soft'); // the suggestion's rule check
+    expect(td(0, 0).classList).not.toContain('suggested'); // F6 from the plan
+    expect(td(0, 1).classList).toContain('locked'); // UR stays as it is
+    expect(td(1, 4).classList).toContain('suggested');
+    expect(el().querySelector('.legend')?.textContent).toContain('Vom Vorschlag');
+    expect(el().querySelector('.legend')?.textContent).not.toContain('Ausgewählt');
+    expect(el().querySelector('button.sel-btn')).toBeNull();
+    expect(el().querySelectorAll('app-month-grid thead th.num')).toHaveLength(0); // no old Soll / Ist
+    expect(checkButton()).toBeUndefined();
+    expect(el().querySelector('app-violation-list')?.textContent).toContain('Testtext weich');
+    expect(button('Neu vorschlagen')).toBeTruthy();
+
+    button('Verwerfen')!.click();
+    fixture.detectChanges();
+    expect(el().querySelector('.suggestion')).toBeNull();
+    expect(td(0, 2).textContent).not.toContain('S1');
+    expect(el().querySelector('td.suggested')).toBeNull();
+    expect(el().querySelector('button.sel-btn')).toBeTruthy();
+    expect(el().querySelectorAll('app-month-grid thead th.num')).toHaveLength(4);
+    expect(el().querySelector('app-violation-list')).toBeNull();
+  });
+
+  it('a month without a plan is opened first (409 = already open), then the suggestion is shown on it', async () => {
+    await load();
+    pickMonth('2028-02');
+    http.expectOne((r) => r.url === `${api}/employees`).flush(PEOPLE);
+    await settle();
+    button('Plan vorschlagen')!.click();
+    fixture.detectChanges();
+    const open = http.expectOne({ method: 'POST', url: `${api}/schedules` });
+    expect(open.request.body).toEqual({ month: '2028-02' });
+    open.flush(
+      { detail: 'Für Februar 2028 gibt es schon einen Plan' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    // the names stay while the new plan loads
+    expect(el().querySelectorAll('app-month-grid tbody tr')).toHaveLength(2);
+    http
+      .expectOne(`${api}/schedules`)
+      .flush([{ ...months[0], scheduleId: 's9', month: '2028-02', status: 'PLANNING' }, ...months]);
+    await settle();
+    http
+      .expectOne({ method: 'POST', url: generateUrl('2028-02') })
+      .flush(
+        suggestion({
+          month: '2028-02',
+          generated: [generated({ employeeId: 'e2', date: '2028-02-03' })],
+        }),
+      );
+    await settle();
+    http
+      .expectOne(`${api}/schedules/2028-02`)
+      .flush(
+        schedule({
+          scheduleId: 's9',
+          month: '2028-02',
+          status: 'PLANNING',
+          days: FEB,
+          people: [
+            schedulePerson({
+              employeeId: 'e2',
+              name: 'Beispiel, Ben',
+              balance: null,
+              entries: urlaub(['2028-02-01']),
+            }),
+            schedulePerson({ balance: null, entries: [] }),
+          ],
+        }),
+      );
+    await settle();
+    expect(el().querySelector('.suggestion h2')?.textContent).toBe('Vorschlag für Februar 2028');
+    expect(td(0, 0).textContent).toContain('UR'); // the PDL's Urlaub
+    expect(td(0, 0).classList).not.toContain('suggested');
+    expect(td(0, 2).classList).toContain('suggested');
+  });
+
+  it('shows why no suggestion came, and keeps the plan editable', async () => {
+    await load();
+    button('Plan vorschlagen')!.click();
+    http
+      .expectOne({ method: 'POST', url: generateUrl('2026-12') })
+      .flush({ detail: 'Testtext Planer' }, { status: 500, statusText: 'Error' });
+    await settle();
+    expect(el().querySelector('.check-error')?.textContent).toContain('Kein Vorschlag:');
+    expect(el().querySelector('.suggestion')).toBeNull();
+    expect(el().querySelector('button.sel-btn')).toBeTruthy();
+  });
+
+  it('forgets the suggestion when another month is chosen; the WBL never gets the button', async () => {
+    await load();
+    button('Plan vorschlagen')!.click();
+    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(suggestion());
+    await settle();
+    pickMonth('2026-11');
+    http.expectOne(`${api}/schedules/2026-11`).flush(schedule({ month: '2026-11', days: [] }));
+    await settle();
+    expect(el().querySelector('.suggestion')).toBeNull();
+    pickMonth('2026-12');
+    http.expectOne(`${api}/schedules/2026-12`).flush(schedule());
+    await settle();
+    expect(el().querySelector('.suggestion')).toBeNull();
+    expect(button('Plan vorschlagen')).toBeTruthy();
+
+    isPdl.set(false);
+    fixture.detectChanges();
+    expect(button('Plan vorschlagen')).toBeUndefined();
   });
 });

@@ -59,6 +59,7 @@
               [class.flag]="!!cell?.flag"
               [class.absent]="cell?.tone === 'absent'"
               [class.replacement]="cell?.tone === 'replacement'"
+              [class.suggested]="cell?.tone === 'suggested'"
               [class.locked]="!!cell?.locked"
               [class.hard]="cell?.problem?.strength === 'HARD'"
               [class.soft]="cell?.problem?.strength === 'SOFT'"
@@ -67,7 +68,12 @@
               [attr.title]="
                 cell?.problem
                   ? strengthWord(cell!.problem!) + ': ' + cell!.problem!.text
-                  : (cell?.flag ?? (out ? outsideText(r.active!, d.date) : cell?.locked ? 'Fest eingetragen' : null))
+                  : (cell?.flag ??
+                    (out
+                      ? outsideText(r.active!, d.date)
+                      : cell?.locked
+                        ? 'Fest eingetragen'
+                        : null))
               "
               (mouseenter)="showNote(where, cell?.problem)"
               (mouseleave)="hideNote()"
@@ -86,7 +92,9 @@
                     ': ' +
                     (cell?.code ?? 'leer') +
                     (cell?.locked ? ', fest eingetragen' : '') +
-                    (cell?.problem ? ', ' + strengthWord(cell!.problem!) + ': ' + cell!.problem!.text : '')
+                    (cell?.problem
+                      ? ', ' + strengthWord(cell!.problem!) + ': ' + cell!.problem!.text
+                      : '')
                   "
                   (click)="onSelectClick(r.id, d.date, $event)"
                   (keydown)="onSelectKey(r.id, d.date, $event)"
@@ -108,7 +116,9 @@
                     ': ' +
                     (cell!.code ?? 'leer') +
                     (cell!.locked ? ', fest eingetragen' : '') +
-                    (cell!.problem ? ', ' + strengthWord(cell!.problem!) + ': ' + cell!.problem!.text : '')
+                    (cell!.problem
+                      ? ', ' + strengthWord(cell!.problem!) + ': ' + cell!.problem!.text
+                      : '')
                   "
                   (click)="pick.emit({ rowId: r.id, date: d.date })"
                 >
@@ -127,6 +137,7 @@
                     ': ' +
                     (cell!.code ?? 'leer') +
                     (cell!.locked ? ', fest eingetragen' : '') +
+                    (cell!.tone === 'suggested' ? ', vom Vorschlag' : '') +
                     ', ' +
                     strengthWord(p) +
                     ': ' +
@@ -149,6 +160,9 @@
                 }
                 @if (cell?.locked) {
                   <span class="sr-only">fest eingetragen</span>
+                }
+                @if (cell?.tone === 'suggested') {
+                  <span class="sr-only">vom Vorschlag</span>
                 }
                 @if (out) {
                   <span class="sr-only">{{ outsideText(r.active!, d.date) }}</span>
