@@ -20,7 +20,8 @@ export type Action =
   | 'KEEP'
   | 'DEFINE'
   | 'CREATE_STATION'
-  | 'IGNORE';
+  | 'IGNORE'
+  | 'KEEP_APP';
 
 export interface ActionOption {
   action: Action;
@@ -64,6 +65,10 @@ export const ACTIONS: Record<QuestionType, ActionOption[]> = {
     { action: 'ACTIVATE', label: 'Wieder aktivieren' },
     { action: 'IGNORE', label: 'Ignorieren' },
   ],
+  ENTRY_CONFLICT: [
+    { action: 'KEEP_APP', label: 'Eintrag der App behalten (empfohlen)' },
+    { action: 'TAKE_FILE', label: 'Aus der Datei übernehmen' },
+  ],
 };
 
 /** The PDL's answer while it is being filled in. Only the fields of the chosen action are sent. */
@@ -89,10 +94,13 @@ export interface AnswerDraft {
 /** One answer as the backend expects it. */
 export type ImportAnswer = { questionId: string; action: Action } & Record<string, unknown>;
 
-/** Empty draft. Nothing is chosen for the PDL, except the only candidate of a similar person. */
+/**
+ * Empty draft. Nothing is chosen for the PDL, except the only candidate of a similar person and
+ * "Eintrag der App behalten" for a conflict with an app entry (the PDL entered it on purpose).
+ */
 export function emptyDraft(q: ImportQuestion): AnswerDraft {
   return {
-    action: null,
+    action: q.type === 'ENTRY_CONFLICT' ? 'KEEP_APP' : null,
     group: null,
     homeStationCode: null,
     employeeId: q.candidates?.length === 1 ? q.candidates[0].employeeId : null,
@@ -141,10 +149,31 @@ const personKey = (row: number | null) => `person:${row}`;
 /**
  * A contract question is not shown when the PDL skips that person: the backend ignores it then,
  * but still wants one answer per question, so LATER / KEEP is sent.
+ * A conflict with an app entry is shown only while it concerns the employee the person ends up as
+ * (see conflictApplies); the backend needs no answer for the others.
  */
 export function isHidden(q: ImportQuestion, drafts: Drafts): boolean {
+  if (q.type === 'ENTRY_CONFLICT') return !conflictApplies(q, drafts);
   if (q.type !== 'CONTRACT_MISSING' && q.type !== 'CONTRACT_CHANGED') return false;
   return drafts[personKey(q.row)]?.action === 'SKIP';
+}
+
+/**
+ * Does the conflict concern the employee the file's person becomes? Known person (no person question):
+ * yes. Similar person: only when matched to this candidate (and not "not activated" = skipped).
+ * Inactive person: only when re-activated. Skipped, created new or not decided yet: no.
+ */
+export function conflictApplies(q: ImportQuestion, drafts: Drafts): boolean {
+  const person = drafts[personKey(q.row)];
+  if (!person) return true;
+  switch (person.action) {
+    case 'MATCH':
+      return person.employeeId === q.conflict?.employeeId && person.activate !== false;
+    case 'ACTIVATE':
+      return true;
+    default:
+      return false;
+  }
 }
 
 /** MATCH must say which contract counts only when the backend found that they differ. */
@@ -268,6 +297,7 @@ export function toAnswers(preview: ImportPreview, drafts: Drafts): ImportAnswer[
   for (const q of preview.questions) {
     if (q.type === 'MONTH_MISSING') continue;
     const d = drafts[q.id];
+    if (q.type === 'ENTRY_CONFLICT' && isHidden(q, drafts)) continue; // not this person's employee
     if (isHidden(q, drafts)) {
       answers.push({ questionId: q.id, action: q.type === 'CONTRACT_MISSING' ? 'LATER' : 'KEEP' });
       continue;
@@ -333,9 +363,21 @@ export interface ImportResult {
     cells: { cell: string; code: string; name: string }[];
   };
   ruleCheck: RuleCheckResult;
+  /** File cells not taken because the PDL's entry in the app stays (KEEP_APP). */
+  keptAppEntries?: KeptAppEntry[];
   /**
    * "Kann nur" / "lieber" rows this import wrote or changed (learned over all saved months; confirmed
    * rows are never touched). The PDL confirms them on the staff page.
    */
   preferenceSuggestions?: PreferenceSuggestion[];
+}
+
+/** A file cell that was not taken: the app entry stays. */
+export interface KeptAppEntry {
+  cell: string;
+  /** the person as written in the file */
+  name: string;
+  date: string;
+  appCode: string;
+  fileCode: string;
 }

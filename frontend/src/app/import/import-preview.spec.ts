@@ -29,10 +29,12 @@ describe('import preview helpers', () => {
       question({ id: 'person:6', type: 'NEW_PERSON' }),
       question({ id: 'month', type: 'MONTH_MISSING' }),
       question({ id: 'x', type: 'SOMETHING_NEW' as never }),
+      question({ id: 'entry:6:2026-12-01:e1', type: 'ENTRY_CONFLICT' }),
     ]);
     expect(groups.map((g) => g.title)).toEqual([
       'Monat',
       'Personen',
+      'Einträge in der App',
       'Schichtcodes und Stationen',
       'Weitere Fragen',
     ]);

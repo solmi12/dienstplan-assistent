@@ -2,6 +2,7 @@ import { TEST_BUILDINGS } from '../testing/test-employees';
 import { candidate, importedPerson, preview, question } from '../testing/test-import';
 import {
   Drafts,
+  conflictApplies,
   draftsFor,
   hoursForBackend,
   isHidden,
@@ -214,5 +215,88 @@ describe('import answers', () => {
     });
     expect(marksHint(person)).toBe('AB 2×, NB 1×');
     expect(marksHint(undefined)).toBe('');
+  });
+
+  // --- ENTRY_CONFLICT: file cell vs. an entry the PDL made in the app
+
+  const conflict = (row: number, employeeId: string, date = '2027-02-03') =>
+    question({
+      id: `entry:${row}:${date}:${employeeId}`,
+      type: 'ENTRY_CONFLICT',
+      row,
+      name: 'Muster, Anna',
+      code: 'F6',
+      cells: ['E6'],
+      conflict: {
+        employeeId,
+        employeeName: 'Muster, Anna',
+        date,
+        appCode: 'UR',
+        appLabel: 'Urlaub',
+        fileCode: 'F6',
+        recommended: 'KEEP_APP',
+      },
+    });
+
+  it('keeps the app entry unless the PDL takes the file (KEEP_APP preselected)', () => {
+    const known = conflict(6, 'e1');
+    const plain = setup([known]);
+    expect(plain.drafts[known.id].action).toBe('KEEP_APP');
+    expect(plain.errors).toEqual({});
+    expect(toAnswers(plain.p, plain.drafts)).toEqual([
+      { questionId: known.id, action: 'KEEP_APP' },
+    ]);
+    const take = setup([known], (d) => (d[known.id].action = 'TAKE_FILE'));
+    expect(toAnswers(take.p, take.drafts)).toEqual([{ questionId: known.id, action: 'TAKE_FILE' }]);
+  });
+
+  it("asks a similar person's conflicts only for the matched candidate, and sends no answer for the others", () => {
+    const two = question({
+      id: 'person:9',
+      type: 'SIMILAR_PERSON',
+      row: 9,
+      candidates: [
+        candidate({ employeeId: 'e1' }),
+        candidate({ employeeId: 'e2', name: 'Muster, Anja' }),
+      ],
+    });
+    const ofE1 = conflict(9, 'e1');
+    const ofE2 = conflict(9, 'e2', '2027-02-04');
+    const qs = [two, ofE1, ofE2];
+
+    const open = setup(qs); // not decided yet: no conflict is shown
+    expect([isHidden(ofE1, open.drafts), isHidden(ofE2, open.drafts)]).toEqual([true, true]);
+
+    const matched = setup(qs, (d) =>
+      Object.assign(d['person:9'], { action: 'MATCH', employeeId: 'e2' }),
+    );
+    expect(conflictApplies(ofE1, matched.drafts)).toBe(false);
+    expect(conflictApplies(ofE2, matched.drafts)).toBe(true);
+    expect(matched.errors).toEqual({});
+    expect(toAnswers(matched.p, matched.drafts)).toEqual([
+      { questionId: 'person:9', action: 'MATCH', employeeId: 'e2' },
+      { questionId: ofE2.id, action: 'KEEP_APP' },
+    ]);
+
+    for (const action of ['CREATE', 'SKIP'] as const) {
+      const other = setup(qs, (d) => (d['person:9'].action = action));
+      expect(toAnswers(other.p, other.drafts).map((a) => a.questionId)).toEqual(['person:9']);
+    }
+  });
+
+  it('drops the conflicts of an inactive candidate the PDL does not activate', () => {
+    const inactive = similar(candidate({ employeeId: 'e1', active: false }));
+    const c = conflict(9, 'e1');
+    const no = setup([inactive, c], (d) =>
+      Object.assign(d['person:9'], { action: 'MATCH', activate: false }),
+    );
+    expect(isHidden(c, no.drafts)).toBe(true);
+    const yes = setup([inactive, c], (d) =>
+      Object.assign(d['person:9'], { action: 'MATCH', activate: true }),
+    );
+    expect(isHidden(c, yes.drafts)).toBe(false);
+    const inactivePerson = question({ id: 'person:9', type: 'INACTIVE_PERSON', row: 9 });
+    const back = setup([inactivePerson, c], (d) => (d['person:9'].action = 'ACTIVATE'));
+    expect(isHidden(c, back.drafts)).toBe(false);
   });
 });

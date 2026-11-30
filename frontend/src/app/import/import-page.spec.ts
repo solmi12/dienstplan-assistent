@@ -526,4 +526,123 @@ describe('ImportPage', () => {
       expect(el().textContent).toContain('Andere Datei');
     });
   });
+
+  describe('entries the PDL made in the app (ENTRY_CONFLICT)', () => {
+    const similar = question({
+      id: 'person:9',
+      type: 'SIMILAR_PERSON',
+      row: 9,
+      name: 'Muster, Ana',
+      text: 'Muster, Ana: ähnlich wie Muster, Anna oder Muster, Anja.',
+      candidates: [
+        candidate({ employeeId: 'e1', name: 'Muster, Anna' }),
+        candidate({ employeeId: 'e2', name: 'Muster, Anja' }),
+      ],
+    });
+    const conflict = (employeeId: string, name: string, date: string, cell: string) =>
+      question({
+        id: `entry:9:${date}:${employeeId}`,
+        type: 'ENTRY_CONFLICT',
+        row: 9,
+        name: 'Muster, Ana',
+        text: `${name} am ${date}: in der App UR (Urlaub), in der Datei F6. Was soll gelten?`,
+        code: 'F6',
+        cells: [cell],
+        conflict: {
+          employeeId,
+          employeeName: name,
+          date,
+          appCode: 'UR',
+          appLabel: 'Urlaub',
+          fileCode: 'F6',
+          recommended: 'KEEP_APP',
+        },
+      });
+    const questions = [
+      similar,
+      conflict('e1', 'Muster, Anna', '2026-12-03', 'E9'),
+      conflict('e1', 'Muster, Anna', '2026-12-04', 'F9'),
+      conflict('e2', 'Muster, Anja', '2026-12-05', 'G9'),
+    ];
+    const cards = () => [...el().querySelectorAll('.question')] as HTMLElement[];
+    const option = (card: HTMLElement, label: string) =>
+      [...card.querySelectorAll('.option')]
+        .find((o) => o.textContent?.includes(label))!
+        .querySelector('input') as HTMLInputElement;
+
+    it('shows the conflicts of the matched candidate only, keeps the app entry by default, reports what stayed', async () => {
+      pick(xlsx());
+      await answer(
+        preview({
+          questions,
+          people: [
+            importedPerson({ row: 9, name: 'Muster, Ana', match: 'SIMILAR', employeeId: null }),
+          ],
+        }),
+      );
+      expect(cards()).toHaveLength(1); // who the person is comes first
+      expect(el().textContent).not.toContain('Einträge in der App');
+
+      option(cards()[0], 'Ist diese Person').click();
+      fixture.detectChanges();
+      option(cards()[0], 'Muster, Anna').click();
+      fixture.detectChanges();
+      expect(el().textContent).toContain('Einträge in der App');
+      expect(cards().map((c) => c.dataset['type'])).toEqual([
+        'SIMILAR_PERSON',
+        'ENTRY_CONFLICT',
+        'ENTRY_CONFLICT',
+      ]);
+      expect(option(cards()[1], 'UR (Urlaub) behalten').checked).toBe(true);
+      expect(el().querySelector('.send')?.textContent).toContain('3 von 3');
+      option(cards()[2], 'F6 aus der Datei').click(); // 4.12.: the file wins
+      fixture.detectChanges();
+
+      const importButton = [...el().querySelectorAll('.send button')].find((b) =>
+        b.textContent?.includes('Importieren'),
+      ) as HTMLButtonElement;
+      importButton.click();
+      const req = httpMock.expectOne(importUrl);
+      const part = (req.request.body as FormData).get('answers') as Blob;
+      expect(JSON.parse(await part.text())).toEqual({
+        answers: [
+          { questionId: 'person:9', action: 'MATCH', employeeId: 'e1' },
+          { questionId: 'entry:9:2026-12-03:e1', action: 'KEEP_APP' },
+          { questionId: 'entry:9:2026-12-04:e1', action: 'TAKE_FILE' },
+        ],
+      });
+      req.flush({
+        scheduleId: 's1',
+        month: '2026-12',
+        created: { employees: [], stations: [], codes: [] },
+        skipped: { people: [], cells: [] },
+        keptAppEntries: [
+          { cell: 'E9', name: 'Muster, Ana', date: '2026-12-03', appCode: 'UR', fileCode: 'F6' },
+        ],
+        preferenceSuggestions: [],
+        ruleCheck: { hardCount: 0, softCount: 0, violations: [] },
+      });
+      await settle();
+      const kept = el().querySelector('app-import-result .kept')!;
+      expect(kept.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'E9 Muster, Ana, 03.12.: UR statt F6',
+      );
+    });
+
+    it('asks no conflict when the person is skipped', async () => {
+      pick(xlsx());
+      await answer(
+        preview({
+          questions,
+          people: [
+            importedPerson({ row: 9, name: 'Muster, Ana', match: 'SIMILAR', employeeId: null }),
+          ],
+        }),
+      );
+      option(cards()[0], 'Nicht übernehmen').click();
+      fixture.detectChanges();
+      expect(cards()).toHaveLength(1);
+      expect(el().querySelector('.send')?.textContent).toContain('1 von 1');
+    });
+  });
 });

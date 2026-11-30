@@ -65,7 +65,8 @@ export type QuestionType =
   | 'CONTRACT_CHANGED'
   | 'UNKNOWN_CODE'
   | 'UNKNOWN_MARK'
-  | 'INACTIVE_STATION';
+  | 'INACTIVE_STATION'
+  | 'ENTRY_CONFLICT';
 
 /** Something the PDL must decide. Only the fields of its type are set, the others are null. */
 export interface ImportQuestion {
@@ -82,6 +83,26 @@ export interface ImportQuestion {
   currentContract: Contract | null;
   code: string | null;
   cells: string[] | null;
+  /** ENTRY_CONFLICT only */
+  conflict?: EntryConflict | null;
+}
+
+/**
+ * ENTRY_CONFLICT: the file's cell differs from an entry the PDL made in the app (e.g. Urlaub) for that
+ * employee and day. For a similar person there is one per candidate; only the matched one counts.
+ */
+export interface EntryConflict {
+  employeeId: string;
+  employeeName: string;
+  /** "2027-02-03" */
+  date: string;
+  /** what the PDL entered in the app, e.g. "UR" / "Urlaub" */
+  appCode: string;
+  appLabel: string;
+  /** the file's code, e.g. "F6" */
+  fileCode: string;
+  /** always KEEP_APP */
+  recommended: string;
 }
 
 export interface Candidate {
@@ -104,6 +125,7 @@ const GROUPS: { title: string; types: QuestionType[] }[] = [
   { title: 'Monat', types: ['MONTH_MISSING', 'MONTH_EXISTS'] },
   { title: 'Personen', types: ['NEW_PERSON', 'SIMILAR_PERSON', 'INACTIVE_PERSON'] },
   { title: 'Verträge', types: ['CONTRACT_MISSING', 'CONTRACT_CHANGED'] },
+  { title: 'Einträge in der App', types: ['ENTRY_CONFLICT'] },
   {
     title: 'Schichtcodes und Stationen',
     types: ['UNKNOWN_CODE', 'UNKNOWN_MARK', 'INACTIVE_STATION'],

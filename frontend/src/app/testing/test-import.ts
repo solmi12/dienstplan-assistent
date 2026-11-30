@@ -37,6 +37,7 @@ export function question(
     currentContract: null,
     code: null,
     cells: null,
+    conflict: null,
     ...overrides,
   };
 }

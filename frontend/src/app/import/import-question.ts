@@ -45,7 +45,16 @@ export class ImportQuestionCard {
   protected readonly categories = CATEGORIES;
   protected readonly contractLabel = contractLabel;
 
-  protected readonly options = computed(() => ACTIONS[this.question().type] ?? []);
+  protected readonly options = computed(() => {
+    const q = this.question();
+    const c = q.conflict;
+    if (q.type !== 'ENTRY_CONFLICT' || !c) return ACTIONS[q.type] ?? [];
+    // name the codes: "UR (Urlaub) behalten" / "F6 aus der Datei übernehmen"
+    return [
+      { action: 'KEEP_APP' as const, label: `${c.appCode} (${c.appLabel}) behalten – empfohlen` },
+      { action: 'TAKE_FILE' as const, label: `${c.fileCode} aus der Datei übernehmen` },
+    ];
+  });
   protected readonly marks = computed(() => marksHint(this.person()));
   protected readonly askActivate = computed(() =>
     needsActivateChoice(this.question(), this.draft()),

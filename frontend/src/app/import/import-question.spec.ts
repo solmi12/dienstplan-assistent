@@ -63,4 +63,34 @@ describe('ImportQuestionCard', () => {
     category.dispatchEvent(new Event('change'));
     expect(emitted.at(-1)?.code).toMatchObject({ category: 'ABWESEND', blocksDay: true });
   });
+
+  it('names the codes of a conflict with an app entry; keeping the app entry is preselected', () => {
+    const q = question({
+      id: 'entry:9:2027-02-03:e1',
+      type: 'ENTRY_CONFLICT',
+      row: 9,
+      text: 'Muster, Anna am Mi 03.02.: in der App UR (Urlaub), in der Datei F6. Was soll gelten?',
+      code: 'F6',
+      cells: ['E9'],
+      conflict: {
+        employeeId: 'e1',
+        employeeName: 'Muster, Anna',
+        date: '2027-02-03',
+        appCode: 'UR',
+        appLabel: 'Urlaub',
+        fileCode: 'F6',
+        recommended: 'KEEP_APP',
+      },
+    });
+    render(q);
+    const options = [...el().querySelectorAll('.option')];
+    expect(options.map((o) => o.textContent?.trim())).toEqual([
+      'UR (Urlaub) behalten – empfohlen',
+      'F6 aus der Datei übernehmen',
+    ]);
+    expect((options[0].querySelector('input') as HTMLInputElement).checked).toBe(true);
+    expect(el().textContent).toContain('E9');
+    (options[1].querySelector('input') as HTMLInputElement).click();
+    expect(emitted.at(-1)?.action).toBe('TAKE_FILE');
+  });
 });

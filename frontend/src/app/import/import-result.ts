@@ -58,6 +58,24 @@ import { monthLabel } from './import-preview';
       </section>
     }
 
+    @if (kept().length) {
+      <section class="block rise-in">
+        <h2>Einträge der App behalten</h2>
+        <p>
+          Hier gilt weiter, was in der App eingetragen war; der Code aus der Datei wurde nicht
+          übernommen.
+        </p>
+        <ul class="cells kept">
+          @for (k of kept(); track k.cell + k.date) {
+            <li>
+              <span class="cell">{{ k.cell }}</span> {{ k.name }}, {{ day(k.date) }}:
+              <strong>{{ k.appCode }}</strong> statt {{ k.fileCode }}
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
     @if (suggestions().length) {
       <section class="block rise-in">
         <h2>„Kann nur“ und „lieber“ – Vorschläge</h2>
@@ -91,6 +109,11 @@ export class ImportResultView {
   readonly again = output<void>();
 
   protected readonly suggestions = computed(() => this.result().preferenceSuggestions ?? []);
+  protected readonly kept = computed(() => this.result().keptAppEntries ?? []);
+  /** "2027-02-03" -> "03.02." */
+  protected day(date: string): string {
+    return `${date.slice(8, 10)}.${date.slice(5, 7)}.`;
+  }
   protected readonly label = preferenceLabel;
   protected readonly month = computed(() => monthLabel(this.result().month));
   protected readonly skippedPeople = computed(() =>
