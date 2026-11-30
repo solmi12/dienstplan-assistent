@@ -11,6 +11,7 @@
             [class.holiday]="d.holiday"
             [class.hard]="d.problem?.strength === 'HARD'"
             [class.soft]="d.problem?.strength === 'SOFT'"
+            [class.ask]="d.problem?.strength === 'ASK'"
             [attr.title]="
               d.problem
                 ? strengthWord(d.problem) + ': ' + d.problem.text
@@ -63,6 +64,7 @@
               [class.locked]="!!cell?.locked"
               [class.hard]="cell?.problem?.strength === 'HARD'"
               [class.soft]="cell?.problem?.strength === 'SOFT'"
+              [class.ask]="cell?.problem?.strength === 'ASK'"
               [class.picked]="isSelected(r.id, d.date)"
               [class.in-selection]="inSelection(r.id, d.date)"
               [attr.title]="

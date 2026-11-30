@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { formatDate } from '../employees/employee';
-import { Names, RuleCheckResult, groupViolations } from './violations';
+import { Names, RuleCheckResult, countKinds, groupViolations } from './violations';
 
 /**
  * Rule-check result, usable also with hundreds of violations: one block per rule (with counts), inside
@@ -24,6 +24,8 @@ export class ViolationList {
     groupViolations(this.result().violations, this.names()),
   );
   protected readonly date = formatDate;
+  /** hard without the questions, questions, soft */
+  protected readonly kinds = computed(() => countKinds(this.result().violations));
 
   /** Rules with only a few lines are open from the start. */
   protected readonly openUpTo = 5;

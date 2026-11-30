@@ -56,7 +56,9 @@
     @if (done().length) {
       <p class="note">
         Zusammen {{ totals().employees }} neue Personen · {{ totals().hard }} harte und
-        {{ totals().soft }} weiche Regelverstöße.
+        {{ totals().soft }} weiche Regelverstöße{{
+          totals().ask ? ' · ' + totals().ask + ' zu bestätigen' : ''
+        }}.
       </p>
     }
     <div class="table-scroll">
@@ -86,8 +88,10 @@
                   {{ r.skipped.people.length }} Pers. · {{ r.skipped.cells.length }} Zellen
                 </td>
                 <td class="num">
-                  <span class="hard">{{ r.ruleCheck.hardCount }} hart</span> ·
-                  {{ r.ruleCheck.softCount }} weich
+                  <span class="hard">{{ kinds(i).hard }} hart</span> · {{ kinds(i).soft }} weich
+                  @if (kinds(i).ask) {
+                    · {{ kinds(i).ask }} zu bestätigen
+                  }
                 </td>
               } @else {
                 <td class="num">–</td>

@@ -25,6 +25,10 @@
   &.soft {
     background: var(--c-accent-soft);
   }
+  &.ask {
+    background: var(--c-primary-soft);
+    color: var(--c-primary-strong);
+  }
 }
 .rules {
   display: grid;
@@ -37,6 +41,11 @@
   background: var(--c-surface);
   &.hard {
     border-left-color: var(--c-danger);
+  }
+  /* questions to confirm ("Gruppe fehlt", "kann nur" not confirmed): not red */
+  &.ask {
+    border-left-color: var(--c-primary);
+    border-left-style: dashed;
   }
   > summary {
     display: flex;

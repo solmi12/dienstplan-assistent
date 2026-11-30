@@ -55,7 +55,11 @@ export class MonthGrid {
   }
 
   protected strengthWord(p: CellProblem): string {
-    return p.strength === 'HARD' ? 'Harter Verstoß' : 'Weicher Verstoß';
+    return p.strength === 'HARD'
+      ? 'Harter Verstoß'
+      : p.strength === 'ASK'
+        ? 'Zu bestätigen'
+        : 'Weicher Verstoß';
   }
 
   protected readonly isOutside = isOutside;

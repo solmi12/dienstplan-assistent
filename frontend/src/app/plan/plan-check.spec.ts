@@ -2,7 +2,7 @@ import { TEST_BUILDINGS } from '../testing/test-employees';
 import { entry, schedule, schedulePerson } from '../testing/test-schedule';
 import { violation } from '../testing/test-violations';
 import { GridRow, monthDays } from './month-grid-model';
-import { checkRequest, countText, markViolations, problemOf } from './plan-check';
+import { checkRequest, countText, markViolations, problemOf, resultText } from './plan-check';
 
 describe('checkRequest', () => {
   it('checks the whole month with every saved entry, station code turned into its id', () => {
@@ -38,11 +38,24 @@ describe('problemOf', () => {
     expect(
       problemOf([
         violation({ strength: 'SOFT', message: 'Testtext A' }),
-        violation({ strength: 'HARD', message: 'Testtext B', hint: 'Testfrage?' }),
+        violation({
+          rule: 'REST_TIME',
+          strength: 'HARD',
+          message: 'Testtext B',
+          hint: 'Testfrage?',
+        }),
         violation({ strength: 'SOFT', message: 'Testtext A' }),
       ]),
     ).toEqual({ strength: 'HARD', text: 'Testtext A · Testtext B – Testfrage?' });
     expect(problemOf([violation({ strength: 'SOFT' })])?.strength).toBe('SOFT');
+  });
+
+  it('is a question (ASK) for "Gruppe fehlt" or an unconfirmed "kann nur" when nothing is really hard', () => {
+    const ask = violation({ rule: 'CAN_ONLY', hint: 'Bitte bestätigen: Kann Anna auch Spät?' });
+    expect(problemOf([violation({ strength: 'SOFT' }), ask])?.strength).toBe('ASK');
+    expect(problemOf([violation({})])?.strength).toBe('ASK'); // GROUP_MISSING
+    expect(problemOf([ask, violation({ rule: 'REST_TIME' })])?.strength).toBe('HARD');
+    expect(problemOf([violation({ rule: 'CAN_ONLY', hint: null })])?.strength).toBe('HARD'); // confirmed
   });
 });
 
@@ -56,9 +69,14 @@ describe('markViolations', () => {
 
   it('puts person violations on their cell, also on an empty one; shift violations on the day head', () => {
     const out = markViolations([row], days, [
-      violation({ date: '2026-12-01', message: 'Testtext Zelle' }),
+      violation({ rule: 'REST_TIME', date: '2026-12-01', message: 'Testtext Zelle' }),
       violation({ date: '2026-12-05', strength: 'SOFT', message: 'Testtext leer' }),
-      violation({ date: '2026-12-07', employeeId: null, buildingId: 'b1', message: 'Testtext Tag' }),
+      violation({
+        date: '2026-12-07',
+        employeeId: null,
+        buildingId: 'b1',
+        message: 'Testtext Tag',
+      }),
       violation({ date: '2026-12-01', employeeId: 'e9', message: 'Andere Person' }),
     ]);
     const cells = out.rows[0].cells;
@@ -87,19 +105,38 @@ describe('countText', () => {
     expect(countText(0, 2)).toBe('2 Verstöße: 2 weich');
   });
 
-describe('markViolations on a day outside "Aktiv ab / bis"', () => {
-  it('marks the cell hard and keeps the active range of the row', () => {
-    const row: GridRow = {
-      id: 'e1',
-      name: 'Muster, Anna',
-      cells: new Map([['2026-12-20', { code: 'F6', marks: ['AB'] }]]),
-      active: { from: '2026-01-01', until: '2026-12-15' },
-    };
-    const out = markViolations([row], monthDays('2026-12', []), [
-      violation({ rule: 'ACTIVE_DATES', date: '2026-12-20', message: 'Testtext außerhalb' }),
-    ]);
-    expect(out.rows[0].active).toEqual({ from: '2026-01-01', until: '2026-12-15' });
-    expect(out.rows[0].cells.get('2026-12-20')?.problem).toEqual({ strength: 'HARD', text: 'Testtext außerhalb' });
+  describe('markViolations on a day outside "Aktiv ab / bis"', () => {
+    it('marks the cell hard and keeps the active range of the row', () => {
+      const row: GridRow = {
+        id: 'e1',
+        name: 'Muster, Anna',
+        cells: new Map([['2026-12-20', { code: 'F6', marks: ['AB'] }]]),
+        active: { from: '2026-01-01', until: '2026-12-15' },
+      };
+      const out = markViolations([row], monthDays('2026-12', []), [
+        violation({ rule: 'ACTIVE_DATES', date: '2026-12-20', message: 'Testtext außerhalb' }),
+      ]);
+      expect(out.rows[0].active).toEqual({ from: '2026-01-01', until: '2026-12-15' });
+      expect(out.rows[0].cells.get('2026-12-20')?.problem).toEqual({
+        strength: 'HARD',
+        text: 'Testtext außerhalb',
+      });
+    });
   });
-});
+
+  describe('countText / resultText', () => {
+    it('names the questions to confirm apart from the real errors', () => {
+      expect(countText(2, 1)).toBe('3 Verstöße: 2 hart, 1 weich');
+      expect(countText(0, 2, 3)).toBe('2 Verstöße: 2 weich · 3 zu bestätigen');
+      expect(countText(0, 0, 1)).toBe('Keine Verstöße · 1 zu bestätigen');
+      expect(countText(0, 0)).toBe('Keine Verstöße – der Plan hält alle aktiven Regeln ein.');
+      expect(
+        resultText([
+          violation({}),
+          violation({ rule: 'REST_TIME' }),
+          violation({ rule: 'IDEAL_STAFF', strength: 'SOFT' }),
+        ]),
+      ).toBe('2 Verstöße: 1 hart, 1 weich · 1 zu bestätigen');
+    });
+  });
 });

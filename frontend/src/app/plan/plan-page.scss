@@ -145,6 +145,10 @@ h1 {
   border-radius: 3px;
   border: 1px solid var(--c-border);
   background: var(--c-surface);
+  &.ask {
+    background: var(--c-primary-soft);
+    border: 2px dashed var(--c-primary);
+  }
   &.suggested {
     background: color-mix(in srgb, var(--c-accent) 14%, var(--c-surface));
   }

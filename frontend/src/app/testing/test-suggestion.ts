@@ -29,7 +29,7 @@ export function suggestion(o: Partial<Suggestion> = {}): Suggestion {
     suggestionId: 'sug1',
     month: '2026-12',
     status: 'SUGGESTION',
-    score: { hard: 0, soft: 0 },
+    score: { hard: 0, ask: 0, soft: 0 },
     generated: [generated()],
     openSlots: [],
     ruleCheck: { hardCount: 0, softCount: 0, violations: [] },

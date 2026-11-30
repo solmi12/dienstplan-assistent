@@ -1,5 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { countKinds } from '../rulecheck/violations';
 import {
   QueueItem,
   duplicateMonths,
@@ -40,10 +41,19 @@ export class ImportQueueView {
     const sum = (f: (i: QueueItem) => number) => done.reduce((n, i) => n + f(i), 0);
     return {
       employees: sum((i) => i.result!.created.employees.length),
-      hard: sum((i) => i.result!.ruleCheck.hardCount),
-      soft: sum((i) => i.result!.ruleCheck.softCount),
+      // questions to confirm ("Gruppe fehlt", "kann nur" not confirmed) are not counted as hard
+      hard: sum((i) => this.kinds(i).hard),
+      ask: sum((i) => this.kinds(i).ask),
+      soft: sum((i) => this.kinds(i).soft),
     };
   });
+
+  /** Per imported month: hard errors without the questions to confirm, and the questions. */
+  protected kinds(item: QueueItem): { hard: number; ask: number; soft: number } {
+    const r = item.result!.ruleCheck;
+    const ask = countKinds(r.violations).ask;
+    return { hard: r.hardCount - ask, ask, soft: r.softCount };
+  }
 
   protected setMonth(item: QueueItem, event: Event): void {
     this.monthChange.emit({ key: item.key, month: (event.target as HTMLInputElement).value });

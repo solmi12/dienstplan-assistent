@@ -30,7 +30,8 @@ export interface Suggestion {
   suggestionId: string;
   month: string;
   status: 'SUGGESTION';
-  score: { hard: number; soft: number };
+  /** hard = real hard errors, ask = questions to confirm ("kann nur" not confirmed, "Gruppe fehlt"), soft */
+  score: { hard: number; ask: number; soft: number };
   generated: GeneratedEntry[];
   openSlots: OpenSlot[];
   ruleCheck: RuleCheckResult;
@@ -83,13 +84,14 @@ export function openSlotText(slot: OpenSlot): string {
   return `${shortDate(slot.date)} ${SHIFTS[slot.shift] ?? slot.shift}, ${group}${station}`;
 }
 
-/** "keine harten Verstöße · 4 weiche" */
-export function scoreText(score: { hard: number; soft: number }): string {
-  const hard =
+/** "2 harte Verstöße · 3 zu bestätigen · 4 weiche"; parts that are 0 are left out, except the hard one. */
+export function scoreText(score: { hard: number; ask?: number; soft: number }): string {
+  const parts = [
     score.hard === 0
       ? 'keine harten Verstöße'
-      : `${score.hard} ${score.hard === 1 ? 'harter Verstoß' : 'harte Verstöße'}`;
-  const soft =
-    score.soft === 0 ? 'keine weichen' : `${score.soft} ${score.soft === 1 ? 'weicher' : 'weiche'}`;
-  return `${hard} · ${soft}`;
+      : `${score.hard} ${score.hard === 1 ? 'harter Verstoß' : 'harte Verstöße'}`,
+  ];
+  if (score.ask) parts.push(`${score.ask} zu bestätigen`);
+  if (score.soft) parts.push(`${score.soft} ${score.soft === 1 ? 'weicher' : 'weiche'}`);
+  return parts.join(' · ');
 }

@@ -37,8 +37,11 @@ describe('plan suggestion', () => {
         openSlot({ stationCode: null, buildingId: null, shift: 'NACHT', group: 'HELFER' }),
       ),
     ).toBe('Do 10.12. Nacht, Helfer');
-    expect(scoreText({ hard: 0, soft: 0 })).toBe('keine harten Verstöße · keine weichen');
-    expect(scoreText({ hard: 1, soft: 1 })).toBe('1 harter Verstoß · 1 weicher');
-    expect(scoreText({ hard: 2, soft: 4 })).toBe('2 harte Verstöße · 4 weiche');
+    expect(scoreText({ hard: 0, ask: 0, soft: 0 })).toBe('keine harten Verstöße');
+    expect(scoreText({ hard: 1, ask: 0, soft: 1 })).toBe('1 harter Verstoß · 1 weicher');
+    expect(scoreText({ hard: 2, ask: 3, soft: 4 })).toBe(
+      '2 harte Verstöße · 3 zu bestätigen · 4 weiche',
+    );
+    expect(scoreText({ hard: 0, ask: 1, soft: 0 })).toBe('keine harten Verstöße · 1 zu bestätigen');
   });
 });

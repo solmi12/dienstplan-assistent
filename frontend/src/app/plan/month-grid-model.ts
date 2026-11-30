@@ -17,7 +17,8 @@ export interface GridDay {
 
 /** Broken rules on a cell or day: HARD = red, SOFT = amber; text = all messages of that place. */
 export interface CellProblem {
-  strength: 'HARD' | 'SOFT';
+  /** ASK = only questions to confirm ("Gruppe fehlt", "kann nur" not confirmed), not a real error */
+  strength: 'HARD' | 'ASK' | 'SOFT';
   text: string;
 }
 

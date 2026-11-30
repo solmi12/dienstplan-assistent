@@ -1,5 +1,5 @@
 import { Building } from '../employees/employee';
-import { Violation } from '../rulecheck/violations';
+import { Violation, countKinds, isAsk } from '../rulecheck/violations';
 import { Schedule } from '../schedule/schedule';
 import { CellProblem, GridDay, GridRow } from './month-grid-model';
 
@@ -38,14 +38,21 @@ export function checkRequest(schedule: Schedule, buildings: Building[]): RuleChe
   };
 }
 
-/** All violations of one place as one problem: HARD if any is hard; every message (+ hint) once. */
+/**
+ * All violations of one place as one problem: HARD if any is a real hard error, else ASK if any is a
+ * question to confirm, else SOFT; every message (+ hint) once.
+ */
 export function problemOf(violations: Violation[]): CellProblem | undefined {
   if (violations.length === 0) return undefined;
   const texts = [
     ...new Set(violations.map((v) => (v.hint ? `${v.message} – ${v.hint}` : v.message))),
   ];
   return {
-    strength: violations.some((v) => v.strength === 'HARD') ? 'HARD' : 'SOFT',
+    strength: violations.some((v) => v.strength === 'HARD' && !isAsk(v))
+      ? 'HARD'
+      : violations.some(isAsk)
+        ? 'ASK'
+        : 'SOFT',
     text: texts.join(' · '),
   };
 }
@@ -79,17 +86,33 @@ export function markViolations(
       const cells = new Map(r.cells);
       for (const d of days) {
         const problem = problemOf(byCell.get(`${r.id}|${d.date}`) ?? []);
-        if (problem) cells.set(d.date, { ...(cells.get(d.date) ?? { code: null, marks: [] }), problem });
+        if (problem)
+          cells.set(d.date, { ...(cells.get(d.date) ?? { code: null, marks: [] }), problem });
       }
       return { ...r, cells };
     }),
   };
 }
 
-/** "5 Verstöße: 2 hart, 3 weich", "1 Verstoß: 1 hart", "Keine Verstöße – …". */
-export function countText(hard: number, soft: number): string {
+/**
+ * "5 Verstöße: 2 hart, 3 weich", "1 Verstoß: 1 hart", "Keine Verstöße – …"; questions to confirm
+ * are named apart: "2 Verstöße: 2 weich · 3 zu bestätigen", "Keine Verstöße · 1 zu bestätigen".
+ */
+export function countText(hard: number, soft: number, ask = 0): string {
   const total = hard + soft;
-  if (total === 0) return 'Keine Verstöße – der Plan hält alle aktiven Regeln ein.';
+  const questions = ask ? `${ask} zu bestätigen` : '';
+  if (total === 0) {
+    return questions
+      ? `Keine Verstöße · ${questions}`
+      : 'Keine Verstöße – der Plan hält alle aktiven Regeln ein.';
+  }
   const parts = [hard ? `${hard} hart` : '', soft ? `${soft} weich` : ''].filter(Boolean);
-  return `${total} ${total === 1 ? 'Verstoß' : 'Verstöße'}: ${parts.join(', ')}`;
+  const text = `${total} ${total === 1 ? 'Verstoß' : 'Verstöße'}: ${parts.join(', ')}`;
+  return questions ? `${text} · ${questions}` : text;
+}
+
+/** countText of a rule-check result, the questions apart from the real hard errors. */
+export function resultText(violations: Violation[]): string {
+  const k = countKinds(violations);
+  return countText(k.hard, k.soft, k.ask);
 }

@@ -22,6 +22,24 @@ export interface Violation {
   hint: string | null;
 }
 
+/**
+ * A question for the PDL, not a real error (backend PlannerContext.isQuestion, mirrored exactly): a HARD
+ * violation of a person for "Gruppe fehlt", or for a "kann nur" that is not confirmed yet. The backend
+ * writes unconfirmed "kann nur" with a hint ("Bitte bestätigen: …"), confirmed ones never have one.
+ * The planner's score.ask counts the same.
+ */
+export function isAsk(v: Pick<Violation, 'rule' | 'strength' | 'employeeId' | 'hint'>): boolean {
+  if (v.strength !== 'HARD' || !v.employeeId) return false;
+  return v.rule === 'GROUP_MISSING' || (v.rule === 'CAN_ONLY' && !!v.hint);
+}
+
+/** Real hard errors, questions to confirm, soft ones (hardCount of the backend includes the questions). */
+export function countKinds(violations: Violation[]): { hard: number; ask: number; soft: number } {
+  const ask = violations.filter(isAsk).length;
+  const hardAll = violations.filter((v) => v.strength === 'HARD').length;
+  return { hard: hardAll - ask, ask, soft: violations.length - hardAll };
+}
+
 /** Short headings for the list. Unknown rule types show their name, so nothing disappears. */
 const RULE_TITLES: Record<string, string> = {
   REST_TIME: 'Ruhezeit zu kurz',
@@ -33,6 +51,7 @@ const RULE_TITLES: Record<string, string> = {
   ALLOWED_BUILDING: 'Nicht erlaubte Station',
   GROUP_MISSING: 'Gruppe fehlt',
   CAN_ONLY: 'Kann nur',
+  'CAN_ONLY:ASK': '„Kann nur“ bestätigen',
   FIXED_ENTRY: 'Ganzer Tag mit Dienst daneben',
   ACTIVE_DATES: 'Dienst außerhalb von „Aktiv ab / bis“',
   WEEKENDS: 'Wochenenden (frei / gearbeitet)',
@@ -72,9 +91,13 @@ export interface ViolationSubject {
 }
 
 export interface RuleGroup {
+  /** rule type; questions get their own group "<rule>:ASK" (e.g. unconfirmed "kann nur") */
   rule: string;
   title: string;
+  /** HARD = has real hard errors, ASK = only questions to confirm, SOFT = only soft */
+  kind: 'HARD' | 'ASK' | 'SOFT';
   hard: number;
+  ask: number;
   soft: number;
   count: number;
   /** label of the link to the employee form, or null */
@@ -93,7 +116,11 @@ export interface Names {
  */
 export function groupViolations(violations: Violation[], names: Names): RuleGroup[] {
   const byRule = new Map<string, Violation[]>();
-  for (const v of violations) byRule.set(v.rule, [...(byRule.get(v.rule) ?? []), v]);
+  for (const v of violations) {
+    // questions to confirm never mix with real errors of the same rule
+    const key = isAsk(v) && v.rule !== 'GROUP_MISSING' ? `${v.rule}:ASK` : v.rule;
+    byRule.set(key, [...(byRule.get(key) ?? []), v]);
+  }
 
   const groups = [...byRule.entries()].map(([rule, list]): RuleGroup => {
     const bySubject = new Map<string, Violation[]>();
@@ -121,22 +148,24 @@ export function groupViolations(violations: Violation[], names: Names): RuleGrou
       };
     });
     subjects.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'de'));
-    const hard = list.filter((v) => v.strength === 'HARD').length;
+    const { hard, ask, soft } = countKinds(list);
+    const kind = hard ? 'HARD' : ask ? 'ASK' : 'SOFT';
     return {
       rule,
       title: ruleTitle(rule),
+      kind,
       hard,
-      soft: list.length - hard,
+      ask,
+      soft,
       count: list.length,
-      fix: RULE_FIXES[rule] ?? null,
+      fix: RULE_FIXES[rule] ?? RULE_FIXES[rule.replace(/:ASK$/, '')] ?? null,
       subjects,
     };
   });
+  const order = { HARD: 0, ASK: 1, SOFT: 2 };
   return groups.sort(
     (a, b) =>
-      Number(b.hard > 0) - Number(a.hard > 0) ||
-      b.count - a.count ||
-      a.title.localeCompare(b.title, 'de'),
+      order[a.kind] - order[b.kind] || b.count - a.count || a.title.localeCompare(b.title, 'de'),
   );
 }
 

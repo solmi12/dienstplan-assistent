@@ -39,7 +39,12 @@ describe('ViolationList', () => {
     expect(rule.querySelector('summary')?.textContent).toContain('20 Personen');
     expect(rule.open).toBe(false); // big rule starts closed
     expect(el().querySelectorAll('.subject').length).toBe(20);
-    expect(el().querySelector('.counts')?.textContent).toContain('479 harte');
+    // "Gruppe fehlt" is a question to confirm, not a hard error
+    expect(el().querySelector('.counts')?.textContent).toContain('0 harte');
+    expect(el().querySelector('.counts .badge.ask')?.textContent).toBe('479 zu bestätigen');
+    expect(rule.classList).toContain('ask');
+    expect(rule.classList).not.toContain('hard');
+    expect(rule.querySelector('summary')?.textContent).toContain('zu bestätigen');
   });
 
   it('links "Gruppe festlegen" to the person in the staff list', () => {

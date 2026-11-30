@@ -19,7 +19,7 @@ import { todayIso } from '../shiftcodes/shift-code';
 import { errorMessage } from '../shiftcodes/shift-code-api';
 import { MonthGrid } from './month-grid';
 import { GridSelection, gridDay, monthDays } from './month-grid-model';
-import { checkRequest, countText, markViolations } from './plan-check';
+import { checkRequest, markViolations, resultText } from './plan-check';
 import { PlanEditBar } from './plan-edit-bar';
 import { MonthPicker } from './month-picker';
 import { emptyPlan, matchesName, monthMarks, replacePerson } from './plan-edit';
@@ -201,7 +201,7 @@ export class PlanPage {
   });
   protected readonly summary = computed(() => {
     const c = this.check();
-    return c ? countText(c.hardCount, c.softCount) : '';
+    return c ? resultText(c.violations) : '';
   });
   protected readonly names = computed((): Names => ({
     people: new Map((this.current()?.people ?? []).map((p) => [p.employeeId, p.name])),

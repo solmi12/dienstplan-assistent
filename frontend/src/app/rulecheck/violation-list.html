@@ -3,18 +3,28 @@
   <p class="clean">Keine Regelverstöße.</p>
 } @else {
   <p class="counts">
-    <span class="badge hard">{{ r.hardCount }} harte</span>
-    <span class="badge soft">{{ r.softCount }} weiche</span>
+    <span class="badge hard">{{ kinds().hard }} harte</span>
+    @if (kinds().ask) {
+      <span class="badge ask">{{ kinds().ask }} zu bestätigen</span>
+    }
+    <span class="badge soft">{{ kinds().soft }} weiche</span>
     Verstöße in {{ groups().length }} {{ groups().length === 1 ? 'Regel' : 'Regeln' }}
   </p>
   <div class="rules">
     @for (g of groups(); track g.rule) {
-      <details class="rule" [class.hard]="g.hard > 0" [open]="g.subjects.length <= openUpTo">
+      <details
+        class="rule"
+        [class.hard]="g.kind === 'HARD'"
+        [class.ask]="g.kind === 'ASK'"
+        [open]="g.subjects.length <= openUpTo"
+      >
         <summary>
           <span class="rule-title">{{ g.title }}</span>
           <span class="rule-count">
             {{ g.count }}×
-            @if (g.hard && g.soft) {
+            @if (g.kind === 'ASK') {
+              <span class="sub">zu bestätigen</span>
+            } @else if (g.hard && g.soft) {
               <span class="sub">({{ g.hard }} hart, {{ g.soft }} weich)</span>
             } @else {
               <span class="sub">{{ g.hard ? 'hart' : 'weich' }}</span>

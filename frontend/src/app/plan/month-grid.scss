@@ -136,6 +136,13 @@
       box-shadow: inset 0 0 0 2px var(--c-accent);
       cursor: help;
     }
+    /* a question to confirm, not an error */
+    &.ask {
+      background: var(--c-primary-soft);
+      outline: 2px dashed var(--c-primary);
+      outline-offset: -3px;
+      cursor: help;
+    }
   }
   thead .day.hard,
   thead .day.soft {

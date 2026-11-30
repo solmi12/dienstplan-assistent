@@ -138,7 +138,7 @@ describe('PlanPage', () => {
       hardCount: 2,
       softCount: 1,
       violations: [
-        violation({ employeeId: 'e1', date: '2026-12-01', message: 'Testtext hart' }),
+        violation({ rule: 'REST_TIME', employeeId: 'e1', date: '2026-12-01', message: 'Testtext hart' }),
         violation({
           employeeId: 'e2',
           date: '2026-12-01',
@@ -630,7 +630,7 @@ describe('PlanPage', () => {
     const req = http.expectOne({ method: 'POST', url: generateUrl('2026-12') });
     req.flush(
       suggestion({
-        score: { hard: 0, soft: 1 },
+        score: { hard: 0, ask: 0, soft: 1 },
         generated: [
           generated({}),
           generated({ employeeId: 'e2', date: '2026-12-05', code: 'N', category: 'NACHT' }),
@@ -655,6 +655,7 @@ describe('PlanPage', () => {
     const box = el().querySelector('.suggestion')!;
     expect(box.querySelector('h2')?.textContent).toBe('Vorschlag für Dezember 2026');
     expect(box.querySelector('.sug-score')?.textContent).toBe('keine harten Verstöße · 1 weicher');
+    expect(td(0, 2).classList).not.toContain('ask');
     expect([...box.querySelectorAll('.open-slots li')].map((li) => li.textContent?.trim())).toEqual(
       ['Offen: Do 10.12. Früh, Fachkraft (AB)'],
     );
