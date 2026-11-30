@@ -36,6 +36,8 @@ import de.dienstplan.web.FieldProblemsException;
 @Service
 public class ScheduleService {
 
+    private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy");
+
     static final String AUDIT_ENTITY = "assignment";
 
     private final JdbcTemplate jdbc;
@@ -94,15 +96,13 @@ public class ScheduleService {
         UUID home = home();
         UUID schedule = scheduleOf(home, month).orElseThrow(() -> noPlan(month));
 
-        record Person(String name, boolean active, UUID homeBuilding) {
+        record Person(String name, LocalDate activeFrom, LocalDate activeUntil, UUID homeBuilding) {
         }
-        Person person = jdbc.query("SELECT name, active, home_building_id FROM employee WHERE home_id = ? AND id = ?",
-                        (rs, n) -> new Person(rs.getString("name"), rs.getBoolean("active"), rs.getObject("home_building_id", UUID.class)),
+        Person person = jdbc.query("SELECT name, active_from, active_until, home_building_id FROM employee WHERE home_id = ? AND id = ?",
+                        (rs, n) -> new Person(rs.getString("name"), rs.getObject("active_from", LocalDate.class),
+                                rs.getObject("active_until", LocalDate.class), rs.getObject("home_building_id", UUID.class)),
                         home, request.employeeId()).stream().findFirst()
                 .orElseThrow(() -> new FieldProblemException("employeeId", "Mitarbeiter nicht gefunden"));
-        if (!person.active()) {
-            throw new FieldProblemException("employeeId", "%s ist inaktiv – bitte erst aktivieren".formatted(person.name()));
-        }
 
         record CodeRow(EntryChanges.Version version, boolean locked, boolean care) {
         }
@@ -137,6 +137,24 @@ public class ScheduleService {
         if (!result.problems().isEmpty()) {
             throw new FieldProblemsException(result.problems().stream()
                     .map(p -> new FieldProblemsException.Problem("dates[%d]".formatted(p.index()), p.message())).toList());
+        }
+
+        // a code only between "Aktiv ab" and "Aktiv bis" (user decision 2026-11-30); clearing is always allowed
+        if (request.shiftCodeId() != null) {
+            List<FieldProblemsException.Problem> outside = new ArrayList<>();
+            for (int i = 0; i < request.dates().size(); i++) {
+                LocalDate day = request.dates().get(i);
+                if (day.isBefore(person.activeFrom())) {
+                    outside.add(new FieldProblemsException.Problem("dates[%d]".formatted(i), "%s ist am %s noch nicht aktiv (Aktiv ab %s)"
+                            .formatted(person.name(), day.format(DAY), person.activeFrom().format(DAY))));
+                } else if (person.activeUntil() != null && day.isAfter(person.activeUntil())) {
+                    outside.add(new FieldProblemsException.Problem("dates[%d]".formatted(i), "%s ist am %s nicht mehr aktiv (Aktiv bis %s)"
+                            .formatted(person.name(), day.format(DAY), person.activeUntil().format(DAY))));
+                }
+            }
+            if (!outside.isEmpty()) {
+                throw new FieldProblemsException(outside);
+            }
         }
 
         List<LocalDate> days = result.changes().stream().map(EntryChanges.Change::date).toList();
@@ -195,8 +213,8 @@ public class ScheduleService {
 
     /**
      * People of the month: everyone with an entry or a balance, by name; with {@code allActive} (a PLANNING month,
-     * user decision: the PDL finds anyone and enters Urlaub/WF) also every active employee, entries [] and balance
-     * null. "Active" is the employee's flag as it is now (there is no active-from/to history). With
+     * user decision: the PDL finds anyone and enters Urlaub/WF) also everyone active on at least one day of the
+     * month ("Aktiv ab"/"Aktiv bis"), entries [] and balance null. With
      * {@code onlyEmployee}: just that person, even without entries (e.g. after clearing their last day).
      */
     private List<PersonPlan> people(UUID home, UUID schedule, YearMonth month, UUID onlyEmployee, boolean allActive) {
@@ -217,21 +235,26 @@ public class ScheduleService {
         }, schedule);
 
         return jdbc.query("""
-                SELECT e.id, e.name, e.staff_group, e.active, b.code AS station,
+                SELECT e.id, e.name, e.staff_group, e.active_from, e.active_until, b.code AS station,
                        m.soll_hours, m.saldo_vm, m.ist_hours, m.saldo, m.id IS NOT NULL AS has_balance
                 FROM employee e LEFT JOIN building b ON b.id = e.home_building_id
                 LEFT JOIN month_balance m ON m.employee_id = e.id AND m.month = ?
                 WHERE e.home_id = ?
-                  AND (CAST(? AS uuid) IS NULL AND (m.id IS NOT NULL OR (? AND e.active)
+                  AND (CAST(? AS uuid) IS NULL AND (m.id IS NOT NULL
+                                                    OR (? AND e.active_from <= ? AND (e.active_until IS NULL OR e.active_until >= ?))
                                                     OR EXISTS (SELECT 1 FROM assignment a WHERE a.schedule_id = ? AND a.employee_id = e.id))
                        OR e.id = CAST(? AS uuid))
                 ORDER BY e.name""", (rs, n) -> {
             UUID id = rs.getObject("id", UUID.class);
             Balance balance = rs.getBoolean("has_balance") ? new Balance(rs.getBigDecimal("soll_hours"),
                     rs.getBigDecimal("saldo_vm"), rs.getBigDecimal("ist_hours"), rs.getBigDecimal("saldo")) : null;
+            LocalDate from = rs.getObject("active_from", LocalDate.class);
+            LocalDate until = rs.getObject("active_until", LocalDate.class);
+            LocalDate today = LocalDate.now();
+            boolean activeToday = !today.isBefore(from) && (until == null || !today.isAfter(until));
             return new PersonPlan(id, rs.getString("name"), rs.getString("staff_group"), rs.getString("station"),
-                    rs.getBoolean("active"), balance, entries.getOrDefault(id, List.of()));
-        }, first, home, onlyEmployee, allActive, schedule, onlyEmployee);
+                    activeToday, from, until, balance, entries.getOrDefault(id, List.of()));
+        }, first, home, onlyEmployee, allActive, month.atEndOfMonth(), first, schedule, onlyEmployee);
     }
 
     private static ResponseStatusException noPlan(YearMonth month) {

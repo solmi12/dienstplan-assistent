@@ -1,5 +1,6 @@
 package de.dienstplan.employees;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,6 +19,8 @@ import de.dienstplan.rules.QualificationGroup;
  * @param otherBuildingIds other stations the person also works in. On update, null = keep as it is;
  *                         an empty list removes them. The home station in this list is ignored.
  * @param contract         only when creating: the first contract, optional. Later changes go to /contracts.
+ * @param activeFrom       only when creating, required: "Aktiv ab". Later changes go to /active-dates.
+ * @param activeUntil      only when creating, optional: "Aktiv bis" (null = open-ended)
  */
 public record EmployeeRequest(
         @NotBlank(message = "Name fehlt") @Size(max = 200, message = "Name: höchstens 200 Zeichen") String name,
@@ -25,5 +28,7 @@ public record EmployeeRequest(
         QualificationGroup group,
         UUID homeBuildingId,
         List<UUID> otherBuildingIds,
-        @Valid ContractRequest contract) {
+        @Valid ContractRequest contract,
+        LocalDate activeFrom,
+        LocalDate activeUntil) {
 }

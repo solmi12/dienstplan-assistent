@@ -79,7 +79,7 @@ class ScheduleEditApiTest {
         neubau = db.queryForObject("INSERT INTO building (home_id, code, name, active) VALUES (?, 'NB', 'Neubau', false) RETURNING id", UUID.class, homeA);
         anna = db.queryForObject("INSERT INTO employee (home_id, name, staff_group, home_building_id) VALUES (?, 'Test, Anna', 'FACHKRAFT', ?) RETURNING id",
                 UUID.class, homeA, altbau);
-        ina = db.queryForObject("INSERT INTO employee (home_id, name, active) VALUES (?, 'Inaktiv, Ina', false) RETURNING id", UUID.class, homeA);
+        ina = db.queryForObject("INSERT INTO employee (home_id, name, active_until) VALUES (?, 'Inaktiv, Ina', DATE '2025-12-31') RETURNING id", UUID.class, homeA);
         String code = """
                 INSERT INTO shift_code (home_id, code, label, category, kind, start_time, end_time, hours,
                                         counts_for_care, locked, blocks_day, active, valid_from)
@@ -233,6 +233,38 @@ class ScheduleEditApiTest {
     }
 
     @Test
+    void planningMonthListsEveryoneActiveOnAtLeastOneDayWithTheirDates() throws Exception {
+        // Anna leaves on 15.04.2027; Nina starts on 20.04.2027; Otto starts in May; Ina left in 2025
+        db.update("UPDATE employee SET active_until = DATE '2027-04-15' WHERE id = ?", anna);
+        db.update("INSERT INTO employee (home_id, name, active_from) VALUES (?, 'Neu, Nina', DATE '2027-04-20'), (?, 'Otto, Mai', DATE '2027-05-01')",
+                homeA, homeA);
+        open("2027-04").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.people[*].name", contains("Neu, Nina", "Test, Anna")))
+                .andExpect(jsonPath("$.people[0].activeFrom").value("2027-04-20"))
+                .andExpect(jsonPath("$.people[0].activeUntil").doesNotExist())
+                .andExpect(jsonPath("$.people[1].activeUntil").value("2027-04-15"));
+    }
+
+    @Test
+    void entriesOnlyBetweenTheDatesButClearingIsAlwaysAllowed() throws Exception {
+        db.update("UPDATE employee SET active_until = DATE '2027-02-10' WHERE id = ?", anna);
+        // one day inside, two outside: refused at those days, nothing saved
+        entries("2027-02", anna, ur, null, "2027-02-10", "2027-02-11", "2027-02-12")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", contains("dates[1]", "dates[2]")))
+                .andExpect(jsonPath("$.errors[0].message").value("Test, Anna ist am 11.02.2027 nicht mehr aktiv (Aktiv bis 10.02.2027)"));
+        assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE employee_id = ? AND source = 'MANUAL'", Integer.class, anna)).isZero();
+
+        db.update("UPDATE employee SET active_from = DATE '2027-02-05' WHERE id = ?", anna);
+        entries("2027-02", anna, ur, null, "2027-02-04")
+                .andExpect(jsonPath("$.errors[0].message").value("Test, Anna ist am 04.02.2027 noch nicht aktiv (Aktiv ab 05.02.2027)"));
+        // the imported F6 on 01.02. is now outside the dates: it can still be cleared
+        entries("2027-02", anna, null, null, "2027-02-01").andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries", hasSize(0)))
+                .andExpect(jsonPath("$.activeFrom").value("2027-02-05"));
+    }
+
+    @Test
     void careShiftGoesToTheHomeStationUnlessOneIsGiven() throws Exception {
         entries("2027-02", anna, f6, null, "2027-02-03").andExpect(jsonPath("$.entries[1].stationCode").value("AB"));
         entries("2027-02", anna, f6, neubau, "2027-02-04")
@@ -268,8 +300,8 @@ class ScheduleEditApiTest {
     void problemsAreNamedPerField() throws Exception {
         entries("2027-02", ina, ur, null, "2027-02-05")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("employeeId"))
-                .andExpect(jsonPath("$.errors[0].message").value("Inaktiv, Ina ist inaktiv – bitte erst aktivieren"));
+                .andExpect(jsonPath("$.errors[0].field").value("dates[0]"))
+                .andExpect(jsonPath("$.errors[0].message").value("Inaktiv, Ina ist am 05.02.2027 nicht mehr aktiv (Aktiv bis 31.12.2025)"));
         entries("2027-02", anna, UUID.randomUUID(), null, "2027-02-05")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("shiftCodeId"));

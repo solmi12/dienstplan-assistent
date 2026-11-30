@@ -19,11 +19,11 @@ public record ImportAnswers(List<Answer> answers) {
      *
      * @param questionId      id of the question, e.g. "person:14"
      * @param action          see {@link ImportPreview.QuestionType}: REPLACE, CREATE, SKIP, MATCH, ACTIVATE, SET,
-     *                        LATER, TAKE_FILE, KEEP, DEFINE, CREATE_STATION, IGNORE
+     *                        LATER, TAKE_FILE, KEEP, DEFINE, CREATE_STATION, IGNORE, KEEP_APP, EXTEND_DATES, SKIP_SHIFTS
      * @param group           CREATE: FACHKRAFT, HELFER, AZUBI, VERWALTUNG, SONSTIGE, or null (später)
      * @param homeStationCode CREATE: station code (existing, or created/activated in this import), or null
      * @param employeeId      MATCH: one of the candidates
-     * @param activate        MATCH: needed if that employee is inactive; false = person is skipped
+     * @param activate        retired 2026-11-30, ignored (days outside the person's dates are asked by OUTSIDE_DATES)
      * @param contract        MATCH: TAKE_FILE or KEEP, needed if the contracts differ
      * @param hours           SET: "38.50"; DEFINE: paid hours "7.00" (or empty)
      * @param period          SET: WOCHE or JAHR

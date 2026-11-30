@@ -64,7 +64,10 @@ public record ImportPreview(String month, List<LocalDate> holidays, List<PersonP
         NEW_PERSON,
         /** Close to existing employees. Fields: row, name, candidates. Answer: which one, or new person. */
         SIMILAR_PERSON,
-        /** Known but deactivated. Fields: row, name, candidates (the one). Answer: activate or skip. */
+        /**
+         * Retired 2026-11-30, no longer asked: "inactive" now means outside "Aktiv ab"/"Aktiv bis", see
+         * {@link #OUTSIDE_DATES}. Kept so old clients still parse.
+         */
         INACTIVE_PERSON,
         /** Contract hours missing or not understood. Fields: row, name, contractText. Answer: hours + period. */
         CONTRACT_MISSING,
@@ -82,20 +85,49 @@ public record ImportPreview(String month, List<LocalDate> holidays, List<PersonP
          * Answer: KEEP_APP (recommended) or TAKE_FILE. For a SIMILAR person there is one question per
          * candidate with app entries; only those of the candidate the PDL matches need an answer.
          */
-        ENTRY_CONFLICT
+        ENTRY_CONFLICT,
+        /**
+         * The file has entries for an employee on days outside their "Aktiv ab"/"Aktiv bis" (user decision
+         * 2026-11-30). Fields: row, name (as in the file), cells (those days), activeDates. Answer: EXTEND_DATES
+         * (the dates are widened to activeDates.proposedFrom/proposedUntil) or SKIP_SHIFTS (those cells are not
+         * imported). No recommendation: the PDL must pick. For a SIMILAR person there is one question per
+         * candidate; only those of the candidate the PDL matches need an answer.
+         */
+        OUTSIDE_DATES
     }
 
     /**
      * Something the PDL must decide. Only the fields named at the type are filled, the others are null.
      *
      * @param id       stable key for the answer: "month", "month-exists", "person:6", "contract:6", "code:F9", "mark:XB",
-     *                 "entry:6:2027-02-03:<employeeId>"
+     *                 "entry:6:2027-02-03:<employeeId>", "dates:6:<employeeId>"
      * @param text     the question in German, ready to show
      * @param conflict ENTRY_CONFLICT only, else null
+     * @param activeDates OUTSIDE_DATES only, else null
      */
     public record Question(String id, QuestionType type, String text, Integer row, String name, String title,
                            List<Candidate> candidates, String contractText, ContractDto currentContract,
-                           String code, List<String> cells, EntryConflict conflict) {
+                           String code, List<String> cells, EntryConflict conflict, ActiveDates activeDates) {
+
+        /** Every question but OUTSIDE_DATES. */
+        public Question(String id, QuestionType type, String text, Integer row, String name, String title,
+                        List<Candidate> candidates, String contractText, ContractDto currentContract,
+                        String code, List<String> cells, EntryConflict conflict) {
+            this(id, type, text, row, name, title, candidates, contractText, currentContract, code, cells, conflict, null);
+        }
+    }
+
+    /**
+     * An employee's dates and the file's days outside them.
+     *
+     * @param activeUntil   null = open-ended
+     * @param firstDay      earliest file day outside the dates
+     * @param lastDay       latest file day outside the dates
+     * @param proposedFrom  Aktiv ab after EXTEND_DATES (activeFrom or firstDay, whichever is earlier)
+     * @param proposedUntil Aktiv bis after EXTEND_DATES (null stays null, else the later of activeUntil and lastDay)
+     */
+    public record ActiveDates(UUID employeeId, String employeeName, LocalDate activeFrom, LocalDate activeUntil,
+                              LocalDate firstDay, LocalDate lastDay, LocalDate proposedFrom, LocalDate proposedUntil) {
     }
 
     /**
@@ -113,11 +145,13 @@ public record ImportPreview(String month, List<LocalDate> holidays, List<PersonP
     /**
      * An employee the file's person may be.
      *
+     * @param active          active today (from the dates); kept for old clients
+     * @param activeUntil     null = open-ended
      * @param contract        the employee's contract in the app on the 1st of the month, or null
      * @param contractDiffers true if the file has a contract and it is not this one: then MATCH needs
      *                        contract TAKE_FILE or KEEP. No contract in the app or in the file = false.
      */
-    public record Candidate(UUID employeeId, String name, boolean active, ContractDto contract,
-                            boolean contractDiffers) {
+    public record Candidate(UUID employeeId, String name, boolean active, LocalDate activeFrom, LocalDate activeUntil,
+                            ContractDto contract, boolean contractDiffers) {
     }
 }

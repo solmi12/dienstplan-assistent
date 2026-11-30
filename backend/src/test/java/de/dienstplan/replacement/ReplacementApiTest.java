@@ -180,8 +180,8 @@ class ReplacementApiTest {
     // ---- helpers ----
 
     private UUID employee(String name, String group, boolean active) {
-        return db.queryForObject("INSERT INTO employee (home_id, name, staff_group, home_building_id, active) VALUES (?, ?, ?, ?, ?) RETURNING id",
-                UUID.class, homeA, name, group, altbau, active);
+        return db.queryForObject("INSERT INTO employee (home_id, name, staff_group, home_building_id, active_until) VALUES (?, ?, ?, ?, ?) RETURNING id",
+                UUID.class, homeA, name, group, altbau, active ? null : java.time.LocalDate.parse("2025-12-31"));
     }
 
     private UUID code(String code, String label, String category, String start, String end, String hours) {

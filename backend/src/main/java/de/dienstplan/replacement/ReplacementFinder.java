@@ -37,6 +37,7 @@ import de.dienstplan.rules.Violation;
  *   <li>Candidate plan = base + the shift for the candidate (same code and station). A plain marker of the
  *       candidate that day (X) is replaced; whole-day entries (Urlaub, WF, ...) stay, so FIXED_ENTRY reports them.
  *       Each day is tried on its own: two days for the same candidate are not checked together.</li>
+ *   <li>People not active that day ("Aktiv ab"/"Aktiv bis") are neither candidates nor listed as excluded.</li>
  *   <li>For a weekday shift new WEEKENDS violations are ignored (it cannot make weekends worse; it only ends the
  *       "no care shift in the month" exemption of "min worked").</li>
  *   <li>A new hard violation excludes the candidate. Exceptions: confirmed "kann nur" alone = last resort,
@@ -72,7 +73,7 @@ final class ReplacementFinder {
 
     /**
      * @param month      the saved month plan (every day of the month, all its entries)
-     * @param candidates the people to try (active, without the absent person)
+     * @param candidates the people to try (without the absent person); each day only those active that day
      * @param weights    the PDL's weight of a soft violation, null = not set
      * @param saldo      Saldo per person for this month as read from the export; missing = unknown
      * @param likes      "lieber" shifts per person; missing = none
@@ -124,6 +125,9 @@ final class ReplacementFinder {
         boolean gap = !minus(staffingOn(baseViolations, day), original).isEmpty();
 
         for (Employee e : in.candidates()) {
+            if (!e.isActiveOn(day)) {
+                continue; // outside "Aktiv ab"/"Aktiv bis": not part of the home that day, not even listed as excluded
+            }
             if (isAbsent(e, in.absent())) {
                 continue;
             }

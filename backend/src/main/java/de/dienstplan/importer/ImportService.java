@@ -81,17 +81,17 @@ import de.dienstplan.web.FieldProblemsException.Problem;
 @Service
 class ImportService {
 
-    private static final Map<QuestionType, List<String>> ACTIONS = Map.of(
-            QuestionType.MONTH_EXISTS, List.of("REPLACE"),
-            QuestionType.NEW_PERSON, List.of("CREATE", "SKIP"),
-            QuestionType.SIMILAR_PERSON, List.of("MATCH", "CREATE", "SKIP"),
-            QuestionType.INACTIVE_PERSON, List.of("ACTIVATE", "SKIP"),
-            QuestionType.CONTRACT_MISSING, List.of("SET", "LATER"),
-            QuestionType.CONTRACT_CHANGED, List.of("TAKE_FILE", "KEEP"),
-            QuestionType.UNKNOWN_CODE, List.of("DEFINE", "SKIP"),
-            QuestionType.UNKNOWN_MARK, List.of("CREATE_STATION", "IGNORE"),
-            QuestionType.INACTIVE_STATION, List.of("ACTIVATE", "IGNORE"),
-            QuestionType.ENTRY_CONFLICT, List.of("KEEP_APP", "TAKE_FILE"));
+    private static final Map<QuestionType, List<String>> ACTIONS = Map.ofEntries(
+            Map.entry(QuestionType.MONTH_EXISTS, List.of("REPLACE")),
+            Map.entry(QuestionType.NEW_PERSON, List.of("CREATE", "SKIP")),
+            Map.entry(QuestionType.SIMILAR_PERSON, List.of("MATCH", "CREATE", "SKIP")),
+            Map.entry(QuestionType.CONTRACT_MISSING, List.of("SET", "LATER")),
+            Map.entry(QuestionType.CONTRACT_CHANGED, List.of("TAKE_FILE", "KEEP")),
+            Map.entry(QuestionType.UNKNOWN_CODE, List.of("DEFINE", "SKIP")),
+            Map.entry(QuestionType.UNKNOWN_MARK, List.of("CREATE_STATION", "IGNORE")),
+            Map.entry(QuestionType.INACTIVE_STATION, List.of("ACTIVATE", "IGNORE")),
+            Map.entry(QuestionType.ENTRY_CONFLICT, List.of("KEEP_APP", "TAKE_FILE")),
+            Map.entry(QuestionType.OUTSIDE_DATES, List.of("EXTEND_DATES", "SKIP_SHIFTS")));
 
     private static final String HOURS = "\\d{1,4}(\\.\\d{1,2})?";
     private static final String CODE_HOURS = "\\d{1,2}(\\.\\d{1,2})?";
@@ -123,7 +123,7 @@ class ImportService {
     // ---- decisions (checked before anything is saved) ----
 
     /** What happens with one person of the file. */
-    private record PersonPlan(PersonPreview person, UUID employeeId, boolean activate, boolean create,
+    private record PersonPlan(PersonPreview person, UUID employeeId, boolean create,
                               QualificationGroup group, String homeStationCode, ContractRequest initialContract,
                               ContractRequest newContract, String questionId) {
     }
@@ -157,7 +157,9 @@ class ImportService {
         for (Question q : questions.values()) {
             boolean contractQuestion = q.type() == QuestionType.CONTRACT_MISSING || q.type() == QuestionType.CONTRACT_CHANGED;
             // ENTRY_CONFLICT: needed only for the employee the person ends up as (checked with the people below)
-            if (q.type() != QuestionType.MONTH_MISSING && q.type() != QuestionType.ENTRY_CONFLICT && !contractQuestion
+            // OUTSIDE_DATES as well
+            if (q.type() != QuestionType.MONTH_MISSING && q.type() != QuestionType.ENTRY_CONFLICT
+                    && q.type() != QuestionType.OUTSIDE_DATES && !contractQuestion
                     && !byId.containsKey(q.id())) {
                 problems.add(new Problem(q.id(), subject(q) + ": Antwort fehlt"));
             }
@@ -259,6 +261,29 @@ class ImportService {
             }
         }
 
+        // days outside "Aktiv ab"/"Aktiv bis": the answer of the employee the person ends up as
+        Map<UUID, Question> outsideOf = new HashMap<>();
+        Map<UUID, String> outsideAnswers = new HashMap<>();
+        for (Question q : questions.values()) {
+            if (q.type() != QuestionType.OUTSIDE_DATES) {
+                continue;
+            }
+            Answer a = byId.get(q.id());
+            if (a != null && !fits(q, a, problems)) {
+                continue;
+            }
+            PersonPlan plan = planOfRow.get(q.row());
+            if (plan == null || !q.activeDates().employeeId().equals(plan.employeeId())) {
+                continue; // skipped, created new, or matched to another candidate
+            }
+            if (a == null) {
+                problems.add(new Problem(q.id(), subject(q) + ": Antwort fehlt"));
+            } else {
+                outsideOf.put(plan.employeeId(), q);
+                outsideAnswers.put(plan.employeeId(), a.action());
+            }
+        }
+
         if (!problems.isEmpty()) {
             throw new FieldProblemsException(problems);
         }
@@ -291,14 +316,18 @@ class ImportService {
             UUID id = plan.employeeId();
             if (plan.create()) {
                 UUID station = plan.homeStationCode() == null ? null : stationIds.get(lower(plan.homeStationCode()));
+                // a new person is active from the 1st of the imported month, like their contract
                 EmployeeDto created = call(plan.questionId(), () -> employees.create(new EmployeeRequest(
-                        plan.person().name(), plan.person().title(), plan.group(), station, null, plan.initialContract())));
+                        plan.person().name(), plan.person().title(), plan.group(), station, null, plan.initialContract(),
+                        first, null)));
                 id = created.id();
                 createdEmployees.add(new NewEmployee(id, created.name()));
             }
             UUID employeeId = id;
-            if (plan.activate()) {
-                call(plan.questionId(), () -> employees.activate(employeeId));
+            Question outside = outsideOf.get(employeeId);
+            if (outside != null && "EXTEND_DATES".equals(outsideAnswers.get(employeeId))) {
+                call(outside.id(), () -> employees.extendActiveDates(employeeId,
+                        outside.activeDates().firstDay(), outside.activeDates().lastDay()));
             }
             if (plan.newContract() != null) {
                 call("contract:" + plan.person().row(), () -> employees.addContract(employeeId, plan.newContract()));
@@ -345,7 +374,8 @@ class ImportService {
                     continue;
                 }
                 CodeVersion version = versionOn(versions.get(lower(day.code())), day.date());
-                if (version == null || skippedCodes.contains(lower(day.code()))) {
+                if (version == null || skippedCodes.contains(lower(day.code()))
+                        || isSkippedOutsideDates(outsideOf.get(employeeId), outsideAnswers.get(employeeId), day.date())) {
                     skippedCells.add(new SkippedCell(day.cell(), day.code(), plan.person().name()));
                     continue;
                 }
@@ -455,6 +485,15 @@ class ImportService {
         return true;
     }
 
+    /** SKIP_SHIFTS: a day outside the employee's dates as the preview saw them. */
+    private static boolean isSkippedOutsideDates(Question outside, String action, LocalDate day) {
+        if (outside == null || !"SKIP_SHIFTS".equals(action)) {
+            return false;
+        }
+        ImportPreview.ActiveDates d = outside.activeDates();
+        return day.isBefore(d.activeFrom()) || (d.activeUntil() != null && day.isAfter(d.activeUntil()));
+    }
+
     /** null = person is skipped. */
     private PersonPlan personPlan(PersonPreview p, Map<String, Question> questions, Map<String, Answer> byId,
                                   Set<String> usableStations, Map<UUID, ContractDto> appContracts, LocalDate first,
@@ -481,12 +520,11 @@ class ImportService {
             }
             ContractRequest initial = fromFile != null ? fileContract(p, first)
                     : contractAnswer(questions.get(contractId), byId.get(contractId), p, first, problems);
-            return new PersonPlan(p, null, false, true, group, station, initial, null, personId);
+            return new PersonPlan(p, null, true, group, station, initial, null, personId);
         }
 
         // an existing employee: KNOWN, or MATCH on a similar one
         UUID employeeId;
-        boolean activate = false;
         boolean appHasContract;
         ContractRequest newContract = null;
         if ("MATCH".equals(action)) {
@@ -495,17 +533,7 @@ class ImportService {
                 return null;
             }
             employeeId = candidate.employeeId();
-            if (!candidate.active()) {
-                if (personA.activate() == null) {
-                    problems.add(new Problem(personId + ".activate",
-                            "%s ist deaktiviert: wieder aktivieren (ja/nein)?".formatted(candidate.name())));
-                    return null;
-                }
-                if (!personA.activate()) {
-                    return null; // not activated = no shifts for this person
-                }
-                activate = true;
-            }
+            // "activate" is no longer read (retired 2026-11-30): days outside the dates are asked by OUTSIDE_DATES
             appHasContract = candidate.contract() != null;
             if (candidate.contractDiffers()) {
                 if (personA.contract() == null || !List.of("TAKE_FILE", "KEEP").contains(personA.contract())) {
@@ -519,7 +547,6 @@ class ImportService {
             }
         } else {
             employeeId = p.employeeId();
-            activate = "ACTIVATE".equals(action);
             appHasContract = appContracts.containsKey(employeeId);
             Question changed = questions.get(contractId);
             if (changed != null && changed.type() == QuestionType.CONTRACT_CHANGED) {
@@ -535,7 +562,7 @@ class ImportService {
             newContract = fromFile != null ? fileContract(p, first)
                     : contractAnswer(questions.get(contractId), byId.get(contractId), p, first, problems);
         }
-        return new PersonPlan(p, employeeId, activate, false, null, null, null, newContract, personId);
+        return new PersonPlan(p, employeeId, false, null, null, null, newContract, personId);
     }
 
     private static Candidate candidate(Question q, Answer a, List<Problem> problems) {
@@ -752,6 +779,7 @@ class ImportService {
             case UNKNOWN_CODE -> "Dienstcode „%s“".formatted(q.code());
             case UNKNOWN_MARK, INACTIVE_STATION -> "„%s“".formatted(q.code());
             case MONTH_EXISTS, MONTH_MISSING -> "Monat";
+            case OUTSIDE_DATES -> q.activeDates().employeeName();
             case ENTRY_CONFLICT -> "%s am %02d.%02d.%d".formatted(q.conflict().employeeName(), q.conflict().date().getDayOfMonth(),
                     q.conflict().date().getMonthValue(), q.conflict().date().getYear());
             default -> q.name();

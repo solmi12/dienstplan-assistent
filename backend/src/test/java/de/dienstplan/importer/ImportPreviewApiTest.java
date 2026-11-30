@@ -71,7 +71,7 @@ class ImportPreviewApiTest {
                 homeA, homeA);
         anna = db.queryForObject("INSERT INTO employee (home_id, name, staff_group) VALUES (?, 'Müller, Anna', 'FACHKRAFT') RETURNING id",
                 UUID.class, homeA);
-        thomas = db.queryForObject("INSERT INTO employee (home_id, name, active) VALUES (?, 'Beispiel, Thomas', false) RETURNING id",
+        thomas = db.queryForObject("INSERT INTO employee (home_id, name, active_until) VALUES (?, 'Beispiel, Thomas', DATE '2025-12-31') RETURNING id",
                 UUID.class, homeA);
         db.update("INSERT INTO contract (home_id, employee_id, name, hours, period, valid_from) VALUES (?, ?, 'Vollzeit', 38.5, 'WOCHE', DATE '2026-01-01')",
                 homeA, anna);
@@ -96,7 +96,7 @@ class ImportPreviewApiTest {
     }
 
     /**
-     * Anna (known, other contract): F6 AB, F9 (unknown), ALT (retired). Thomas (known, inactive).
+     * Anna (known, other contract): F6 AB, F9 (unknown), ALT (retired). Thomas (known, left in 2025, no shifts: no question).
      * Erika (new, no contract): X, marks NB (inactive station) and XB (unknown). "Muller, Anna": similar.
      */
     static byte[] februaryPlan() {
@@ -142,13 +142,12 @@ class ImportPreviewApiTest {
     @Test
     void asksAboutEveryGap() throws Exception {
         preview(PDL_A, februaryPlan())
-                .andExpect(jsonPath("$.questions[*].id", containsInAnyOrder("contract:6", "person:10", "person:14",
+                .andExpect(jsonPath("$.questions[*].id", containsInAnyOrder("contract:6", "person:14",
                         "contract:14", "person:18", "code:F9", "code:ALT", "mark:XB", "mark:NB")))
                 .andExpect(jsonPath("$.questions[?(@.id=='contract:6')].type").value("CONTRACT_CHANGED"))
                 .andExpect(jsonPath("$.questions[?(@.id=='contract:6')].text").value(
                         "Müller, Anna: In der App steht 38,50 Std./Woche, in der Datei 30,00 Std./Woche. Datei übernehmen?"))
                 .andExpect(jsonPath("$.questions[?(@.id=='contract:6')].currentContract.hours").value("38.50"))
-                .andExpect(jsonPath("$.questions[?(@.id=='person:10')].type").value("INACTIVE_PERSON"))
                 .andExpect(jsonPath("$.questions[?(@.id=='person:14')].type").value("NEW_PERSON"))
                 .andExpect(jsonPath("$.questions[?(@.id=='person:14')].text").value(
                         "Neue Person „Erfunden, Erika“ (Betreuung): anlegen? Bitte die Gruppe wählen (Fachkraft, Helfer, …) oder später festlegen."))
@@ -157,7 +156,6 @@ class ImportPreviewApiTest {
                 .andExpect(jsonPath("$.questions[?(@.id=='person:18')].candidates[0].employeeId").value(anna.toString()))
                 .andExpect(jsonPath("$.questions[?(@.id=='person:18')].candidates[0].contract.hours").value("38.50"))
                 .andExpect(jsonPath("$.questions[?(@.id=='person:18')].candidates[0].contractDiffers").value(true))
-                .andExpect(jsonPath("$.questions[?(@.id=='person:10')].candidates[0].contractDiffers").value(false))
                 .andExpect(jsonPath("$.questions[?(@.id=='code:F9')].type").value("UNKNOWN_CODE"))
                 .andExpect(jsonPath("$.questions[?(@.id=='code:F9')].cells[*]", contains("D6", "F6")))
                 .andExpect(jsonPath("$.questions[?(@.id=='code:F9')].text").value(

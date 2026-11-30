@@ -150,8 +150,8 @@ class ShiftPreferenceApiTest {
     // ---- helpers ----
 
     private UUID employee(String name, boolean active) {
-        return db.queryForObject("INSERT INTO employee (home_id, name, active) VALUES (?, ?, ?) RETURNING id", UUID.class,
-                homeA, name, active);
+        return db.queryForObject("INSERT INTO employee (home_id, name, active_until) VALUES (?, ?, ?) RETURNING id", UUID.class,
+                homeA, name, active ? null : java.time.LocalDate.parse("2025-12-31"));
     }
 
     private ResultActions set(UUID employee, String body) throws Exception {

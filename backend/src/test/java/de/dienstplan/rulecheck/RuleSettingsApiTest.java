@@ -72,10 +72,10 @@ class RuleSettingsApiTest {
     void withoutSettingsEveryRuleHasItsDefault() throws Exception {
         mvc.perform(as(PDL_A, "PDL", get("/api/rule-settings")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(13)))
+                .andExpect(jsonPath("$", hasSize(14)))
                 .andExpect(jsonPath("$[*].type", contains("REST_TIME", "MAX_HOURS_PER_DAY", "MIN_FACHKRAFT", "MIN_STAFF", "IDEAL_STAFF",
                         "ALLOWED_GROUP", "ALLOWED_BUILDING", "GROUP_MISSING", "CAN_ONLY", "FIXED_ENTRY", "AZUBI_COUNTS_AS_HELFER",
-                        "PREFERENCE_LEARNING", "WEEKENDS")))
+                        "PREFERENCE_LEARNING", "WEEKENDS", "ACTIVE_DATES")))
                 .andExpect(jsonPath("$[0].label").value("Ruhezeit zwischen zwei Diensten"))
                 .andExpect(jsonPath("$[0].kind").value("RULE"))
                 .andExpect(jsonPath("$[0].active").value(true))

@@ -69,7 +69,7 @@ public class StationService {
         return after;
     }
 
-    /** Not the last active station, and not while active employees have it as home station. */
+    /** Not the last active station, and not while employees who have not left have it as home station. */
     @Transactional
     public StationDto deactivate(UUID id) {
         UUID home = home();
@@ -82,7 +82,7 @@ public class StationService {
             throw conflict("Das ist die letzte aktive Station. Jedes Haus braucht mindestens eine.");
         }
         Integer people = jdbc.queryForObject(
-                "SELECT count(*) FROM employee WHERE home_id = ? AND home_building_id = ? AND active", Integer.class, home, id);
+                "SELECT count(*) FROM employee WHERE home_id = ? AND home_building_id = ? AND (active_until IS NULL OR active_until >= CURRENT_DATE)", Integer.class, home, id);
         if (people != null && people > 0) {
             throw conflict((people == 1
                     ? "1 aktive Person hat %2$s als Stammstation. Bitte zuerst die Stammstation ändern."

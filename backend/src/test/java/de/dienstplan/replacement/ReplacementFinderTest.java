@@ -111,6 +111,24 @@ class ReplacementFinderTest {
     }
 
     @Test
+    void someoneNotActiveThatDayIsNeitherCandidateNorExcluded() {
+        Employee left = candidate("Fachkraft, Fred", FACHKRAFT, "0");
+        candidates.remove(left);
+        candidates.add(left.withActiveDates(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-16")));
+        Employee starts = candidate("Fachkraft, Frida", FACHKRAFT, "0");
+        candidates.remove(starts);
+        candidates.add(starts.withActiveDates(LocalDate.parse("2026-12-18"), null));
+        Employee lastDay = candidate("Fachkraft, Fritz", FACHKRAFT, "0");
+        candidates.remove(lastDay);
+        candidates.add(lastDay.withActiveDates(LocalDate.parse("2026-01-01"), LocalDate.parse(DAY)));
+
+        DayResult day = findOne();
+
+        assertThat(day.candidates()).extracting(c -> c.employee().name()).containsExactly("Fachkraft, Fritz");
+        assertThat(day.excluded()).isEmpty();
+    }
+
+    @Test
     void hardViolationExcludesWithTheRuleText() {
         Employee fred = candidate("Fachkraft, Fred", FACHKRAFT, "0");
         assign(fred, "2026-12-16", S); // ends 20:45, F6 starts 06:15: 9,5 h rest

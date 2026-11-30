@@ -130,7 +130,7 @@ public class RuleCheckService {
         }, home);
 
         Map<UUID, Employee> result = new HashMap<>();
-        jdbc.query("SELECT id, name, staff_group, home_building_id FROM employee WHERE home_id = ?", rs -> {
+        jdbc.query("SELECT id, name, staff_group, home_building_id, active_from, active_until FROM employee WHERE home_id = ?", rs -> {
             UUID id = rs.getObject("id", UUID.class);
             UUID homeBuilding = rs.getObject("home_building_id", UUID.class);
             Set<UUID> mayWorkIn = new HashSet<>(buildingsOf.getOrDefault(id, Set.of()));
@@ -139,7 +139,8 @@ public class RuleCheckService {
             }
             String group = rs.getString("staff_group");
             result.put(id, new Employee(id, rs.getString("name"),
-                    group == null ? null : QualificationGroup.valueOf(group), homeBuilding, mayWorkIn, canOnly.get(id)));
+                    group == null ? null : QualificationGroup.valueOf(group), homeBuilding, mayWorkIn, canOnly.get(id),
+                    rs.getObject("active_from", LocalDate.class), rs.getObject("active_until", LocalDate.class)));
         }, home);
         return result;
     }

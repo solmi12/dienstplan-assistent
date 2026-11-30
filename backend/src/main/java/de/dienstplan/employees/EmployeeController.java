@@ -1,5 +1,6 @@
 package de.dienstplan.employees;
 
+import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,8 +34,10 @@ class EmployeeController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('PDL', 'WBL')")
-    List<EmployeeDto> employees(@RequestParam(defaultValue = "false") boolean includeInactive) {
-        return service.list(includeInactive);
+    List<EmployeeDto> employees(@RequestParam(defaultValue = "false") boolean includeInactive,
+                                @RequestParam(required = false) YearMonth month) {
+        // ?month=2028-02: everyone active on at least one day of that month (includeInactive is ignored)
+        return month != null ? service.activeIn(month) : service.list(includeInactive);
     }
 
     @PostMapping
@@ -55,6 +58,13 @@ class EmployeeController {
     @PreAuthorize("hasRole('PDL')")
     EmployeeDto addContract(@PathVariable UUID id, @Valid @RequestBody ContractRequest request) {
         return service.addContract(id, request);
+    }
+
+    /** "Aktiv ab" and "Aktiv bis" together; activeUntil null = open-ended. */
+    @PutMapping("/{id}/active-dates")
+    @PreAuthorize("hasRole('PDL')")
+    EmployeeDto setActiveDates(@PathVariable UUID id, @Valid @RequestBody ActiveDatesRequest request) {
+        return service.setActiveDates(id, request);
     }
 
     @PostMapping("/{id}/deactivate")

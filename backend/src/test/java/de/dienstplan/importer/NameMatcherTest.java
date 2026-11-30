@@ -13,8 +13,8 @@ import de.dienstplan.importer.NameMatcher.Known;
 /** All names are invented. */
 class NameMatcherTest {
 
-    private static final Known ANNA = new Known(UUID.randomUUID(), "Müller, Anna", true);
-    private static final Known TOM = new Known(UUID.randomUUID(), "Beispiel, Thomas", false);
+    private static final Known ANNA = new Known(UUID.randomUUID(), "Müller, Anna");
+    private static final Known TOM = new Known(UUID.randomUUID(), "Beispiel, Thomas");
 
     private final NameMatcher matcher = new NameMatcher(List.of(ANNA, TOM));
 
@@ -44,13 +44,13 @@ class NameMatcherTest {
 
     @Test
     void shortNamesNeedToFoldTheSame() {
-        NameMatcher shortNames = new NameMatcher(List.of(new Known(UUID.randomUUID(), "Ott, Li", true)));
+        NameMatcher shortNames = new NameMatcher(List.of(new Known(UUID.randomUUID(), "Ott, Li")));
         assertThat(shortNames.match("Ott, Lu").kind()).isEqualTo(Kind.NEW);
     }
 
     @Test
     void sameNameTwiceInTheAppIsSimilarWithBoth() {
-        Known other = new Known(UUID.randomUUID(), "Müller, Anna", true);
+        Known other = new Known(UUID.randomUUID(), "Müller, Anna");
         NameMatcher twice = new NameMatcher(List.of(ANNA, other));
 
         assertThat(twice.match("Müller, Anna").kind()).isEqualTo(Kind.SIMILAR);

@@ -107,10 +107,9 @@ class ReplacementService {
             saved.put(List.of(e.id(), date), new Saved(rs.getObject("id", UUID.class), rs.getString("station")));
         }, schedule);
 
-        Set<UUID> active = new HashSet<>(jdbc.queryForList(
-                "SELECT id FROM employee WHERE home_id = ? AND active", UUID.class, home));
+        // per day the finder keeps only those active that day ("Aktiv ab"/"Aktiv bis")
         List<Employee> candidates = employees.values().stream()
-                .filter(e -> active.contains(e.id()) && !e.id().equals(absentId)).toList();
+                .filter(e -> !e.id().equals(absentId)).toList();
 
         Map<UUID, BigDecimal> saldo = new HashMap<>();
         jdbc.query("SELECT employee_id, saldo FROM month_balance WHERE home_id = ? AND month = ?",

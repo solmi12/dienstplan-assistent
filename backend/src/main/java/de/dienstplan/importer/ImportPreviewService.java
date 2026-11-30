@@ -88,6 +88,7 @@ class ImportPreviewService {
             NameMatcher.Match match = names.match(person.name());
             people.add(person(person, match, contracts, questions));
             conflictQuestions(person, match, appEntries, questions);
+            outsideDatesQuestions(person, match, questions);
         }
         codeQuestions(home, month, read.people(), questions);
 
@@ -107,11 +108,6 @@ class ImportPreviewService {
                 Known known = match.candidates().getFirst();
                 kind = Match.KNOWN;
                 employeeId = known.id();
-                if (!known.active()) {
-                    questions.add(new Question("person:" + key, QuestionType.INACTIVE_PERSON,
-                            "%s ist in der App deaktiviert. Wieder aktivieren?".formatted(p.name()),
-                            p.row(), p.name(), null, candidates(match, contracts, fromFile), null, null, null, null, null));
-                }
                 ContractDto current = contracts.get(known.id());
                 if (fromFile != null && current != null && !sameContract(current, fromFile)) {
                     questions.add(new Question("contract:" + key, QuestionType.CONTRACT_CHANGED,
@@ -154,7 +150,8 @@ class ImportPreviewService {
         return match.candidates().stream().map(k -> {
             ContractDto current = contracts.get(k.id());
             boolean differs = fromFile != null && current != null && !sameContract(current, fromFile);
-            return new Candidate(k.id(), k.name(), k.active(), current, differs);
+            return new Candidate(k.id(), k.name(), k.isActiveOn(LocalDate.now()), k.activeFrom(), k.activeUntil(),
+                    current, differs);
         }).toList();
     }
 
@@ -213,8 +210,9 @@ class ImportPreviewService {
     // ---- database ----
 
     private List<Known> employees(UUID home) {
-        return jdbc.query("SELECT id, name, active FROM employee WHERE home_id = ?",
-                (rs, n) -> new Known(rs.getObject("id", UUID.class), rs.getString("name"), rs.getBoolean("active")), home);
+        return jdbc.query("SELECT id, name, active_from, active_until FROM employee WHERE home_id = ?",
+                (rs, n) -> new Known(rs.getObject("id", UUID.class), rs.getString("name"),
+                        rs.getObject("active_from", LocalDate.class), rs.getObject("active_until", LocalDate.class)), home);
     }
 
     /** The contract valid on the given day, per employee. */
@@ -274,6 +272,46 @@ class ImportPreviewService {
                                 day.code(), "KEEP_APP")));
             }
         }
+    }
+
+    /**
+     * One OUTSIDE_DATES per employee whose "Aktiv ab"/"Aktiv bis" leaves out days the file has a code on
+     * (user decision 2026-11-30). KNOWN: the employee; SIMILAR: each candidate. No recommendation.
+     */
+    private static void outsideDatesQuestions(Person p, NameMatcher.Match match, List<Question> questions) {
+        if (match.kind() == NameMatcher.Kind.NEW) {
+            return;
+        }
+        for (Known employee : match.candidates()) {
+            List<Day> outside = p.days().stream()
+                    .filter(d -> d.code() != null && !employee.isActiveOn(d.date())).toList();
+            if (outside.isEmpty()) {
+                continue;
+            }
+            LocalDate firstDay = outside.stream().map(Day::date).min(LocalDate::compareTo).orElseThrow();
+            LocalDate lastDay = outside.stream().map(Day::date).max(LocalDate::compareTo).orElseThrow();
+            LocalDate proposedFrom = firstDay.isBefore(employee.activeFrom()) ? firstDay : employee.activeFrom();
+            LocalDate proposedUntil = employee.activeUntil() == null || !lastDay.isAfter(employee.activeUntil())
+                    ? employee.activeUntil() : lastDay;
+            questions.add(new Question("dates:%d:%s".formatted(p.row(), employee.id()), QuestionType.OUTSIDE_DATES,
+                    "%s ist %s aktiv, die Datei hat aber Einträge am %s Aktiv ab/bis erweitern oder diese Einträge überspringen?"
+                            .formatted(employee.name(), period(employee, firstDay, lastDay),
+                                    String.join(", ", outside.stream().map(d -> dayText(d.date())).toList())),
+                    p.row(), p.name(), null, null, null, null, null, outside.stream().map(Day::cell).toList(), null,
+                    new ImportPreview.ActiveDates(employee.id(), employee.name(), employee.activeFrom(),
+                            employee.activeUntil(), firstDay, lastDay, proposedFrom, proposedUntil)));
+        }
+    }
+
+    /** "erst ab 01.03.2027" / "nur bis 31.03.2027" / "nur vom 01.03.2027 bis 31.03.2027": the side(s) the file breaks. */
+    private static String period(Known e, LocalDate firstDay, LocalDate lastDay) {
+        java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy");
+        boolean before = firstDay.isBefore(e.activeFrom());
+        boolean after = e.activeUntil() != null && lastDay.isAfter(e.activeUntil());
+        if (before && after) {
+            return "nur vom %s bis %s".formatted(e.activeFrom().format(f), e.activeUntil().format(f));
+        }
+        return before ? "erst ab " + e.activeFrom().format(f) : "nur bis " + e.activeUntil().format(f);
     }
 
     private static final String[] WEEKDAYS = {"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"};

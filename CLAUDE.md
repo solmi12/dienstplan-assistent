@@ -144,6 +144,18 @@ Full spec: docs/project-plan.pdf
     and day (KEEP_APP recommended / TAKE_FILE; SIMILAR: per candidate, only the matched one needs an answer); the
     import goes into the month's plan (becomes CHOSEN); Ersetzen removes only imported entries; result
     keptAppEntries. PLANNING months list every active employee.
+  - Aktiv ab/bis (user 2026-11-30, V17): employee.active_from (NOT NULL) / active_until (null = open); active flag
+    dropped, 'active' in responses = active today. V17: active_from = first contract, else CREATE audit date, else
+    2000-01-01, moved back to the earliest entry; formerly inactive: active_until = day before last DEACTIVATE (else
+    yesterday), moved forward to the last entry before today. GET /api/employees lists people not yet left (future
+    starters included), ?includeInactive all, ?month=YYYY-MM everyone active on a day of the month. POST requires
+    activeFrom; PUT /{id}/active-dates {activeFrom, activeUntil} (PDL, audit); deactivate = activeUntil today (user
+    2026-11-30: still active today, gone tomorrow), activate = clear activeUntil. Plan: PLANNING month lists everyone
+    active on a day of it, PersonPlan.activeFrom/activeUntil; a code on a day outside = 400 at dates[i], clearing
+    allowed. Rule ACTIVE_DATES (HARD, working time outside the dates; last in RuleType). Ersatz finden skips people
+    not active that day. Import: OUTSIDE_DATES (EXTEND_DATES / SKIP_SHIFTS, no recommendation; per candidate for
+    SIMILAR) replaces INACTIVE_PERSON and MATCH.activate (ignored); new people from the file are active from the 1st
+    of the month. Frontend: form "Aktiv ab/bis", grid greys out days outside (not selectable), import card.
   - Frontend Dienstplan page (M5 step 1, read-only): month picker, grid with group, station, Soll/Saldo VM/Ist/
     Saldo, locked cells marked; "Regeln prüfen" marks violations (hard red, soft amber).
   - schedules (M4 step 1, read-only): GET /api/schedules (imported months, newest first) and
@@ -303,8 +315,15 @@ M7 Export + docs, M8 Pilot.
     what is already entered.
     The PDL picks ANY month and year (month/year picker); a month without a plan shows all active employees and
     its plan is created automatically on the first entry (user 2026-11-28).
-  - To do (user 2026-11-28, own step, DB change): employee active from/until a date (e.g. someone leaving on
-    31.03.), used for future months, the rule check and the planner. Today "active" = the flag as it is now.
+  - Done 2026-11-30 (was to do 2026-11-28): employee active from/until a date (e.g. someone leaving on
+    31.03.), used for future months, the rule check and the planner.
+    Decided (user 2026-11-30): two dates per person, "Aktiv ab" and optional "Aktiv bis"; "active" is always
+    worked out from the dates (Deaktivieren = Aktiv bis today), no separate switch. A month where the person
+    starts/leaves mid-month shows the row with the days outside greyed out (no entry possible); a shift on such a
+    day is a HARD violation. Weekend rule is checked as usual for the whole month (no special case). Import with
+    shifts outside the dates: preview asks the PDL (extend the person's dates or skip those shifts).
+  - Import ENTRY_CONFLICT (user 2026-11-30): one card per day stays, plus per person one button "Alle
+    App-Einträge behalten" / "Alle aus der Datei übernehmen"; single days can still be changed afterwards.
   - docs/shift-codes.csv stays out of git (user 2026-11-28); tests that need it skip when it is missing.
   - Wunschfrei = legend code WF "Wunsch Frei" (MARKER). The PDL enters it in the plan like Urlaub; it is HARD
     like Urlaub/Krank: blocksDay defaults to yes for WF (no shift that day), locked, the planner never changes it.

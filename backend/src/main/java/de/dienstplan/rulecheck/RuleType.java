@@ -25,7 +25,8 @@ enum RuleType {
     FIXED_ENTRY("Ganzer Tag (Urlaub, Krank, Schule): kein Dienst daneben", Kind.RULE, Strength.HARD, null, null),
     AZUBI_COUNTS_AS_HELFER("Azubi zählt als Helfer", Kind.SWITCH, null, null, null),
     PREFERENCE_LEARNING("Kann nur / lieber aus den Plänen lernen", Kind.LEARNING, null, null, null),
-    WEEKENDS("Wochenenden: frei und gearbeitet", Kind.RULE, Strength.HARD, null, null);
+    WEEKENDS("Wochenenden: frei und gearbeitet", Kind.RULE, Strength.HARD, null, null),
+    ACTIVE_DATES("Arbeit nur zwischen Aktiv ab und Aktiv bis", Kind.RULE, Strength.HARD, null, null);
 
     /** Defaults of PREFERENCE_LEARNING (user decision 2026-11-27): "kann nur" from 80 % (was 90), "lieber" from 70 %. */
     static final int DEFAULT_ONLY_PERCENT = 80;

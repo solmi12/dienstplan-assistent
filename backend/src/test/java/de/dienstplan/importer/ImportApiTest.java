@@ -50,7 +50,6 @@ class ImportApiTest {
     static final String ALL_ANSWERS = """
             {"answers": [
               {"questionId": "contract:6", "action": "TAKE_FILE"},
-              {"questionId": "person:10", "action": "ACTIVATE"},
               {"questionId": "person:14", "action": "CREATE", "group": "HELFER", "homeStationCode": "XB"},
               {"questionId": "contract:14", "action": "SET", "hours": "20.00", "period": "WOCHE"},
               {"questionId": "person:18", "action": "CREATE"},
@@ -85,7 +84,7 @@ class ImportApiTest {
         db.update("INSERT INTO building (home_id, code, name, active) VALUES (?, 'NB', 'Neubau', false)", homeA);
         anna = db.queryForObject("INSERT INTO employee (home_id, name, staff_group) VALUES (?, 'Müller, Anna', 'FACHKRAFT') RETURNING id",
                 UUID.class, homeA);
-        thomas = db.queryForObject("INSERT INTO employee (home_id, name, active) VALUES (?, 'Beispiel, Thomas', false) RETURNING id",
+        thomas = db.queryForObject("INSERT INTO employee (home_id, name, active_until) VALUES (?, 'Beispiel, Thomas', DATE '2025-12-31') RETURNING id",
                 UUID.class, homeA);
         db.update("INSERT INTO contract (home_id, employee_id, name, hours, period, valid_from) VALUES (?, ?, 'Vollzeit', 38.5, 'WOCHE', DATE '2026-01-01')",
                 homeA, anna);
@@ -129,7 +128,8 @@ class ImportApiTest {
                 .andExpect(jsonPath("$.ruleCheck.violations").isArray());
 
         // people and contracts
-        assertThat(db.queryForObject("SELECT active FROM employee WHERE id = ?", Boolean.class, thomas)).isTrue();
+        // Thomas left in 2025 and has no shifts in the file: no question, his dates stay
+        assertThat(db.queryForObject("SELECT active_until::text FROM employee WHERE id = ?", String.class, thomas)).isEqualTo("2025-12-31");
         assertThat(db.queryForList("SELECT name, hours::text AS hours, valid_from::text AS from, valid_to::text AS to FROM contract WHERE employee_id = ? ORDER BY valid_from", anna))
                 .containsExactly(
                         Map.of("name", "Vollzeit", "hours", "38.50", "from", "2026-01-01", "to", "2027-01-31"),
@@ -176,7 +176,7 @@ class ImportApiTest {
         importMonth(februaryPlan(), "{\"answers\": [{\"questionId\": \"code:ALT\", \"action\": \"SKIP\"}]}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[*].field", containsInAnyOrder(
-                        "contract:6", "person:10", "person:14", "person:18", "code:F9", "mark:XB", "mark:NB")))
+                        "contract:6", "person:14", "person:18", "code:F9", "mark:XB", "mark:NB")))
                 .andExpect(jsonPath("$.errors[?(@.field=='person:14')].message").value("Erfunden, Erika: Antwort fehlt"))
                 .andExpect(jsonPath("$.errors[?(@.field=='code:F9')].message").value("Dienstcode „F9“: Antwort fehlt"));
         assertThat(db.queryForObject("SELECT count(*) FROM schedule WHERE home_id = ?", Integer.class, homeA)).isZero();
@@ -242,7 +242,7 @@ class ImportApiTest {
 
         assertThat(db.queryForObject("SELECT count(*) FROM building WHERE home_id = ?", Integer.class, homeA)).isEqualTo(2);
         assertThat(db.queryForObject("SELECT count(*) FROM shift_code WHERE home_id = ? AND code = 'F9'", Integer.class, homeA)).isZero();
-        assertThat(db.queryForObject("SELECT active FROM employee WHERE id = ?", Boolean.class, thomas)).isFalse();
+        assertThat(db.queryForObject("SELECT active_until::text FROM employee WHERE id = ?", String.class, thomas)).isEqualTo("2025-12-31");
         assertThat(db.queryForObject("SELECT count(*) FROM schedule WHERE home_id = ?", Integer.class, homeA)).isZero();
     }
 
@@ -387,7 +387,7 @@ class ImportApiTest {
         db.update(code, homeA, "S", "SPAET");
         db.update(code, homeA, "N", "NACHT");
         db.update(code, homeA, "G", "GETEILT");
-        db.update("UPDATE employee SET active = true WHERE id = ?", thomas);
+        db.update("UPDATE employee SET active_until = NULL WHERE id = ?", thomas);
         return plan("Gesamtplanung Pflege Februar 2027", sheet -> {
             person(sheet, 5, "Müller, Anna", "38,50 Std./Woche", null);
             sheet.getRow(5).createCell(2).setCellValue("S");
@@ -452,6 +452,88 @@ class ImportApiTest {
         assertThat(db.queryForObject("SELECT count(*) FROM employee WHERE home_id = ?", Integer.class, homeA)).isEqualTo(2);
     }
 
+    // ---- shifts outside "Aktiv ab"/"Aktiv bis" (user decision 2026-11-30) ----
+
+    /** Thomas (left 31.12.2025) has F6 on 01.02. (C6) and 03.02. (E6). */
+    private static byte[] thomasInFebruary(String name) {
+        return plan("Gesamtplanung Pflege Februar 2027", sheet -> {
+            person(sheet, 5, name, "20,00 Std./Woche", null);
+            sheet.getRow(5).createCell(2).setCellValue("F6");
+            sheet.getRow(5).createCell(4).setCellValue("F6");
+        });
+    }
+
+    @Test
+    void previewAsksAboutShiftsOutsideTheDatesWithoutRecommendation() throws Exception {
+        mvc.perform(multipart("/api/imports/preview").file(xlsx(thomasInFebruary("Beispiel, Thomas"))).with(pdl()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.questions[*].id", contains("dates:6:" + thomas)))
+                .andExpect(jsonPath("$.questions[0].type").value("OUTSIDE_DATES"))
+                .andExpect(jsonPath("$.questions[0].text").value(
+                        "Beispiel, Thomas ist nur bis 31.12.2025 aktiv, die Datei hat aber Einträge am Mo 01.02., Mi 03.02. "
+                                + "Aktiv ab/bis erweitern oder diese Einträge überspringen?"))
+                .andExpect(jsonPath("$.questions[0].cells", contains("C6", "E6")))
+                .andExpect(jsonPath("$.questions[0].activeDates.employeeId").value(thomas.toString()))
+                .andExpect(jsonPath("$.questions[0].activeDates.activeUntil").value("2025-12-31"))
+                .andExpect(jsonPath("$.questions[0].activeDates.firstDay").value("2027-02-01"))
+                .andExpect(jsonPath("$.questions[0].activeDates.lastDay").value("2027-02-03"))
+                .andExpect(jsonPath("$.questions[0].activeDates.proposedFrom").value("2000-01-01"))
+                .andExpect(jsonPath("$.questions[0].activeDates.proposedUntil").value("2027-02-03"))
+                .andExpect(jsonPath("$.questions[0].conflict").doesNotExist());
+    }
+
+    @Test
+    void extendDatesWidensThemAndImportsTheShifts() throws Exception {
+        importMonth(thomasInFebruary("Beispiel, Thomas"), "{\"answers\": [{\"questionId\": \"dates:6:{thomas}\", \"action\": \"EXTEND_DATES\"}]}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.skipped.cells", hasSize(0)))
+                .andExpect(jsonPath("$.ruleCheck.violations[?(@.rule == 'ACTIVE_DATES')]", hasSize(0)));
+        assertThat(db.queryForObject("SELECT active_until::text FROM employee WHERE id = ?", String.class, thomas)).isEqualTo("2027-02-03");
+        assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE employee_id = ?", Integer.class, thomas)).isEqualTo(2);
+        assertThat(db.queryForObject("SELECT count(*) FROM audit_log WHERE home_id = ? AND action = 'ACTIVE_DATES'", Integer.class, homeA))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void skipShiftsLeavesTheDatesAndListsTheCells() throws Exception {
+        importMonth(thomasInFebruary("Beispiel, Thomas"), "{\"answers\": [{\"questionId\": \"dates:6:{thomas}\", \"action\": \"SKIP_SHIFTS\"}]}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.skipped.cells[*].cell", contains("C6", "E6")));
+        assertThat(db.queryForObject("SELECT active_until::text FROM employee WHERE id = ?", String.class, thomas)).isEqualTo("2025-12-31");
+        assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE employee_id = ?", Integer.class, thomas)).isZero();
+    }
+
+    @Test
+    void outsideDatesNeedsAnAnswerOnlyForTheMatchedEmployee() throws Exception {
+        importMonth(thomasInFebruary("Beispiel, Thomas"), "{\"answers\": []}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", contains("dates:6:" + thomas)))
+                .andExpect(jsonPath("$.errors[0].message").value("Beispiel, Thomas: Antwort fehlt"));
+        importMonth(thomasInFebruary("Beispiel, Thomas"), "{\"answers\": [{\"questionId\": \"dates:6:{thomas}\", \"action\": \"KEEP_APP\"}]}")
+                .andExpect(status().isBadRequest());
+
+        // "Beispiel, Tomas" is similar to Thomas: matched, the dates question must be answered; created new, it is not needed
+        String match = "{\"questionId\": \"person:6\", \"action\": \"MATCH\", \"employeeId\": \"{thomas}\", \"activate\": false}";
+        importMonth(thomasInFebruary("Beispiel, Tomas"), "{\"answers\": [" + match + "]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", contains("dates:6:" + thomas)));
+        importMonth(thomasInFebruary("Beispiel, Tomas"), "{\"answers\": [" + match
+                        + ", {\"questionId\": \"dates:6:{thomas}\", \"action\": \"EXTEND_DATES\"}]}")
+                .andExpect(status().isCreated());
+        assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE employee_id = ?", Integer.class, thomas)).isEqualTo(2);
+    }
+
+    @Test
+    void newPersonFromTheFileIsActiveFromTheFirstOfTheMonth() throws Exception {
+        byte[] file = plan("Gesamtplanung Pflege Februar 2027", sheet -> {
+            person(sheet, 5, "Erfunden, Erika", "20,00 Std./Woche", null);
+            sheet.getRow(5).createCell(2).setCellValue("F6");
+        });
+        importMonth(file, "{\"answers\": [{\"questionId\": \"person:6\", \"action\": \"CREATE\"}]}").andExpect(status().isCreated());
+        assertThat(db.queryForMap("SELECT active_from::text AS f, active_until FROM employee WHERE home_id = ? AND name = 'Erfunden, Erika'", homeA))
+                .containsEntry("f", "2027-02-01").containsEntry("active_until", null);
+    }
+
     @Test
     void onlyThePdlImportsAndAnswersArePartOfTheRequest() throws Exception {
         mvc.perform(multipart("/api/imports").file(xlsx(februaryPlan())).file(answers(ALL_ANSWERS))
@@ -465,7 +547,9 @@ class ImportApiTest {
     // ---- helpers ----
 
     private ResultActions importMonth(byte[] file, String answers) throws Exception {
-        return mvc.perform(multipart("/api/imports").file(xlsx(file)).file(answers(answers)).with(pdl()));
+        // {thomas}: his id, part of the OUTSIDE_DATES question id
+        return mvc.perform(multipart("/api/imports").file(xlsx(file)).file(answers(answers.replace("{thomas}", thomas.toString())))
+                .with(pdl()));
     }
 
     private static MockMultipartFile answers(String json) {

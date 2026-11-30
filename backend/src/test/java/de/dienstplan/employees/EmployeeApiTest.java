@@ -115,7 +115,7 @@ class EmployeeApiTest {
     void pdlAddsPersonWithFreeTitleGroupAndYearlyContract() throws Exception {
         String body = """
                 {"name":"Berger, Bea","title":"Krankenschwester/Krankenpfleger","group":"FACHKRAFT",
-                 "homeBuildingId":"%s",
+                 "homeBuildingId":"%s","activeFrom":"2026-01-01",
                  "contract":{"name":"Minijob","hours":"104.00","period":"JAHR","validFrom":"2026-12-01"}}"""
                 .formatted(buildingA);
 
@@ -126,7 +126,9 @@ class EmployeeApiTest {
                 .andExpect(jsonPath("$.homeBuildingId").value(buildingA.toString()))
                 .andExpect(jsonPath("$.contract.hours").value("104.00"))
                 .andExpect(jsonPath("$.contract.period").value("JAHR"))
-                .andExpect(jsonPath("$.active").value(true));
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.activeFrom").value("2026-01-01"))
+                .andExpect(jsonPath("$.activeUntil").doesNotExist());
 
         assertThat(count("SELECT count(*) FROM audit_log WHERE home_id = ? AND action = 'CREATE' AND entity = 'employee'", homeA))
                 .isEqualTo(1);
@@ -135,7 +137,7 @@ class EmployeeApiTest {
     @Test
     void personWithoutGroupAndContractIsSavedWithWarning() throws Exception {
         mvc.perform(as(PDL_A, "PDL", post("/api/employees").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Neu, Nora\",\"title\":\"irgendein Titel\"}")))
+                        .content("{\"name\":\"Neu, Nora\",\"title\":\"irgendein Titel\",\"activeFrom\":\"2026-01-01\"}")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.group").doesNotExist())
                 .andExpect(jsonPath("$.missingSetup", contains("GROUP", "CONTRACT")))
@@ -233,7 +235,7 @@ class EmployeeApiTest {
         UUID neubau = db.queryForObject("INSERT INTO building (home_id, code, name) VALUES (?, 'NB', 'Neubau') RETURNING id",
                 UUID.class, homeA);
         mvc.perform(as(PDL_A, "PDL", post("/api/employees").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Beide, Berta\",\"group\":\"HELFER\",\"homeBuildingId\":\"%s\",\"otherBuildingIds\":[\"%s\"]}"
+                        .content("{\"name\":\"Beide, Berta\",\"group\":\"HELFER\",\"activeFrom\":\"2026-01-01\",\"homeBuildingId\":\"%s\",\"otherBuildingIds\":[\"%s\"]}"
                                 .formatted(buildingA, neubau))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.otherBuildingIds", contains(neubau.toString())));
@@ -279,15 +281,89 @@ class EmployeeApiTest {
     }
 
     @Test
-    void deactivatedPersonIsHiddenUnlessAskedAndCanComeBack() throws Exception {
+    void deactivateMeansAktivBisTodayAndActivateOpensTheEnd() throws Exception {
+        String today = LocalDate.now().toString();
+        // user decision 2026-11-30: Deaktivieren = Aktiv bis today, so today is still the last active day
         mvc.perform(as(PDL_A, "PDL", post("/api/employees/" + anna + "/deactivate")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.active").value(false));
-        mvc.perform(as(PDL_A, "PDL", get("/api/employees"))).andExpect(jsonPath("$", hasSize(0)));
-        mvc.perform(as(PDL_A, "PDL", get("/api/employees?includeInactive=true"))).andExpect(jsonPath("$", hasSize(1)));
+                .andExpect(jsonPath("$.activeUntil").value(today))
+                .andExpect(jsonPath("$.active").value(true));
+        assertThat(count("SELECT count(*) FROM audit_log WHERE home_id = ? AND action = 'DEACTIVATE'", homeA)).isEqualTo(1);
 
         mvc.perform(as(PDL_A, "PDL", post("/api/employees/" + anna + "/activate")))
+                .andExpect(jsonPath("$.activeUntil").doesNotExist())
                 .andExpect(jsonPath("$.active").value(true));
+    }
+
+    @Test
+    void personWhoLeftIsHiddenUnlessAskedAndFutureStartersAreListed() throws Exception {
+        db.update("UPDATE employee SET active_until = ? WHERE id = ?", LocalDate.now().minusDays(1), anna);
+        mvc.perform(as(PDL_A, "PDL", get("/api/employees"))).andExpect(jsonPath("$", hasSize(0)));
+        mvc.perform(as(PDL_A, "PDL", get("/api/employees?includeInactive=true")))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].active").value(false));
+
+        db.update("UPDATE employee SET active_from = ?, active_until = NULL WHERE id = ?", LocalDate.now().plusMonths(1), anna);
+        mvc.perform(as(PDL_A, "PDL", get("/api/employees")))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].active").value(false));
+        // not started yet: Deaktivieren would end before the start
+        mvc.perform(as(PDL_A, "PDL", post("/api/employees/" + anna + "/deactivate")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail", containsString("Beginnt erst am")));
+    }
+
+    @Test
+    void pdlSetsBothDatesAndTheyMustFit() throws Exception {
+        mvc.perform(as(PDL_A, "PDL", put("/api/employees/" + anna + "/active-dates").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activeFrom\":\"2026-04-01\",\"activeUntil\":\"2027-03-31\"}")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeFrom").value("2026-04-01"))
+                .andExpect(jsonPath("$.activeUntil").value("2027-03-31"));
+        assertThat(count("SELECT count(*) FROM audit_log WHERE home_id = ? AND action = 'ACTIVE_DATES'", homeA)).isEqualTo(1);
+
+        mvc.perform(as(PDL_A, "PDL", put("/api/employees/" + anna + "/active-dates").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activeFrom\":\"2026-04-01\",\"activeUntil\":\"2026-03-31\"}")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("activeUntil"))
+                .andExpect(jsonPath("$.errors[0].message").value("Aktiv bis darf nicht vor Aktiv ab liegen"));
+        mvc.perform(as(PDL_A, "PDL", put("/api/employees/" + anna + "/active-dates").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activeUntil\":\"2026-03-31\"}")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("activeFrom"));
+        mvc.perform(as(WBL_A, "WBL", put("/api/employees/" + anna + "/active-dates").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activeFrom\":\"2026-04-01\"}")))
+                .andExpect(status().isForbidden());
+        // editing the person does not touch the dates
+        mvc.perform(as(PDL_A, "PDL", put("/api/employees/" + anna).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Anders, Anna\",\"activeFrom\":\"2020-01-01\"}")))
+                .andExpect(jsonPath("$.activeFrom").value("2026-04-01"));
+    }
+
+    @Test
+    void createNeedsAktivAbAndFittingDates() throws Exception {
+        mvc.perform(as(PDL_A, "PDL", post("/api/employees").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"X, Y\"}")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("activeFrom"))
+                .andExpect(jsonPath("$.errors[0].message").value("Aktiv ab fehlt"));
+        mvc.perform(as(PDL_A, "PDL", post("/api/employees").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"X, Y\",\"activeFrom\":\"2027-01-01\",\"activeUntil\":\"2026-12-31\"}")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("activeUntil"));
+        // starting next month is fine
+        mvc.perform(as(PDL_A, "PDL", post("/api/employees").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Neu, Nele\",\"activeFrom\":\"%s\"}".formatted(LocalDate.now().plusMonths(1)))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.active").value(false));
+    }
+
+    @Test
+    void employeesOfAMonthAreThoseActiveOnAtLeastOneDay() throws Exception {
+        db.update("UPDATE employee SET active_from = DATE '2027-01-01', active_until = DATE '2027-03-15' WHERE id = ?", anna);
+        mvc.perform(as(PDL_A, "PDL", get("/api/employees?month=2026-12"))).andExpect(jsonPath("$", hasSize(0)));
+        mvc.perform(as(PDL_A, "PDL", get("/api/employees?month=2027-01"))).andExpect(jsonPath("$", hasSize(1)));
+        mvc.perform(as(PDL_A, "PDL", get("/api/employees?month=2027-03"))).andExpect(jsonPath("$", hasSize(1)));
+        mvc.perform(as(PDL_A, "PDL", get("/api/employees?month=2027-04"))).andExpect(jsonPath("$", hasSize(0)));
     }
 
     @Test

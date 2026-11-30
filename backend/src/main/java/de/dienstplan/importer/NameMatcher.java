@@ -23,7 +23,17 @@ final class NameMatcher {
     private static final int MIN_LENGTH_FOR_TYPO = 8;
     private static final int MAX_TYPOS = 2;
 
-    record Known(UUID id, String name, boolean active) {
+    /** @param activeUntil null = open-ended */
+    record Known(UUID id, String name, java.time.LocalDate activeFrom, java.time.LocalDate activeUntil) {
+
+        /** A person without a limit (tests). */
+        Known(UUID id, String name) {
+            this(id, name, java.time.LocalDate.MIN, null);
+        }
+
+        boolean isActiveOn(java.time.LocalDate day) {
+            return !day.isBefore(activeFrom) && (activeUntil == null || !day.isAfter(activeUntil));
+        }
     }
 
     enum Kind { SAME, SIMILAR, NEW }

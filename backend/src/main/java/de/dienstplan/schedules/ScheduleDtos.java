@@ -25,9 +25,14 @@ public final class ScheduleDtos {
     public record MonthPlan(UUID scheduleId, String month, String status, List<LocalDate> days, List<PersonPlan> people) {
     }
 
-    /** @param group null = "Gruppe fehlt"; balance as read from the export, or null */
+    /**
+     * @param group       null = "Gruppe fehlt"; balance as read from the export, or null
+     * @param active      active today (from the dates)
+     * @param activeFrom  "Aktiv ab"; days before it are greyed out in the plan
+     * @param activeUntil "Aktiv bis", or null = open-ended; days after it are greyed out
+     */
     public record PersonPlan(UUID employeeId, String name, String group, String homeStationCode, boolean active,
-                             Balance balance, List<Entry> entries) {
+                             LocalDate activeFrom, LocalDate activeUntil, Balance balance, List<Entry> entries) {
     }
 
     public record Balance(BigDecimal soll, BigDecimal saldoVm, BigDecimal ist, BigDecimal saldo) {

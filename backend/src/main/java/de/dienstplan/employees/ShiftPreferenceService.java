@@ -46,11 +46,11 @@ public class ShiftPreferenceService {
         this.audit = audit;
     }
 
-    /** Active employees with a row of this type, sorted by name. */
+    /** Employees who have not left (Aktiv bis empty or today or later) with a row of this type, sorted by name. */
     @Transactional(readOnly = true)
     public List<ShiftPreferenceDto> list(PreferenceType type, boolean onlyUnconfirmed) {
         UUID home = home();
-        return jdbc.query(SELECT + " AND e.active" + (onlyUnconfirmed ? " AND NOT p.confirmed" : "") + " ORDER BY e.name",
+        return jdbc.query(SELECT + " AND (e.active_until IS NULL OR e.active_until >= CURRENT_DATE)" + (onlyUnconfirmed ? " AND NOT p.confirmed" : "") + " ORDER BY e.name",
                 (rs, n) -> dto(rs), home, type.name());
     }
 

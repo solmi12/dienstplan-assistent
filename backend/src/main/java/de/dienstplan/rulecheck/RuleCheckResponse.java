@@ -17,7 +17,7 @@ public record RuleCheckResponse(int hardCount, int softCount, List<ViolationDto>
      * One broken rule.
      *
      * @param rule       rule type, e.g. REST_TIME, MIN_STAFF, MIN_FACHKRAFT, ALLOWED_GROUP, GROUP_MISSING,
-     *                   CAN_ONLY, MAX_HOURS_PER_DAY
+     *                   CAN_ONLY, MAX_HOURS_PER_DAY, ACTIVE_DATES
      * @param strength   HARD or SOFT
      * @param employeeId the person concerned, or null (a whole shift)
      * @param buildingId the building concerned, or null

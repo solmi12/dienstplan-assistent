@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -35,7 +37,9 @@ public class EmployeeService {
 
     static final String AUDIT_ENTITY = "employee";
 
-    private static final String EMPLOYEE_COLUMNS = "id, name, title, staff_group, home_building_id, active";
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+
+    private static final String EMPLOYEE_COLUMNS = "id, name, title, staff_group, home_building_id, active_from, active_until";
 
 
     private final JdbcTemplate jdbc;
@@ -46,15 +50,28 @@ public class EmployeeService {
         this.audit = audit;
     }
 
-    /** Employees of the current home, sorted by name. Inactive ones only if asked. */
+    /**
+     * Employees of the current home, sorted by name. Without includeInactive only those who have not left
+     * ("Aktiv bis" empty or today or later), so people who start later are listed too.
+     */
     @Transactional(readOnly = true)
     public List<EmployeeDto> list(boolean includeInactive) {
+        return query(includeInactive ? "" : " AND (active_until IS NULL OR active_until >= CURRENT_DATE)");
+    }
+
+    /** Everyone whose "Aktiv ab"/"Aktiv bis" overlaps the month (active on at least one of its days). */
+    @Transactional(readOnly = true)
+    public List<EmployeeDto> activeIn(YearMonth month) {
+        return query(" AND active_from <= DATE '%s' AND (active_until IS NULL OR active_until >= DATE '%s')"
+                .formatted(month.atEndOfMonth(), month.atDay(1)));
+    }
+
+    private List<EmployeeDto> query(String condition) {
         return TenantContext.currentHome().map(home -> {
             Map<UUID, ContractDto> contracts = currentContracts(home, null);
             Map<UUID, List<UUID>> others = otherBuildings(home, null);
-            return jdbc.query("SELECT " + EMPLOYEE_COLUMNS + " FROM employee WHERE home_id = ?"
-                                    + (includeInactive ? "" : " AND active") + " ORDER BY name",
-                            (rs, n) -> employee(rs, contracts::get, others), home);
+            return jdbc.query("SELECT " + EMPLOYEE_COLUMNS + " FROM employee WHERE home_id = ?" + condition + " ORDER BY name",
+                    (rs, n) -> employee(rs, contracts::get, others), home);
         }).orElse(List.of());
     }
 
@@ -66,11 +83,15 @@ public class EmployeeService {
         if (request.contract() != null) {
             checkHours(request.contract());
         }
+        if (request.activeFrom() == null) {
+            throw new FieldProblemException("activeFrom", "Aktiv ab fehlt");
+        }
+        checkDates(request.activeFrom(), request.activeUntil());
         UUID id = jdbc.queryForObject("""
-                        INSERT INTO employee (home_id, name, title, staff_group, home_building_id)
-                        VALUES (?, ?, ?, ?, ?) RETURNING id""", UUID.class,
+                        INSERT INTO employee (home_id, name, title, staff_group, home_building_id, active_from, active_until)
+                        VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id""", UUID.class,
                 home, request.name().strip(), blankToNull(request.title()), groupName(request.group()),
-                request.homeBuildingId());
+                request.homeBuildingId(), request.activeFrom(), request.activeUntil());
         if (request.contract() != null) {
             insertContract(home, id, request.contract());
         }
@@ -84,7 +105,7 @@ public class EmployeeService {
 
     /**
      * Name, title, group, home station and (if given) the other stations. The contract is changed with
-     * {@link #addContract}.
+     * {@link #addContract}, the dates with {@link #setActiveDates}; both are ignored here.
      */
     @Transactional
     public EmployeeDto update(UUID id, EmployeeRequest request) {
@@ -136,15 +157,43 @@ public class EmployeeService {
         return after;
     }
 
-    /** Hidden from planning, kept in old plans. No hard delete: people appear in past plans. */
+    /**
+     * "Aktiv ab" and "Aktiv bis" together. Entries already outside the new dates stay; the rule check reports
+     * working time there (ACTIVE_DATES) and the plan refuses new entries there.
+     */
     @Transactional
-    public EmployeeDto deactivate(UUID id) {
-        return setActive(id, false, "DEACTIVATE");
+    public EmployeeDto setActiveDates(UUID id, ActiveDatesRequest request) {
+        checkDates(request.activeFrom(), request.activeUntil());
+        return writeDates(id, request.activeFrom(), request.activeUntil(), "ACTIVE_DATES");
     }
 
+    /**
+     * Dates widened to cover firstDay..lastDay (import answer "Daten erweitern"): Aktiv ab moves back,
+     * Aktiv bis moves forward (an open end stays open).
+     */
+    @Transactional
+    public EmployeeDto extendActiveDates(UUID id, LocalDate firstDay, LocalDate lastDay) {
+        EmployeeDto before = find(id);
+        LocalDate from = firstDay.isBefore(before.activeFrom()) ? firstDay : before.activeFrom();
+        LocalDate until = before.activeUntil() == null || !lastDay.isAfter(before.activeUntil()) ? before.activeUntil() : lastDay;
+        return writeDates(id, from, until, "ACTIVE_DATES");
+    }
+
+    /** "Deaktivieren" = Aktiv bis today (user decision 2026-11-30). Hidden from planning, kept in old plans. */
+    @Transactional
+    public EmployeeDto deactivate(UUID id) {
+        EmployeeDto before = find(id);
+        LocalDate today = LocalDate.now();
+        if (before.activeFrom().isAfter(today)) {
+            throw badRequest("Beginnt erst am %s – bitte Aktiv ab/bis ändern".formatted(before.activeFrom().format(DAY)));
+        }
+        return writeDates(id, before.activeFrom(), today, "DEACTIVATE");
+    }
+
+    /** "Aktivieren" = Aktiv bis cleared (open-ended); Aktiv ab stays. */
     @Transactional
     public EmployeeDto activate(UUID id) {
-        return setActive(id, true, "ACTIVATE");
+        return writeDates(id, find(id).activeFrom(), null, "ACTIVATE");
     }
 
     // ---- helpers ----
@@ -155,12 +204,18 @@ public class EmployeeService {
     private record ContractRow(UUID employeeId, ContractDto dto) {
     }
 
-    private EmployeeDto setActive(UUID id, boolean active, String action) {
+    private EmployeeDto writeDates(UUID id, LocalDate from, LocalDate until, String action) {
         EmployeeDto before = find(id);
-        jdbc.update("UPDATE employee SET active = ? WHERE id = ?", active, id);
+        jdbc.update("UPDATE employee SET active_from = ?, active_until = ? WHERE id = ?", from, until, id);
         EmployeeDto after = find(id);
         audit.record(action, AUDIT_ENTITY, id, before, after);
         return after;
+    }
+
+    private static void checkDates(LocalDate from, LocalDate until) {
+        if (until != null && until.isBefore(from)) {
+            throw new FieldProblemException("activeUntil", "Aktiv bis darf nicht vor Aktiv ab liegen");
+        }
     }
 
     private void insertContract(UUID home, UUID employeeId, ContractRequest c) {
@@ -205,7 +260,8 @@ public class EmployeeService {
         return EmployeeDto.of(id, rs.getString("name"), rs.getString("title"),
                 group == null ? null : QualificationGroup.valueOf(group),
                 rs.getObject("home_building_id", UUID.class), otherBuildings.getOrDefault(id, List.of()),
-                rs.getBoolean("active"), contractOf.apply(id));
+                rs.getObject("active_from", LocalDate.class), rs.getObject("active_until", LocalDate.class),
+                contractOf.apply(id));
     }
 
     /**
