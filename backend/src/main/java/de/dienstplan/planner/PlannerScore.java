@@ -1,0 +1,58 @@
+package de.dienstplan.planner;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import ai.timefold.solver.core.api.score.HardSoftScore;
+import ai.timefold.solver.core.api.score.calculator.EasyScoreCalculator;
+
+import de.dienstplan.rules.Employee;
+
+/**
+ * Score of a candidate month:
+ * <ul>
+ *   <li>hard: every open place (= a missing person of the minimum staffing), two places of one person on the
+ *       same day, and every hard rule the real rule check finds per person;</li>
+ *   <li>soft: soft rules × the PDL's weight (1 if none set), and questions ("kann nur" unconfirmed, "Gruppe fehlt").</li>
+ * </ul>
+ */
+public class PlannerScore implements EasyScoreCalculator<PlannerSolution, HardSoftScore> {
+
+    @Override
+    public HardSoftScore calculateScore(PlannerSolution solution) {
+        long hard = 0;
+        long soft = 0;
+        Map<UUID, List<Slot>> slotsOf = new HashMap<>();
+        for (Slot slot : solution.getSlots()) {
+            if (slot.getEmployee() == null) {
+                hard++;
+            } else {
+                slotsOf.computeIfAbsent(slot.getEmployee().id(), id -> new ArrayList<>()).add(slot);
+            }
+        }
+        PlannerContext context = solution.getContext();
+        for (Employee e : context.employees()) {
+            List<Slot> own = slotsOf.getOrDefault(e.id(), List.of());
+            if (own.size() > 1) {
+                own = new ArrayList<>(own);
+                own.sort(Comparator.comparingInt(Slot::getId));
+                Set<Object> days = new HashSet<>();
+                for (Slot s : own) {
+                    if (!days.add(s.getDay())) {
+                        hard++; // one entry per person and day
+                    }
+                }
+            }
+            PlannerContext.PersonScore score = context.score(e, own);
+            hard += score.hard();
+            soft += score.soft();
+        }
+        return HardSoftScore.of(-hard, -soft);
+    }
+}

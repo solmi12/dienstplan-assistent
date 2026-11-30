@@ -1,0 +1,204 @@
+package de.dienstplan.planner;
+
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import de.dienstplan.audit.AuditLog;
+import de.dienstplan.rulecheck.HomeRules;
+import de.dienstplan.rulecheck.RuleCheckResponse;
+import de.dienstplan.rulecheck.RuleCheckService;
+import de.dienstplan.rules.Assignment;
+import de.dienstplan.rules.Building;
+import de.dienstplan.rules.Category;
+import de.dienstplan.rules.Employee;
+import de.dienstplan.rules.ShiftCode;
+import de.dienstplan.rules.Strength;
+import de.dienstplan.rules.TimeRange;
+import de.dienstplan.rules.Violation;
+import de.dienstplan.tenant.TenantContext;
+import de.dienstplan.web.FieldProblemException;
+
+/**
+ * Loads a month's plan, lets {@link PlanGenerator} fill its open places and saves the result as a new schedule
+ * with status SUGGESTION (variant 1): copies of the plan's entries plus the new ones (source SOLVER, not locked).
+ * The month's plan itself is not changed. A new run replaces the month's previous suggestion.
+ */
+@Service
+class PlannerService {
+
+    private static final String[] MONTHS = {"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
+            "September", "Oktober", "November", "Dezember"};
+
+    private final JdbcTemplate jdbc;
+    private final RuleCheckService rules;
+    private final AuditLog audit;
+    private final Duration timeLimit;
+    private final PlanGenerator generator = new PlanGenerator();
+
+    PlannerService(JdbcTemplate jdbc, RuleCheckService rules, AuditLog audit,
+                   @Value("${dienstplan.planner.time-limit:30s}") Duration timeLimit) {
+        this.jdbc = jdbc;
+        this.rules = rules;
+        this.audit = audit;
+        this.timeLimit = timeLimit;
+    }
+
+    @Transactional
+    public GenerateResponse generate(YearMonth month) {
+        UUID home = TenantContext.currentHome()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
+        LocalDate first = month.atDay(1);
+        UUID plan = jdbc.query("""
+                        SELECT id FROM schedule WHERE home_id = ? AND month = ? AND status IN ('CHOSEN', 'PLANNING')
+                        ORDER BY created_at DESC LIMIT 1""", (rs, n) -> rs.getObject("id", UUID.class), home, first)
+                .stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Für %s gibt es keinen Plan".formatted(monthName(month))));
+
+        HomeRules homeRules = rules.homeRules(first);
+        List<Assignment> fixed = entries("SELECT employee_id, date, shift_code_id, building_id FROM assignment WHERE schedule_id = ?",
+                homeRules, plan);
+        PlanGenerator.CodeChoice codes = codeChoice(home, homeRules);
+
+        PlanGenerator.Result result;
+        try {
+            result = generator.generate(new PlanGenerator.Input(month, homeRules.buildings(),
+                    List.copyOf(homeRules.employees().values()), fixed, homeRules.settings(), homeRules.weights()::weightOf,
+                    codes, timeLimit));
+        } catch (PlanGenerator.MissingCodeException e) {
+            throw new FieldProblemException("month", "Für %s (%s) ist kein Dienstcode bekannt – bitte zuerst einen Monat importieren"
+                    .formatted(kindName(e.kind()), e.group() == SlotGroup.FACHKRAFT ? "Fachkraft" : "Helfer"));
+        }
+
+        UUID suggestion = save(home, first, plan, result);
+        audit.record("GENERATE", "schedule", suggestion, null, Map.of("month", month.toString(),
+                "generated", result.generated().size(), "open", result.open().size()));
+        return response(suggestion, month, homeRules, result);
+    }
+
+    // ---- loading ----
+
+    /** Entries as the rules see them; employee and code from the home's rules (every code version by id). */
+    private List<Assignment> entries(String sql, HomeRules home, Object... args) {
+        return jdbc.query(sql, (rs, n) -> new Assignment(home.employees().get(rs.getObject("employee_id", UUID.class)),
+                rs.getObject("date", LocalDate.class), home.codes().get(rs.getObject("shift_code_id", UUID.class)),
+                rs.getObject("building_id", UUID.class)), args);
+    }
+
+    /**
+     * The code of a place: {@link SlotCodes} picks it from the imported months (the CHOSEN plans' IMPORT entries);
+     * on each day the version of that code valid then (active versions only).
+     */
+    private PlanGenerator.CodeChoice codeChoice(UUID home, HomeRules homeRules) {
+        List<Assignment> imported = entries("""
+                SELECT a.employee_id, a.date, a.shift_code_id, a.building_id
+                FROM assignment a JOIN schedule s ON s.id = a.schedule_id
+                WHERE s.home_id = ? AND s.status = 'CHOSEN' AND a.source = 'IMPORT'""", homeRules, home);
+        Map<SlotCodes.Key, String> chosen = SlotCodes.mostUsed(imported);
+        record Version(UUID id, LocalDate from, LocalDate to) {
+        }
+        Map<String, List<Version>> versions = new HashMap<>();
+        jdbc.query("SELECT id, code, valid_from, valid_to FROM shift_code WHERE home_id = ? AND active", rs -> {
+            versions.computeIfAbsent(rs.getString("code"), c -> new ArrayList<>()).add(new Version(rs.getObject("id", UUID.class),
+                    rs.getObject("valid_from", LocalDate.class), rs.getObject("valid_to", LocalDate.class)));
+        }, home);
+        return (day, kind, group) -> {
+            String code = chosen.get(new SlotCodes.Key(kind, group));
+            if (code == null) {
+                return null;
+            }
+            return versions.getOrDefault(code, List.of()).stream()
+                    .filter(v -> !day.isBefore(v.from()) && (v.to() == null || !day.isAfter(v.to())))
+                    .findFirst().map(v -> new SlotCode(v.id(), homeRules.codes().get(v.id()))).orElse(null);
+        };
+    }
+
+    // ---- saving ----
+
+    private UUID save(UUID home, LocalDate first, UUID plan, PlanGenerator.Result result) {
+        jdbc.update("""
+                DELETE FROM assignment WHERE schedule_id IN (
+                    SELECT id FROM schedule WHERE home_id = ? AND month = ? AND status = 'SUGGESTION')""", home, first);
+        jdbc.update("DELETE FROM schedule WHERE home_id = ? AND month = ? AND status = 'SUGGESTION'", home, first);
+        UUID suggestion = jdbc.queryForObject(
+                "INSERT INTO schedule (home_id, month, variant, status) VALUES (?, ?, 1, 'SUGGESTION') RETURNING id",
+                UUID.class, home, first);
+        jdbc.update("""
+                INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source)
+                SELECT home_id, ?, employee_id, date, shift_code_id, building_id, locked, source
+                FROM assignment WHERE schedule_id = ?""", suggestion, plan);
+        jdbc.batchUpdate("""
+                INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source)
+                VALUES (?, ?, ?, ?, ?, ?, false, 'SOLVER')""", result.generated().stream()
+                .map(g -> new Object[] {home, suggestion, g.employee().id(), g.day(), g.code().versionId(), g.buildingId()})
+                .toList());
+        return suggestion;
+    }
+
+    // ---- answer ----
+
+    private GenerateResponse response(UUID suggestion, YearMonth month, HomeRules homeRules, PlanGenerator.Result result) {
+        Map<UUID, String> stationCodes = new HashMap<>();
+        homeRules.buildings().forEach(b -> stationCodes.put(b.id(), b.code()));
+        Map<List<Object>, UUID> ids = new HashMap<>();
+        jdbc.query("SELECT id, employee_id, date FROM assignment WHERE schedule_id = ? AND source = 'SOLVER'", rs -> {
+            ids.put(List.of(rs.getObject("employee_id", UUID.class), rs.getObject("date", LocalDate.class)), rs.getObject("id", UUID.class));
+        }, suggestion);
+
+        List<GenerateResponse.GeneratedEntry> generated = result.generated().stream().map(g -> {
+            ShiftCode c = g.code().code();
+            return new GenerateResponse.GeneratedEntry(ids.get(List.of(g.employee().id(), g.day())), g.employee().id(),
+                    g.employee().name(), g.day(), g.code().versionId(), c.code(), c.label(), c.category().name(),
+                    time(c, 0, true), time(c, 0, false), time(c, 1, true), time(c, 1, false),
+                    c.hours() == null ? null : c.hours().toPlainString(), stationCodes.get(g.buildingId()), false);
+        }).toList();
+        List<GenerateResponse.OpenSlotDto> open = result.open().stream().map(o -> new GenerateResponse.OpenSlotDto(o.day(),
+                o.buildingId(), stationCodes.get(o.buildingId()), o.kind().name(), o.group().name())).toList();
+
+        List<Violation> violations = result.violations();
+        int hard = (int) violations.stream().filter(v -> v.strength() == Strength.HARD).count();
+        int soft = (int) violations.stream().filter(v -> v.strength() == Strength.SOFT).count();
+        RuleCheckResponse check = new RuleCheckResponse(hard, soft, violations.stream()
+                .map(v -> new RuleCheckResponse.ViolationDto(v.rule(), v.strength().name(), v.date(), v.employeeId(),
+                        v.buildingId(), v.message(), v.hint())).toList());
+        return new GenerateResponse(suggestion, month.toString(), "SUGGESTION", new GenerateResponse.Score(hard, result.softPenalty()),
+                generated, open, check);
+    }
+
+    private static String time(ShiftCode code, int range, boolean start) {
+        if (code.times().size() <= range) {
+            return null;
+        }
+        TimeRange r = code.times().get(range);
+        LocalTime t = start ? r.start() : r.end();
+        return t.toString();
+    }
+
+    private static String kindName(Category kind) {
+        return switch (kind) {
+            case FRUEH -> "Früh";
+            case SPAET -> "Spät";
+            case NACHT -> "Nacht";
+            case GETEILT -> "Geteilt";
+            default -> kind.name();
+        };
+    }
+
+    private static String monthName(YearMonth month) {
+        return MONTHS[month.getMonthValue() - 1] + " " + month.getYear();
+    }
+}

@@ -156,6 +156,14 @@ Full spec: docs/project-plan.pdf
     not active that day. Import: OUTSIDE_DATES (EXTEND_DATES / SKIP_SHIFTS, no recommendation; per candidate for
     SIMILAR) replaces INACTIVE_PERSON and MATCH.activate (ignored); new people from the file are active from the 1st
     of the month. Frontend: form "Aktiv ab/bis", grid greys out days outside (not selectable), import card.
+  - planner (M6 step 1): Timefold Solver 2.8.0 core (no starter; Boot 4.2), time limit dienstplan.planner.time-limit
+    (PLANNER_TIME_LIMIT, default 30s). POST /api/schedules/{month}/generate (PDL): slots = MIN staffing places not
+    covered by the plan's entries (all existing entries are fixed), value range pre-filtered (active that day, no
+    entry that day, group/code/station allowed), score = real RuleChecker per person (cached) + open slots; ASK
+    counts soft. Code per place = most used per shift kind + group in imported months (planner.SlotCodes, easy to
+    swap). Saved as schedule SUGGESTION (variant 1, source SOLVER; plan unchanged; re-run replaces), audit GENERATE;
+    response {suggestionId, score, generated[], openSlots[], ruleCheck}. Frontend: "Plan vorschlagen", suggestion
+    tinted on top of the plan, open places, Verwerfen ("Übernehmen" = step 2).
   - Frontend Dienstplan page (M5 step 1, read-only): month picker, grid with group, station, Soll/Saldo VM/Ist/
     Saldo, locked cells marked; "Regeln prüfen" marks violations (hard red, soft amber).
   - schedules (M4 step 1, read-only): GET /api/schedules (imported months, newest first) and
@@ -273,6 +281,12 @@ M7 Export + docs, M8 Pilot.
   - Saldo = Saldo VM + Ist - Soll (checked against 4 rows of the print). Balances carry over month to month.
   - Soll and Saldo VM are READ from the export (M3), never calculated by us (month length, holidays and
     yearly contracts make it unclear; e.g. 104,00 Std./Jahr shows Soll 8,00, rule unknown).
+  - CHANGED (user 2026-11-30): the Excel is uploaded ONCE (onboarding, some past months). The app keeps all data
+    (codes, employees, contracts, groups, stations, plans) and plans every later month itself; no new Excel.
+    So for new months the app calculates Soll: the formula is LEARNED from the imported months (backend tries
+    plain formulas from contract hours and the month's days, picks the one matching the imported Soll values,
+    shows the match to the PDL, PDL confirms; no match = PDL enters Soll). Saldo VM of a new month = Saldo of
+    the month before (Saldo = Saldo VM + Ist - Soll). Imported months keep their values as read.
   - The planner (M6) aims for Ist close to Soll, taking Saldo VM into account, and shows the new Saldo.
     In the rule catalogue: a soft rule "monthly hours close to Soll", allowed deviation set by the PDL.
   - No money: the app never stores salaries or hourly rates. Payroll and paying out plus hours are
@@ -322,6 +336,11 @@ M7 Export + docs, M8 Pilot.
     starts/leaves mid-month shows the row with the days outside greyed out (no entry possible); a shift on such a
     day is a HARD violation. Weekend rule is checked as usual for the whole month (no special case). Import with
     shifts outside the dates: preview asks the PDL (extend the person's dates or skip those shifts).
+  - Import of ANY Excel layout (user 2026-11-30): homes upload different Excel types (MediFox variants, other
+    programs, hand-made plans); the app must handle all of them. What it cannot read or understand, it ASKS the
+    PDL about (which column/row is the name, days, code, station, contract, Soll...; unknown values), never guesses
+    silently. A layout the PDL mapped once is remembered for the next file of the same kind. Will be tested with
+    many real-looking files.
   - Import ENTRY_CONFLICT (user 2026-11-30): one card per day stays, plus per person one button "Alle
     App-Einträge behalten" / "Alle aus der Datei übernehmen"; single days can still be changed afterwards.
   - docs/shift-codes.csv stays out of git (user 2026-11-28); tests that need it skip when it is missing.
