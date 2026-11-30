@@ -69,8 +69,14 @@ public final class PlanGenerator {
     public record OpenSlot(LocalDate day, UUID buildingId, Category kind, SlotGroup group) {
     }
 
-    /** @param softPenalty soft rules × PDL weight of the result; violations = the full rule check of the result */
-    public record Result(List<Generated> generated, List<OpenSlot> open, long softPenalty, List<Violation> violations) {
+    /**
+     * @param hard        hard violations of the full rule check, without the questions
+     * @param ask         questions for the PDL in it ("kann nur" not confirmed, "Gruppe fehlt"; HARD in the rule check)
+     * @param softPenalty soft rules × PDL weight of the result
+     * @param violations  the full rule check of the result
+     */
+    public record Result(List<Generated> generated, List<OpenSlot> open, int hard, int ask, long softPenalty,
+                         List<Violation> violations) {
     }
 
     /** A kind and group that has open places but no code (the PDL must first import a month). */
@@ -121,7 +127,14 @@ public final class PlanGenerator {
         in.fixed().forEach(a -> people.add(a.employee()));
         List<Violation> violations = new RuleChecker().check(new Plan(from, to, in.buildings(), List.copyOf(people), all), in.settings());
         long soft = best.getScore() == null ? 0 : -best.getScore().softScore();
-        return new Result(generated, open, soft, violations);
+        Map<UUID, Employee> byId = new HashMap<>();
+        people.forEach(e -> byId.put(e.id(), e));
+        int ask = (int) violations.stream()
+                .filter(v -> v.strength() == de.dienstplan.rules.Strength.HARD && v.employeeId() != null
+                        && byId.containsKey(v.employeeId())
+                        && PlannerContext.isQuestion(byId.get(v.employeeId()), v)).count();
+        int hard = (int) violations.stream().filter(v -> v.strength() == de.dienstplan.rules.Strength.HARD).count() - ask;
+        return new Result(generated, open, hard, ask, soft, violations);
     }
 
     /** Unchanged best score this long after the hard rules are kept = done (soft rules only polish). */

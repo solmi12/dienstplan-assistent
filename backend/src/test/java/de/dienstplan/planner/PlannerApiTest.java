@@ -98,6 +98,7 @@ class PlannerApiTest {
                 .andExpect(jsonPath("$.month").value("2027-03"))
                 .andExpect(jsonPath("$.status").value("SUGGESTION"))
                 .andExpect(jsonPath("$.score.hard").value(0))
+                .andExpect(jsonPath("$.score.ask").value(0))
                 .andExpect(jsonPath("$.ruleCheck.hardCount").value(0))
                 .andExpect(jsonPath("$.openSlots", hasSize(0)))
                 .andExpect(jsonPath("$.generated", hasSize(31)))
@@ -132,6 +133,12 @@ class PlannerApiTest {
         generate("2027-04").andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Für April 2027 gibt es keinen Plan"));
         generate("April").andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("month"));
+
+        // the only imported Früh was Berta's: without her group no Fachkraft worked Früh
+        db.update("UPDATE employee SET staff_group = NULL WHERE home_id = ? AND name = 'Test, Berta'", homeA);
+        generate("2027-03").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Für Früh (Fachkraft) ist kein Dienstcode bekannt – in den importierten "
+                        + "Monaten hat keine Fachkraft Früh gearbeitet (1 Person ohne Gruppe: bitte Gruppe festlegen)"));
 
         db.update("DELETE FROM assignment WHERE home_id = ? AND source = 'IMPORT'", homeA);
         generate("2027-03").andExpect(status().isBadRequest())

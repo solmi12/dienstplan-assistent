@@ -117,6 +117,26 @@ class PlanGeneratorTest {
     }
 
     @Test
+    void unconfirmedKannNurOnlyWhenNobodyElseFits() {
+        Employee ute = person("Unbestätigt, Ute", QualificationGroup.FACHKRAFT)
+                .withCanOnly(new de.dienstplan.rules.CanOnly(java.util.EnumSet.of(Category.SPAET), false));
+        Employee fiona = person("Fachkraft, Fiona", QualificationGroup.FACHKRAFT);
+
+        PlanGenerator.Result both = run(List.of(ute, fiona), 1, 0);
+        assertThat(both.generated()).hasSize(28).allMatch(g -> g.employee().equals(fiona));
+        assertThat(both.ask()).isZero();
+        assertThat(both.hard()).isZero();
+
+        // only Ute: she fills the places, every one is a question for the PDL, not a hard violation
+        PlanGenerator.Result onlyUte = run(List.of(ute), 1, 0);
+        assertThat(onlyUte.open()).isEmpty();
+        assertThat(onlyUte.ask()).isEqualTo(28);
+        assertThat(onlyUte.hard()).isZero();
+        assertThat(onlyUte.violations()).filteredOn(v -> v.rule().equals("CAN_ONLY")).hasSize(28)
+                .allMatch(v -> v.strength() == Strength.HARD); // the rule check itself reports them as before
+    }
+
+    @Test
     void openPlaceWithoutCodeIsNamed() {
         settings = settings.withRequirements(List.of(new Requirement(AB.id(), Category.NACHT, 1, 0)));
         assertThatThrownBy(() -> generator.generate(new PlanGenerator.Input(FEBRUARY, List.of(AB),

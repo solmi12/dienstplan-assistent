@@ -159,8 +159,8 @@ Full spec: docs/project-plan.pdf
   - planner (M6 step 1): Timefold Solver 2.8.0 core (no starter; Boot 4.2), time limit dienstplan.planner.time-limit
     (PLANNER_TIME_LIMIT, default 30s). POST /api/schedules/{month}/generate (PDL): slots = MIN staffing places not
     covered by the plan's entries (all existing entries are fixed), value range pre-filtered (active that day, no
-    entry that day, group/code/station allowed), score = real RuleChecker per person (cached) + open slots; ASK
-    counts soft. Code per place = most used per shift kind + group in imported months (planner.SlotCodes, easy to
+    entry that day, group/code/station allowed), score = real RuleChecker per person (cached) + open slots; ASK (unconfirmed
+    kann nur, Gruppe fehlt) = medium level above all soft rules, response score {hard, ask, soft}. Code per place = most used per shift kind + group in imported months (planner.SlotCodes, easy to
     swap). Saved as schedule SUGGESTION (variant 1, source SOLVER; plan unchanged; re-run replaces), audit GENERATE;
     response {suggestionId, score, generated[], openSlots[], ruleCheck}. Frontend: "Plan vorschlagen", suggestion
     tinted on top of the plan, open places, Verwerfen ("Übernehmen" = step 2).

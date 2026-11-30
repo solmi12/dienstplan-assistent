@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import ai.timefold.solver.core.api.score.HardSoftScore;
+import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 import ai.timefold.solver.core.api.score.calculator.EasyScoreCalculator;
 
 import de.dienstplan.rules.Employee;
@@ -19,14 +19,16 @@ import de.dienstplan.rules.Employee;
  * <ul>
  *   <li>hard: every open place (= a missing person of the minimum staffing), two places of one person on the
  *       same day, and every hard rule the real rule check finds per person;</li>
- *   <li>soft: soft rules × the PDL's weight (1 if none set), and questions ("kann nur" unconfirmed, "Gruppe fehlt").</li>
+ *   <li>medium: questions for the PDL ("kann nur" not confirmed, "Gruppe fehlt"), worse than any soft rule;</li>
+ *   <li>soft: soft rules × the PDL's weight (1 if none set).</li>
  * </ul>
  */
-public class PlannerScore implements EasyScoreCalculator<PlannerSolution, HardSoftScore> {
+public class PlannerScore implements EasyScoreCalculator<PlannerSolution, HardMediumSoftScore> {
 
     @Override
-    public HardSoftScore calculateScore(PlannerSolution solution) {
+    public HardMediumSoftScore calculateScore(PlannerSolution solution) {
         long hard = 0;
+        long ask = 0;
         long soft = 0;
         Map<UUID, List<Slot>> slotsOf = new HashMap<>();
         for (Slot slot : solution.getSlots()) {
@@ -51,8 +53,9 @@ public class PlannerScore implements EasyScoreCalculator<PlannerSolution, HardSo
             }
             PlannerContext.PersonScore score = context.score(e, own);
             hard += score.hard();
+            ask += score.ask();
             soft += score.soft();
         }
-        return HardSoftScore.of(-hard, -soft);
+        return HardMediumSoftScore.of(-hard, -ask, -soft);
     }
 }

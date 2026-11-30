@@ -72,7 +72,8 @@ class PlannerService {
         HomeRules homeRules = rules.homeRules(first);
         List<Assignment> fixed = entries("SELECT employee_id, date, shift_code_id, building_id FROM assignment WHERE schedule_id = ?",
                 homeRules, plan);
-        PlanGenerator.CodeChoice codes = codeChoice(home, homeRules);
+        List<Assignment> imported = imported(home, homeRules);
+        PlanGenerator.CodeChoice codes = codeChoice(home, homeRules, imported);
 
         PlanGenerator.Result result;
         try {
@@ -80,8 +81,7 @@ class PlannerService {
                     List.copyOf(homeRules.employees().values()), fixed, homeRules.settings(), homeRules.weights()::weightOf,
                     codes, timeLimit));
         } catch (PlanGenerator.MissingCodeException e) {
-            throw new FieldProblemException("month", "Für %s (%s) ist kein Dienstcode bekannt – bitte zuerst einen Monat importieren"
-                    .formatted(kindName(e.kind()), e.group() == SlotGroup.FACHKRAFT ? "Fachkraft" : "Helfer"));
+            throw new FieldProblemException("month", missingCode(e, imported));
         }
 
         UUID suggestion = save(home, first, plan, result);
@@ -99,15 +99,41 @@ class PlannerService {
                 rs.getObject("building_id", UUID.class)), args);
     }
 
-    /**
-     * The code of a place: {@link SlotCodes} picks it from the imported months (the CHOSEN plans' IMPORT entries);
-     * on each day the version of that code valid then (active versions only).
-     */
-    private PlanGenerator.CodeChoice codeChoice(UUID home, HomeRules homeRules) {
-        List<Assignment> imported = entries("""
+    /** The entries of the imported months (the CHOSEN plans' IMPORT entries). */
+    private List<Assignment> imported(UUID home, HomeRules homeRules) {
+        return entries("""
                 SELECT a.employee_id, a.date, a.shift_code_id, a.building_id
                 FROM assignment a JOIN schedule s ON s.id = a.schedule_id
                 WHERE s.home_id = ? AND s.status = 'CHOSEN' AND a.source = 'IMPORT'""", homeRules, home);
+    }
+
+    /**
+     * Why there is no code for a place: no import at all, or nobody of that group worked that kind in the imports;
+     * people without group who worked care shifts there are named (they count for no group).
+     */
+    static String missingCode(PlanGenerator.MissingCodeException e, List<Assignment> imported) {
+        String group = e.group() == SlotGroup.FACHKRAFT ? "Fachkraft" : "Helfer";
+        String start = "Für %s (%s) ist kein Dienstcode bekannt".formatted(kindName(e.kind()), group);
+        if (imported.isEmpty()) {
+            return start + " – bitte zuerst einen Monat importieren";
+        }
+        long withoutGroup = imported.stream()
+                .filter(a -> a.employee().qualification() == null && a.code().countsForCare() && a.code().isWorkingTime())
+                .map(a -> a.employee().id()).distinct().count();
+        String who = e.group() == SlotGroup.FACHKRAFT ? "keine Fachkraft" : "kein Helfer und kein Azubi";
+        String text = "%s – in den importierten Monaten hat %s %s gearbeitet".formatted(start, who, kindName(e.kind()));
+        if (withoutGroup > 0) {
+            text += withoutGroup == 1 ? " (1 Person ohne Gruppe: bitte Gruppe festlegen)"
+                    : " (%d Personen ohne Gruppe: bitte Gruppe festlegen)".formatted(withoutGroup);
+        }
+        return text;
+    }
+
+    /**
+     * The code of a place: {@link SlotCodes} picks it from the imported months; on each day the version of that
+     * code valid then (active versions only).
+     */
+    private PlanGenerator.CodeChoice codeChoice(UUID home, HomeRules homeRules, List<Assignment> imported) {
         Map<SlotCodes.Key, String> chosen = SlotCodes.mostUsed(imported);
         record Version(UUID id, LocalDate from, LocalDate to) {
         }
@@ -172,10 +198,11 @@ class PlannerService {
         List<Violation> violations = result.violations();
         int hard = (int) violations.stream().filter(v -> v.strength() == Strength.HARD).count();
         int soft = (int) violations.stream().filter(v -> v.strength() == Strength.SOFT).count();
+        // ruleCheck stays as POST /api/rule-check reports it; the score separates the questions
         RuleCheckResponse check = new RuleCheckResponse(hard, soft, violations.stream()
                 .map(v -> new RuleCheckResponse.ViolationDto(v.rule(), v.strength().name(), v.date(), v.employeeId(),
                         v.buildingId(), v.message(), v.hint())).toList());
-        return new GenerateResponse(suggestion, month.toString(), "SUGGESTION", new GenerateResponse.Score(hard, result.softPenalty()),
+        return new GenerateResponse(suggestion, month.toString(), "SUGGESTION", new GenerateResponse.Score(result.hard(), result.ask(), result.softPenalty()),
                 generated, open, check);
     }
 

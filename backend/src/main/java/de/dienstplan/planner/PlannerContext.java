@@ -28,8 +28,8 @@ import de.dienstplan.rules.Violation;
  */
 final class PlannerContext {
 
-    /** Hard and soft penalty of one person's month. */
-    record PersonScore(long hard, long soft) {
+    /** Penalty of one person's month: hard rules, questions for the PDL, soft rules × weight. */
+    record PersonScore(long hard, long ask, long soft) {
     }
 
     private static final int CACHE_SIZE = 200_000;
@@ -78,23 +78,27 @@ final class PlannerContext {
         List<Assignment> entries = new ArrayList<>(fixedOf.getOrDefault(e.id(), List.of()));
         slots.forEach(s -> entries.add(new Assignment(e, s.getDay(), s.getCode().code(), s.buildingFor(e))));
         long hard = 0;
+        long ask = 0;
         long soft = 0;
         for (Violation v : checker.check(new Plan(from, to, buildings, List.of(e), entries), perPersonSettings)) {
-            if (v.strength() == Strength.HARD && !isQuestion(e, v)) {
+            if (isQuestion(e, v)) {
+                ask++;
+            } else if (v.strength() == Strength.HARD) {
                 hard++;
             } else {
-                Integer weight = v.strength() == Strength.SOFT ? weights.apply(v) : null;
+                Integer weight = weights.apply(v);
                 soft += weight == null ? 1 : weight;
             }
         }
-        PersonScore result = new PersonScore(hard, soft);
+        PersonScore result = new PersonScore(hard, ask, soft);
         cache.put(key, result);
         return result;
     }
 
     /**
-     * Questions for the PDL are not hard for the planner (coordinator OK 2026-11-30): "kann nur" not confirmed
-     * yet, and "Gruppe fehlt".
+     * Questions for the PDL (coordinator 2026-11-30): "kann nur" not confirmed yet, and "Gruppe fehlt". Not hard
+     * for the planner, but above every soft rule (own score level): such a person is only used when nobody
+     * else fits.
      */
     static boolean isQuestion(Employee e, Violation v) {
         return v.rule().equals("GROUP_MISSING")
