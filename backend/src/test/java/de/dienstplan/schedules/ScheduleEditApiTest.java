@@ -1,6 +1,7 @@
 package de.dienstplan.schedules;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -10,7 +11,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -129,6 +140,44 @@ class ScheduleEditApiTest {
         open("März").andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("month"));
     }
 
+    @Test
+    void twoRequestsOpeningTheSameMonthAtOnceGiveOnePlan() throws Exception {
+        // the frontend opens a month on its first entry, so two tabs may do it at the same moment (V16)
+        CountDownLatch start = new CountDownLatch(1);
+        Callable<Integer> openApril = () -> {
+            start.await();
+            return open("2027-04").andReturn().getResponse().getStatus();
+        };
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                results.add(pool.submit(openApril));
+            }
+            start.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> result : results) {
+                statuses.add(result.get());
+            }
+            assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(db.queryForObject("SELECT count(*) FROM schedule WHERE home_id = ? AND month = DATE '2027-04-01'",
+                Integer.class, homeA)).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT count(*) FROM audit_log WHERE home_id = ? AND entity = 'schedule'",
+                Integer.class, homeA)).isEqualTo(1);
+    }
+
+    @Test
+    void databaseAllowsOnlyOnePlanPerMonthButKeepsDraftsAndOtherHomes() {
+        String insert = "INSERT INTO schedule (home_id, month, status) VALUES (?, DATE '2027-02-01', ?)";
+        assertThatThrownBy(() -> db.update(insert, homeA, "PLANNING")).isInstanceOf(DuplicateKeyException.class);
+        db.update(insert, homeA, "DRAFT");
+        db.update(insert, homeA, "SUGGESTION");
+        db.update(insert, homeB, "PLANNING");
+    }
+
     // ---- entries ----
 
     @Test
@@ -146,6 +195,41 @@ class ScheduleEditApiTest {
                 .containsExactlyInAnyOrder("IMPORT", "MANUAL");
         assertThat(db.queryForObject("SELECT count(*) FROM audit_log WHERE home_id = ? AND entity = 'assignment' AND action = 'UPDATE'",
                 Integer.class, homeA)).isEqualTo(1);
+    }
+
+    @Test
+    void farFutureMonthKeepsItsEntriesAndUsesTheCodeVersionValidThen() throws Exception {
+        // the PDL may pick any month, also more than a year ahead; Urlaub is saved in exactly that month
+        YearMonth far = YearMonth.now().plusMonths(15);
+        YearMonth now = YearMonth.now();
+        // UR changed 3 months from now: the old version ends, the new one is open-ended
+        LocalDate change = now.plusMonths(3).atDay(1);
+        db.update("UPDATE shift_code SET valid_to = ?::date WHERE id = ?", change.minusDays(1).toString(), ur);
+        UUID urNew = db.queryForObject("""
+                INSERT INTO shift_code (home_id, code, label, category, kind, start_time, end_time, counts_for_care,
+                                        locked, blocks_day, active, valid_from)
+                VALUES (?, 'UR', 'Urlaub neu', 'ABWESEND', 'MAIN', '08:00', '08:00', false, true, true, true, ?::date) RETURNING id""",
+                UUID.class, homeA, change.toString());
+
+        open(far.toString()).andExpect(status().isCreated()).andExpect(jsonPath("$.month").value(far.toString()));
+        String day = far.atDay(10).toString();
+        entries(far.toString(), anna, urNew, null, day)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries[*].date", contains(day)))
+                .andExpect(jsonPath("$.entries[0].code").value("UR"));
+
+        assertThat(db.queryForList("""
+                SELECT a.shift_code_id FROM assignment a JOIN schedule s ON s.id = a.schedule_id
+                WHERE a.employee_id = ? AND s.month = ?::date""", UUID.class, anna, far.atDay(1).toString()))
+                .containsExactly(urNew);
+        mvc.perform(as(PDL_A, "PDL", get("/api/schedules/" + far)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PLANNING"))
+                .andExpect(jsonPath("$.people[?(@.name == 'Test, Anna')].entries[*].date", contains(day)));
+        // the current month has nothing of it
+        open(now.toString()).andExpect(status().isCreated());
+        mvc.perform(as(PDL_A, "PDL", get("/api/schedules/" + now)))
+                .andExpect(jsonPath("$.people[?(@.name == 'Test, Anna')].entries[*]", hasSize(0)));
     }
 
     @Test

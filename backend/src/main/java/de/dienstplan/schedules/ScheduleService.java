@@ -77,12 +77,13 @@ public class ScheduleService {
     @Transactional
     public MonthPlan create(YearMonth month) {
         UUID home = home();
-        if (scheduleOf(home, month).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Für %s gibt es schon einen Plan".formatted(EntryChanges.monthName(month)));
-        }
-        UUID id = jdbc.queryForObject("INSERT INTO schedule (home_id, month, status) VALUES (?, ?, 'PLANNING') RETURNING id",
-                UUID.class, home, month.atDay(1));
+        // the unique index decides when two requests race (V16): the loser inserts nothing and gets the 409
+        UUID id = jdbc.query("""
+                        INSERT INTO schedule (home_id, month, status) VALUES (?, ?, 'PLANNING')
+                        ON CONFLICT (home_id, month) WHERE status IN ('CHOSEN', 'PLANNING') DO NOTHING RETURNING id""",
+                (rs, n) -> rs.getObject("id", UUID.class), home, month.atDay(1)).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Für %s gibt es schon einen Plan".formatted(EntryChanges.monthName(month))));
         audit.record("CREATE", "schedule", id, null, Map.of("month", month.toString(), "status", "PLANNING"));
         return month(month);
     }

@@ -135,7 +135,7 @@ Full spec: docs/project-plan.pdf
     violations. Coordinator/backend choices, user may change. Frontend: results with emergency box, "Nicht möglich".
   - Without docs/shift-codes.csv (git-ignored; CI, clean checkout) R__dev_legend loads nothing and logs a warning
     (re-runs when the CSV appears); the real-legend tests skip.
-  - Plan editing (M5 step 2, PDL): POST /api/schedules {month} opens a month without plan (status PLANNING, V15;
+  - Plan editing (M5 step 2, PDL): POST /api/schedules {month} opens a month without plan (status PLANNING, V15; V16: at most one CHOSEN/PLANNING plan per home+month, unique index, the loser of a race gets 409;
     any month; 409 if it has a plan). PUT /api/schedules/{month}/entries {employeeId, dates, shiftCodeId|null,
     buildingId?} sets or clears one code per day (source MANUAL, locked from the code, each day the version of
     that code valid that day, care codes default to the home station), returns the person's row; audit entity
@@ -301,6 +301,8 @@ M7 Export + docs, M8 Pilot.
   - Future month (user 2026-11-28): the PDL sees only days and all employee names, finds the person, selects
     days and sets Urlaub/WF. No rule check on such a month; the rules run when the plan is generated (M6) around
     what is already entered.
+    The PDL picks ANY month and year (month/year picker); a month without a plan shows all active employees and
+    its plan is created automatically on the first entry (user 2026-11-28).
   - To do (user 2026-11-28, own step, DB change): employee active from/until a date (e.g. someone leaving on
     31.03.), used for future months, the rule check and the planner. Today "active" = the flag as it is now.
   - docs/shift-codes.csv stays out of git (user 2026-11-28); tests that need it skip when it is missing.

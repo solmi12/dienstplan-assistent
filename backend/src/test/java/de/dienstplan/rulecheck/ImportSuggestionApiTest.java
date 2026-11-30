@@ -63,11 +63,11 @@ class ImportSuggestionApiTest {
         UUID fritz = employee("Fachkraft, Fritz", "FACHKRAFT");
         UUID hans = employee("Helfer, Hans", "HELFER");
 
-        // an older import of February that was replaced: ignored
-        UUID old = schedule("2027-02-01", "2026-11-01 10:00");
+        // an older February plan (V16 keeps such duplicates as DRAFT): ignored
+        UUID old = schedule("2027-02-01", "DRAFT", "2026-11-01 10:00");
         assign(old, fritz, 1, 28);
         // the current February: Fiona every day, Hans every day but the 28th, Fritz once
-        UUID feb = schedule("2027-02-01", "2026-11-20 10:00");
+        UUID feb = schedule("2027-02-01", "CHOSEN", "2026-11-20 10:00");
         assign(feb, fiona, 1, 28);
         assign(feb, hans, 1, 27);
         assign(feb, fritz, 10, 10);
@@ -127,9 +127,9 @@ class ImportSuggestionApiTest {
                 UUID.class, homeA, name, group, altbau);
     }
 
-    private UUID schedule(String month, String createdAt) {
-        return db.queryForObject("INSERT INTO schedule (home_id, month, status, created_at) VALUES (?, ?::date, 'CHOSEN', ?::timestamptz) RETURNING id",
-                UUID.class, homeA, month, createdAt);
+    private UUID schedule(String month, String status, String createdAt) {
+        return db.queryForObject("INSERT INTO schedule (home_id, month, status, created_at) VALUES (?, ?::date, ?, ?::timestamptz) RETURNING id",
+                UUID.class, homeA, month, status, createdAt);
     }
 
     /** F6 on February days {@code from} to {@code to}. */

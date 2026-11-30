@@ -314,8 +314,15 @@ class ImportService {
                 .stream().findFirst().orElse(null);
         UUID schedule;
         if (existing == null) {
-            schedule = jdbc.queryForObject(
-                    "INSERT INTO schedule (home_id, month, status) VALUES (?, ?, 'CHOSEN') RETURNING id", UUID.class, home, first);
+            // a plan opened at the same moment (V16: one per month) is taken instead of failing
+            schedule = jdbc.query("""
+                            INSERT INTO schedule (home_id, month, status) VALUES (?, ?, 'CHOSEN')
+                            ON CONFLICT (home_id, month) WHERE status IN ('CHOSEN', 'PLANNING') DO NOTHING RETURNING id""",
+                            (rs, n) -> rs.getObject("id", UUID.class), home, first).stream().findFirst()
+                    .orElseGet(() -> jdbc.queryForObject("""
+                            UPDATE schedule SET status = 'CHOSEN'
+                            WHERE home_id = ? AND month = ? AND status IN ('CHOSEN', 'PLANNING') RETURNING id""",
+                            UUID.class, home, first));
         } else {
             schedule = existing;
             jdbc.update("UPDATE schedule SET status = 'CHOSEN' WHERE id = ?", schedule);
