@@ -341,6 +341,11 @@ M7 Export + docs, M8 Pilot.
     PDL about (which column/row is the name, days, code, station, contract, Soll...; unknown values), never guesses
     silently. A layout the PDL mapped once is remembered for the next file of the same kind. Will be tested with
     many real-looking files.
+    Answers (user 2026-11-30): a) a cell the app cannot read (only a colour, unknown text) counts as FREI by default
+    (as in the old Excel example) AND the preview asks the PDL about it (keep frei or set a code). b) one month per
+    file/import. c) a file may have no stations: import and plan suggestions work without station; the plan row
+    always has the station cell next to the name, left empty when unknown, and the PDL can fill it in by hand
+    there. d) mapped layouts are saved automatically with a default name, managing them later (user confirmed 2026-11-30).
   - Import ENTRY_CONFLICT (user 2026-11-30): one card per day stays, plus per person one button "Alle
     App-Einträge behalten" / "Alle aus der Datei übernehmen"; single days can still be changed afterwards.
   - docs/shift-codes.csv stays out of git (user 2026-11-28); tests that need it skip when it is missing.

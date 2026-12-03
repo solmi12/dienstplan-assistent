@@ -314,6 +314,43 @@ class EmployeeApiTest {
     }
 
     @Test
+    void pdlSetsOnlyTheHomeStation() throws Exception {
+        UUID neubau = db.queryForObject("INSERT INTO building (home_id, code, name) VALUES (?, 'NB', 'Neubau') RETURNING id",
+                UUID.class, homeA);
+        db.update("INSERT INTO employee_building (home_id, employee_id, building_id) VALUES (?, ?, ?)", homeA, anna, neubau);
+
+        // Neubau becomes the home station: no longer listed under "also works in"; name, group, contract stay
+        mvc.perform(as(PDL_A, "PDL", put("/api/employees/" + anna + "/home-station").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"buildingId\":\"%s\"}".formatted(neubau))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.homeBuildingId").value(neubau.toString()))
+                .andExpect(jsonPath("$.otherBuildingIds", hasSize(0)))
+                .andExpect(jsonPath("$.name").value("Anders, Anna"))
+                .andExpect(jsonPath("$.contract.hours").value("40.00"));
+        assertThat(count("SELECT count(*) FROM audit_log WHERE home_id = ? AND action = 'HOME_STATION'", homeA)).isEqualTo(1);
+
+        // null = no home station
+        mvc.perform(as(PDL_A, "PDL", put("/api/employees/" + anna + "/home-station").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"buildingId\":null}")))
+                .andExpect(jsonPath("$.homeBuildingId").doesNotExist());
+
+        // other home's station, deactivated station, WBL
+        mvc.perform(as(PDL_A, "PDL", put("/api/employees/" + anna + "/home-station").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"buildingId\":\"%s\"}".formatted(buildingB))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("buildingId"))
+                .andExpect(jsonPath("$.errors[0].message").value("Station nicht gefunden"));
+        db.update("UPDATE building SET active = false WHERE id = ?", neubau);
+        mvc.perform(as(PDL_A, "PDL", put("/api/employees/" + anna + "/home-station").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"buildingId\":\"%s\"}".formatted(neubau))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].message").value("Station ist deaktiviert"));
+        mvc.perform(as(WBL_A, "WBL", put("/api/employees/" + anna + "/home-station").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"buildingId\":null}")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void pdlSetsBothDatesAndTheyMustFit() throws Exception {
         mvc.perform(as(PDL_A, "PDL", put("/api/employees/" + anna + "/active-dates").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"activeFrom\":\"2026-04-01\",\"activeUntil\":\"2027-03-31\"}")))

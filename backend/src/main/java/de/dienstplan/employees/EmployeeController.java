@@ -60,6 +60,13 @@ class EmployeeController {
         return service.addContract(id, request);
     }
 
+    /** Only the home station; buildingId null = none. */
+    @PutMapping("/{id}/home-station")
+    @PreAuthorize("hasRole('PDL')")
+    EmployeeDto setHomeStation(@PathVariable UUID id, @RequestBody HomeStationRequest request) {
+        return service.setHomeStation(id, request);
+    }
+
     /** "Aktiv ab" and "Aktiv bis" together; activeUntil null = open-ended. */
     @PutMapping("/{id}/active-dates")
     @PreAuthorize("hasRole('PDL')")

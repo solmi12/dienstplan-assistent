@@ -158,6 +158,34 @@ public class EmployeeService {
     }
 
     /**
+     * Only the home station (the PDL fills it in the plan row, e.g. after an import without stations). null = none.
+     * The new home station is no longer listed under "also works in" (as in {@link #update}).
+     */
+    @Transactional
+    public EmployeeDto setHomeStation(UUID id, HomeStationRequest request) {
+        UUID home = home();
+        EmployeeDto before = find(id);
+        UUID station = request.buildingId();
+        if (station != null) {
+            Boolean active = jdbc.query("SELECT active FROM building WHERE home_id = ? AND id = ?", (rs, n) -> rs.getBoolean("active"),
+                    home, station).stream().findFirst()
+                    .orElseThrow(() -> new FieldProblemException("buildingId", "Station nicht gefunden"));
+            if (!active) {
+                throw new FieldProblemException("buildingId", "Station ist deaktiviert");
+            }
+        }
+        jdbc.update("UPDATE employee SET home_building_id = ? WHERE id = ?", station, id);
+        if (station != null) {
+            jdbc.update("DELETE FROM employee_building WHERE employee_id = ? AND building_id = ?", id, station);
+        }
+        EmployeeDto after = find(id);
+        if (!before.equals(after)) {
+            audit.record("HOME_STATION", AUDIT_ENTITY, id, before, after);
+        }
+        return after;
+    }
+
+    /**
      * "Aktiv ab" and "Aktiv bis" together. Entries already outside the new dates stay; the rule check reports
      * working time there (ACTIVE_DATES) and the plan refuses new entries there.
      */
