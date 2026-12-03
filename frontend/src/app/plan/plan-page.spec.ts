@@ -108,7 +108,8 @@ describe('PlanPage', () => {
     expect(el().querySelector('.no-plan')).toBeNull();
     const rows = el().querySelectorAll('app-month-grid tbody tr');
     expect(rows.length).toBe(2);
-    expect(rows[0].querySelector('.p-sub')?.textContent).toContain('AB');
+    expect(rows[0].querySelector('.p-sub')?.textContent?.trim()).toBe('Fachkraft');
+    expect(rows[0].querySelector('.station-btn')?.textContent?.trim()).toBe('AB'); // own station column
     expect(rows[1].querySelector('.match')?.textContent).toContain('Gruppe fehlt');
     expect([...rows[0].querySelectorAll('td.num')].map((c) => c.textContent?.trim())).toEqual([
       '154,00',
@@ -770,5 +771,102 @@ describe('PlanPage', () => {
     isPdl.set(false);
     fixture.detectChanges();
     expect(button('Plan vorschlagen')).toBeUndefined();
+  });
+
+  // --- station column (home station)
+
+  const stationBtn = (row: number) =>
+    el().querySelectorAll('app-month-grid tbody tr')[row].querySelector<HTMLButtonElement>('button.station-btn')!;
+  function pickStation(row: number, label: string) {
+    stationBtn(row).click();
+    fixture.detectChanges();
+    [...el().querySelectorAll<HTMLButtonElement>('.station-pop button')]
+      .find((b) => b.textContent?.replace(/\s+/g, ' ').trim().startsWith(label))!
+      .click();
+    fixture.detectChanges();
+  }
+
+  it('sets a home station right in the plan (PUT home-station) and shows it in the row', async () => {
+    await load();
+    expect(stationBtn(1).textContent?.trim()).toBe('NB');
+    pickStation(1, 'AB');
+    const req = http.expectOne({ method: 'PUT', url: `${api}/employees/e2/home-station` });
+    expect(req.request.body).toEqual({ buildingId: 'b1' });
+    req.flush(employee({ id: 'e2', name: 'Beispiel, Ben', homeBuildingId: 'b1' }));
+    await settle();
+    expect(stationBtn(1).textContent?.trim()).toBe('AB');
+    expect(el().querySelector('.toast')?.textContent).toContain('Beispiel, Ben: Stammstation AB');
+
+    pickStation(0, 'Keine Stammstation');
+    http
+      .expectOne({ method: 'PUT', url: `${api}/employees/e1/home-station` })
+      .flush(employee({ id: 'e1', homeBuildingId: null }));
+    await settle();
+    expect(stationBtn(0).textContent?.trim()).toBe('–');
+    expect(el().querySelector('.toast')?.textContent).toContain('Muster, Anna: keine Stammstation');
+  });
+
+  it('shows a refusal and keeps the station', async () => {
+    await load();
+    pickStation(0, 'NB');
+    http
+      .expectOne({ method: 'PUT', url: `${api}/employees/e1/home-station` })
+      .flush(
+        { detail: 'Testtext Station', errors: [{ field: 'buildingId', message: 'Testtext Station' }] },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await settle();
+    expect(el().querySelector('.check-error')?.textContent).toContain(
+      'Stammstation von Muster, Anna nicht gespeichert',
+    );
+    expect(stationBtn(0).textContent?.trim()).toBe('AB');
+  });
+
+  it('sets a home station in a month without a plan too', async () => {
+    await load();
+    pickMonth('2028-02');
+    http.expectOne((r) => r.url === `${api}/employees`).flush([employee({ id: 'e1', homeBuildingId: null })]);
+    await settle();
+    expect(stationBtn(0).textContent?.trim()).toBe('–');
+    pickStation(0, 'NB');
+    http
+      .expectOne({ method: 'PUT', url: `${api}/employees/e1/home-station` })
+      .flush(employee({ id: 'e1', homeBuildingId: 'b2' }));
+    await settle();
+    expect(stationBtn(0).textContent?.trim()).toBe('NB');
+    http.expectNone({ method: 'POST', url: `${api}/schedules` }); // no plan needed for it
+  });
+
+  it('shows the station read-only to the WBL and in a suggestion', async () => {
+    isPdl.set(false);
+    await load();
+    expect(el().querySelector('button.station-btn')).toBeNull();
+    expect(el().querySelector('.station-text')?.textContent?.trim()).toBe('AB');
+    isPdl.set(true);
+    fixture.detectChanges();
+    button('Plan vorschlagen')!.click();
+    http.expectOne({ method: 'POST', url: `${api}/schedules/2026-12/generate` }).flush(suggestion());
+    await settle();
+    expect(el().querySelector('button.station-btn')).toBeNull();
+  });
+
+  it('looks fine with zero stations: empty station cells, no station chips, a hint where to add them', async () => {
+    http.expectOne(`${api}/schedules`).flush(months);
+    http.expectOne((r) => r.url === `${api}/buildings`).flush([]);
+    await settle();
+    http.expectOne(`${api}/schedules/2026-12`).flush(
+      schedule({
+        people: [
+          schedulePerson({ homeStationCode: null, entries: [entry({ stationCode: null })] }),
+        ],
+      }),
+    );
+    await settle();
+    expect(el().querySelector('.chips')).toBeNull();
+    expect(stationBtn(0).textContent?.trim()).toBe('–');
+    expect(td(0, 0).textContent?.trim()).toBe('F6');
+    stationBtn(0).click();
+    fixture.detectChanges();
+    expect(el().querySelector('.st-none')?.textContent).toContain('Noch keine Station angelegt.');
   });
 });

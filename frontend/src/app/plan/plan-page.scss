@@ -13,7 +13,14 @@ h1 {
   max-width: 40rem;
   color: var(--c-text-muted);
 }
+/*
+ * The month picker's panel opens over the plan. .controls has the rise-in animation (transform), which
+ * makes it its own stacking context, so the panel's z-index only counts inside it: the whole bar must lie
+ * above the later blocks (legend, grid with sticky columns, violations).
+ */
 .controls {
+  position: relative;
+  z-index: 30;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;

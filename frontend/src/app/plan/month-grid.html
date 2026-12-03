@@ -2,7 +2,13 @@
   <table class="plan">
     <thead>
       <tr>
-        <th class="person" scope="col">Person</th>
+        <th class="person" scope="col">
+          @if (stationColumn()) {
+            <span class="p-row"><span class="p-main">Person</span><strong>Station</strong></span>
+          } @else {
+            Person
+          }
+        </th>
         @for (d of days(); track d.date) {
           <th
             scope="col"
@@ -40,13 +46,26 @@
       @for (r of rows(); track r.id) {
         <tr>
           <th scope="row" class="person">
-            <span class="p-name">{{ r.name }}</span>
-            @if (r.badge; as b) {
-              <span class="match" [class.setup]="b.setup">{{ b.label }}</span>
-            }
-            @if (r.sub) {
-              <span class="p-sub">{{ r.sub }}</span>
-            }
+            <span class="p-row">
+              <span class="p-main">
+                <span class="p-name">{{ r.name }}</span>
+                @if (r.badge; as b) {
+                  <span class="match" [class.setup]="b.setup">{{ b.label }}</span>
+                }
+                @if (r.sub) {
+                  <span class="p-sub">{{ r.sub }}</span>
+                }
+              </span>
+              @if (stationColumn()) {
+                <app-station-cell
+                  [rowId]="r.id"
+                  [name]="r.name"
+                  [station]="r.station ?? null"
+                  [options]="stationOptions()"
+                  (pick)="stationChange.emit($event)"
+                />
+              }
+            </span>
           </th>
           @for (d of days(); track d.date) {
             @let cell = r.cells.get(d.date);

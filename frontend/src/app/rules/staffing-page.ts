@@ -135,7 +135,7 @@ export class StaffingPage {
     }
   }
 
-  /** Puts the suggested numbers into "Alle Stationen zusammen"; saving stays the PDL's click. */
+  /** Puts the suggested numbers into the whole-home table; saving stays the PDL's click. */
   protected takeSuggestion(): void {
     const s = this.suggestion();
     if (!s) return;

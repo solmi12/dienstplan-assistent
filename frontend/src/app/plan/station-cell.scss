@@ -1,0 +1,58 @@
+/* button and list take part in the name cell's flex row; the list wraps below the name */
+:host {
+  display: contents;
+}
+.station-btn,
+.station-text {
+  flex: none;
+  align-self: flex-start;
+  min-width: 2.5rem;
+  padding: 2px var(--s-1);
+  border-radius: var(--r-sm);
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+}
+.station-btn {
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  color: var(--c-text);
+  cursor: pointer;
+  &.empty {
+    border-style: dashed;
+    color: var(--c-text-muted);
+  }
+}
+.station-text {
+  color: var(--c-text-muted);
+}
+.station-pop {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  button {
+    padding: 2px var(--s-2);
+    border: 1px solid var(--c-border);
+    border-radius: var(--r-pill);
+    background: var(--c-surface);
+    color: var(--c-text);
+    font: inherit;
+    cursor: pointer;
+    &.on {
+      border-color: var(--c-primary);
+      background: var(--c-primary-soft);
+    }
+  }
+  .st-none {
+    margin: 0;
+    white-space: normal;
+  }
+}
+button:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 1px;
+}
+.muted {
+  color: var(--c-text-muted);
+}

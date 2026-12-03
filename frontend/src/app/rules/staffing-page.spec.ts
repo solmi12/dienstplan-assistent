@@ -48,11 +48,11 @@ describe('StaffingPage', () => {
   /** The GET for the list of one day. */
   const getFor = (date: string) => httpMock.expectOne((r) => r.method === 'GET' && r.url === url && r.params.get('date') === date);
 
-  async function render(lines: StaffingLine[] = SAVED, o: Partial<StaffingList> = {}) {
+  async function render(lines: StaffingLine[] = SAVED, o: Partial<StaffingList> = {}, buildings = TEST_BUILDINGS) {
     fixture = TestBed.createComponent(StaffingPage);
     fixture.detectChanges();
     getFor(todayIso()).flush(list(lines, o));
-    httpMock.expectOne((r) => r.url === `${TEST_SETTINGS.apiUrl}/buildings` && r.params.get("includeInactive") === "true").flush(TEST_BUILDINGS);
+    httpMock.expectOne((r) => r.url === `${TEST_SETTINGS.apiUrl}/buildings` && r.params.get("includeInactive") === "true").flush(buildings);
     await fixture.whenStable();
   }
 
@@ -338,5 +338,26 @@ describe('StaffingPage', () => {
     await settle();
     fixture.detectChanges();
     expect(el().querySelector('.suggest-bar .server-error')?.textContent).toContain('konnte nicht geladen werden');
+  });
+
+  it('with no station at all offers only "Ganzes Haus" and saves it as the whole-home line', async () => {
+    await render([], {}, []);
+    const titles = [...el().querySelectorAll('section.station h2')].map((h) => h.textContent?.trim());
+    expect(titles).toEqual(['Ganzes Haus']);
+    expect(el().querySelector('section.station .sub')?.textContent).toContain('Gilt für das ganze Haus.');
+    await type(0, 0, 0, '2'); // Früh, Fachkraft
+    await type(0, 0, 1, '1');
+    button('Besetzung speichern').click();
+    await settle();
+    const req = httpMock.expectOne({ method: 'PUT', url });
+    expect(req.request.body.requirements).toEqual([
+      { buildingId: null, category: 'FRUEH', minFachkraft: 2, minHelfer: 1, idealFachkraft: null, idealHelfer: null },
+    ]);
+    const validFrom = req.request.body.validFrom;
+    req.flush(list([], { validFrom }));
+    await settle();
+    fixture.detectChanges();
+    getFor(validFrom).flush(list([], { validFrom }));
+    await fixture.whenStable();
   });
 });

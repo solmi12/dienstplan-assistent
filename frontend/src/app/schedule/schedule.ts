@@ -95,11 +95,15 @@ export function cellOf(entries: ScheduleEntry[], canPick: boolean): GridCell {
   };
 }
 
-/** The month as grid rows. `station` = only people with that home station or a shift there. */
+/**
+ * The month as grid rows. `station` = only people with that home station or a shift there.
+ * `stationColumn`: the home station goes to its own column (GridRow.station), not into the grey line.
+ */
 export function scheduleRows(
   schedule: Schedule,
   canPick: boolean,
   station: string | null = null,
+  stationColumn = false,
 ): GridRow[] {
   return schedule.people
     .filter(
@@ -118,13 +122,14 @@ export function scheduleRows(
         badge: p.group ? undefined : { label: 'Gruppe fehlt', setup: true },
         sub: [
           p.group ? GROUP_LABELS[p.group] : '',
-          p.homeStationCode ?? '',
+          stationColumn ? '' : (p.homeStationCode ?? ''),
           p.active ? '' : 'inaktiv',
         ]
           .filter(Boolean)
           .join(' · '),
         cells: new Map([...byDate.entries()].map(([date, es]) => [date, cellOf(es, canPick)])),
         extra: [num(b?.soll), num(b?.saldoVm), num(b?.ist), num(b?.saldo)],
+        station: p.homeStationCode,
         active: p.activeFrom ? { from: p.activeFrom, until: p.activeUntil ?? null } : undefined,
       };
     });

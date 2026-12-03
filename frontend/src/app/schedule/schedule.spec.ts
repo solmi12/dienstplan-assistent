@@ -31,6 +31,10 @@ describe('schedule for the month grid', () => {
     expect(rows[1].extra).toEqual(['', '', '', '']);
     expect(scheduleRows(schedule(), true, 'NB').map((r) => r.id)).toEqual(['e2']);
     expect(stationsOf(schedule())).toEqual(['AB', 'NB']);
+    expect(rows[0].station).toBe('AB');
+    const withColumn = scheduleRows(schedule(), false, null, true);
+    expect(withColumn[0].sub).toBe('Fachkraft'); // the station has its own column
+    expect(withColumn[0].station).toBe('AB');
   });
 
   it('finds what was clicked and writes times', () => {

@@ -89,22 +89,27 @@ export interface StationTable {
   name: string;
 }
 
+/** The whole-home table's name with 0 or 1 stations. */
+export const WHOLE_HOME = 'Ganzes Haus';
+
 /** Key of one row in the grid: station id ('' = all stations) and shift. */
 export function rowKey(stationId: string | null, shift: StaffingShift): string {
   return `${stationId ?? ''}|${shift}`;
 }
 
 /**
- * The tables to show: every active station, then "Alle Stationen zusammen" (like the backend sorts).
+ * The tables to show: every active station, then the whole home (like the backend sorts): "Alle Stationen
+ * zusammen", or "Ganzes Haus" when there are fewer than 2 station tables (also with no station at all).
  * An inactive station only appears while it still has saved numbers, so saving never drops them silently.
  */
 export function stationTables(buildings: Building[], lines: Pick<StaffingLine, 'buildingId'>[] = []): StationTable[] {
   const withNumbers = new Set(lines.map((l) => l.buildingId));
+  const stations = buildings
+    .filter((b) => b.active || withNumbers.has(b.id))
+    .map((b) => ({ id: b.id, name: `${b.name} (${b.code})${b.active ? '' : ' – inaktiv'}` }));
   return [
-    ...buildings
-      .filter((b) => b.active || withNumbers.has(b.id))
-      .map((b) => ({ id: b.id, name: `${b.name} (${b.code})${b.active ? '' : ' – inaktiv'}` })),
-    { id: null, name: 'Alle Stationen zusammen' },
+    ...stations,
+    { id: null, name: stations.length < 2 ? WHOLE_HOME : 'Alle Stationen zusammen' },
   ];
 }
 

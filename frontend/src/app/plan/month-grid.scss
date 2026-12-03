@@ -46,6 +46,16 @@
   .p-name {
     font-weight: 600;
   }
+  /* name left, home station right (station column) */
+  .p-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+  .p-main {
+    flex: 1;
+    min-width: 0;
+  }
   .p-sub {
     display: block;
     color: var(--c-text-muted);
@@ -90,13 +100,7 @@
     }
     /* outside "Aktiv ab / bis": no entry possible */
     &.outside {
-      background: repeating-linear-gradient(
-        45deg,
-        var(--c-surface-2),
-        var(--c-surface-2) 3px,
-        color-mix(in srgb, var(--c-text-muted) 14%, var(--c-surface-2)) 3px,
-        color-mix(in srgb, var(--c-text-muted) 14%, var(--c-surface-2)) 6px
-      );
+      background: repeating-linear-gradient(45deg, var(--c-surface-2) 0 3px, var(--c-border) 3px 6px);
       color: var(--c-text-muted);
     }
     /* selection mode: the chosen days of one person */

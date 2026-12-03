@@ -18,7 +18,7 @@ import { APP_SETTINGS } from '../settings';
 import { todayIso } from '../shiftcodes/shift-code';
 import { errorMessage } from '../shiftcodes/shift-code-api';
 import { MonthGrid } from './month-grid';
-import { GridSelection, gridDay, monthDays } from './month-grid-model';
+import { GridSelection, StationChoice, StationPick, gridDay, monthDays } from './month-grid-model';
 import { checkRequest, markViolations, resultText } from './plan-check';
 import { PlanEditBar } from './plan-edit-bar';
 import { MonthPicker } from './month-picker';
@@ -34,6 +34,8 @@ import { Suggestion, markSuggested, openSlotText, scoreText, withSuggestion } fr
  *   (PUT /api/schedules/{month}/entries).
  * - A month without a plan shows the PDL everyone active in that month (GET /api/employees?month=), days only, no rule
  *   check. Its plan (status PLANNING) is created on the first "Eintragen" (see PlanEditBar).
+ * - Station column: every row shows the home station next to the name ("–" when none); the PDL clicks it
+ *   and picks one (PUT /api/employees/{id}/home-station). Read-only for the WBL and in a suggestion.
  * - "Plan vorschlagen" (PDL, M6 step 1): POST /api/schedules/{month}/generate (waits up to ~30 s; a month
  *   without a plan is opened first, 409 = already open). The suggestion is shown on top of the plan: the
  *   PDL's entries as always, the planner's shifts tinted ("Vom Vorschlag"), its rule check marked, places it
@@ -166,7 +168,7 @@ export class PlanPage {
     const sug = this.shownSuggestion();
     const s = plan && sug ? withSuggestion(plan, sug) : plan;
     const query = this.nameQuery().trim();
-    let rows = s ? scheduleRows(s, false, this.station()) : [];
+    let rows = s ? scheduleRows(s, false, this.station(), true) : [];
     if (query) rows = rows.filter((r) => matchesName(r.name, query));
     if (sug) rows = markSuggested(rows, sug);
     if (this.extra().length === 0) rows = rows.map((r) => ({ ...r, extra: undefined }));
@@ -215,6 +217,16 @@ export class PlanPage {
   protected readonly activeBuildings = computed(() =>
     this.buildings.hasValue() ? this.buildings.value() : [],
   );
+  /** Stations the PDL can pick as home station (active ones); null = read-only (WBL, suggestion). */
+  protected readonly stationChoices = computed((): StationChoice[] | null =>
+    this.editing() && this.buildings.hasValue()
+      ? this.buildings
+          .value()
+          .filter((b) => b.active)
+          .map((b) => ({ id: b.id, code: b.code, name: b.name }))
+      : null,
+  );
+  protected readonly stationError = signal('');
 
   constructor() {
     // newest month first, as soon as the list is there
@@ -271,6 +283,37 @@ export class PlanPage {
     this.clearSelection();
     if (this.check()) this.resetCheck();
     this.showNotice(`${person.name}: ${n} ${n === 1 ? 'Tag' : 'Tage'} gespeichert`);
+  }
+
+  // --- home station (station column)
+
+  /** Saves the picked home station and shows it in the row (also in a month without a plan). */
+  protected async onStationChange(pick: StationPick): Promise<void> {
+    const person = this.current()?.people.find((p) => p.employeeId === pick.rowId);
+    if (!person) return;
+    this.stationError.set('');
+    try {
+      const saved = await firstValueFrom(
+        this.http.put<Employee>(`${this.settings.apiUrl}/employees/${pick.rowId}/home-station`, {
+          buildingId: pick.buildingId,
+        }),
+      );
+      const code = this.activeBuildings().find((b) => b.id === saved.homeBuildingId)?.code ?? null;
+      const withCode = (p: SchedulePerson) =>
+        p.employeeId === pick.rowId ? { ...p, homeStationCode: code } : p;
+      const s = this.current();
+      if (s && this.schedule.hasValue()) {
+        this.schedule.set({ ...s, people: s.people.map(withCode) });
+      } else if (this.localPlan()) {
+        this.localPlan.update((l) => (l ? { ...l, people: l.people.map(withCode) } : l));
+      } else if (this.employees.hasValue()) {
+        this.employees.set(this.employees.value().map((e) => (e.id === saved.id ? saved : e)));
+      }
+      if (this.check()) this.resetCheck(); // "Nicht erlaubte Station" may have changed
+      this.showNotice(`${person.name}: ${code ? `Stammstation ${code}` : 'keine Stammstation'}`);
+    } catch (error) {
+      this.stationError.set(`Stammstation von ${person.name} nicht gespeichert: ${errorMessage(error)}`);
+    }
   }
 
   // --- plan suggestion (M6 step 1)

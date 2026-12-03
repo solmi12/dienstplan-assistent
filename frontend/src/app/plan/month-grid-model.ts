@@ -51,8 +51,23 @@ export interface GridRow {
   cells: Map<string, GridCell>;
   /** values for the extra columns at the end, in their order */
   extra?: string[];
+  /** Home station code for the station column ("AB"); null = none. Only shown with `stationColumn`. */
+  station?: string | null;
   /** "Aktiv ab / bis": days outside are greyed out and cannot be selected. Missing = every day. */
   active?: ActiveRange;
+}
+
+/** A station the PDL can pick in the station column. */
+export interface StationChoice {
+  id: string;
+  code: string;
+  name: string;
+}
+
+/** The PDL picked a home station for a row (null = "keine Stammstation"). */
+export interface StationPick {
+  rowId: string;
+  buildingId: string | null;
 }
 
 /** A person's active days: from (always) and until (null = open), "YYYY-MM-DD". */

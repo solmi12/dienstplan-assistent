@@ -129,6 +129,9 @@
     </p>
   }
 
+  @if (stationError(); as e) {
+    <p class="check-error" role="alert">{{ e }}</p>
+  }
   @if (checkError(); as e) {
     <p class="check-error" role="alert">{{ e }}</p>
   }
@@ -173,6 +176,9 @@
       [rows]="rows()"
       [extraColumns]="extra()"
       [selectMode]="editing()"
+      [stationColumn]="true"
+      [stationOptions]="stationChoices()"
+      (stationChange)="onStationChange($event)"
       [selection]="selection()"
       (selectionChange)="onSelection($event)"
       [label]="'Dienstplan ' + monthLabel(month()) + ', waagerecht scrollbar'"

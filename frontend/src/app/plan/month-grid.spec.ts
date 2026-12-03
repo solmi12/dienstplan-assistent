@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MonthGrid } from './month-grid';
 import { GridPick, GridRow, monthDays, shortDate } from './month-grid-model';
@@ -97,5 +98,86 @@ describe('MonthGrid', () => {
     head.dispatchEvent(new MouseEvent('mouseenter'));
     fixture.detectChanges();
     expect(el().querySelector('.cell-note')?.textContent).toBe('Mo 7.: Testtext Tag');
+  });
+
+  describe('station column', () => {
+    const stations = [
+      { id: 'b1', code: 'AB', name: 'Altbau' },
+      { id: 'b2', code: 'NB', name: 'Neubau' },
+    ];
+    let picks: { rowId: string; buildingId: string | null }[];
+
+    beforeEach(() => TestBed.configureTestingModule({ providers: [provideRouter([])] }));
+
+    function renderStations(options: typeof stations | null, station: string | null = 'AB') {
+      fixture = TestBed.createComponent(MonthGrid);
+      fixture.componentRef.setInput('days', monthDays('2026-12', []));
+      fixture.componentRef.setInput('rows', [{ ...row, station }]);
+      fixture.componentRef.setInput('stationColumn', true);
+      fixture.componentRef.setInput('stationOptions', options);
+      picks = [];
+      fixture.componentInstance.stationChange.subscribe((p) => picks.push(p));
+      fixture.detectChanges();
+    }
+    const btn = () => el().querySelector<HTMLButtonElement>('button.station-btn')!;
+    const opts = () => [...el().querySelectorAll<HTMLButtonElement>('.station-pop button')];
+
+    it('is read-only text without options, "–" when the person has none', () => {
+      renderStations(null, null);
+      expect(el().querySelector('thead .p-row strong')?.textContent).toBe('Station');
+      expect(btn()).toBeNull();
+      expect(el().querySelector('.station-text')?.textContent?.trim()).toBe('–');
+    });
+
+    it('opens a list of stations in the cell, picks one, and gives the focus back', () => {
+      renderStations(stations);
+      expect(btn().getAttribute('aria-label')).toBe('Stammstation von Muster, Anna: AB, ändern');
+      btn().click();
+      fixture.detectChanges();
+      expect(btn().getAttribute('aria-expanded')).toBe('true');
+      expect(opts().map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+        'AB Altbau',
+        'NB Neubau',
+        'Keine Stammstation',
+        'Abbrechen',
+      ]);
+      expect(opts()[0].getAttribute('aria-pressed')).toBe('true');
+      opts()[1].click();
+      fixture.detectChanges();
+      expect(picks).toEqual([{ rowId: 'e1', buildingId: 'b2' }]);
+      expect(el().querySelector('.station-pop')).toBeNull();
+      expect(document.activeElement).toBe(btn());
+    });
+
+    it('offers no "Keine Stammstation" when there is none; Escape closes without a pick', () => {
+      renderStations(stations, null);
+      expect(btn().classList).toContain('empty');
+      btn().click();
+      fixture.detectChanges();
+      expect(opts().map((b) => b.textContent?.trim())).not.toContain('Keine Stammstation');
+      opts()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(el().querySelector('.station-pop')).toBeNull();
+      expect(picks).toEqual([]);
+    });
+
+    it('closes with Escape also when the focus is still on the station button', () => {
+      renderStations(stations);
+      btn().focus();
+      btn().click();
+      fixture.detectChanges();
+      btn().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(el().querySelector('.station-pop')).toBeNull();
+      expect(picks).toEqual([]);
+    });
+
+    it('says how to add stations when the home has none', () => {
+      renderStations([], null);
+      btn().click();
+      fixture.detectChanges();
+      expect(el().querySelector('.st-none')?.textContent).toContain('Noch keine Station angelegt.');
+      expect(el().querySelector('.st-none a')?.getAttribute('href')).toBe('/regeln/stationen');
+    });
   });
 });

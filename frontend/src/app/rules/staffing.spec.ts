@@ -29,6 +29,9 @@ const tables = stationTables(TEST_BUILDINGS);
 describe('stationTables', () => {
   it('shows every station, then all stations together', () => {
     expect(tables.map((t) => t.name)).toEqual(['Altbau (AB)', 'Neubau (NB)', 'Alle Stationen zusammen']);
+    // fewer than 2 stations: the whole-home table is "Ganzes Haus"
+    expect(stationTables([]).map((t) => [t.id, t.name])).toEqual([[null, 'Ganzes Haus']]);
+    expect(stationTables(TEST_BUILDINGS.slice(0, 1)).map((t) => t.name)).toEqual(['Altbau (AB)', 'Ganzes Haus']);
     expect(tables[2].id).toBeNull();
   });
 

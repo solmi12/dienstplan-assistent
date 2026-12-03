@@ -4,7 +4,8 @@
   <div>
     <h1>Besetzung</h1>
     <p class="intro">
-      Wie viele Fachkräfte und Helfer jeder Dienst pro Station braucht, jeden Tag gleich. Unter dem
+      Wie viele Fachkräfte und Helfer jeder Dienst pro Station oder im ganzen Haus braucht, jeden Tag
+      gleich. Unter dem
       <strong>Minimum</strong> ist ein harter Verstoß, unter <strong>Besser</strong> ein weicher. Eine
       zusätzliche Fachkraft darf einen Helferplatz füllen.
     </p>
@@ -46,7 +47,7 @@
       <h2 id="suggestion-title">Vorschlag aus Import</h2>
       <p class="suggestion-text">{{ suggestionText() }}</p>
       @if (s.requirements.length) {
-        <p class="sub">Für alle Stationen zusammen.</p>
+        <p class="sub">Für das ganze Haus.</p>
         <table>
           <thead>
             <tr>
@@ -92,7 +93,13 @@
     <section class="station rise-in" [style.--i]="i + 1">
       <h2>{{ t.name }}</h2>
       @if (t.id === null) {
-        <p class="sub">Für Dienste, die beide Stationen gemeinsam besetzen (z. B. eine Nacht für beide).</p>
+        @if (tables().length > 2) {
+          <p class="sub">
+            Für Dienste, die mehrere Stationen gemeinsam besetzen (z. B. eine Nacht für alle).
+          </p>
+        } @else {
+          <p class="sub">Gilt für das ganze Haus.</p>
+        }
       }
       <table>
         <thead>

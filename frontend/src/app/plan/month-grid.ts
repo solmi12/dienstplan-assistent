@@ -5,11 +5,14 @@ import {
   GridPick,
   GridRow,
   GridSelection,
+  StationChoice,
+  StationPick,
   isOutside,
   outsideText,
   rangeTo,
   toggleDay,
 } from './month-grid-model';
+import { StationCell } from './station-cell';
 
 /**
  * Read-only month grid: one row per person, one column per day, optional extra columns at the end
@@ -24,9 +27,13 @@ import {
  * (`selection` in, `selectionChange` out).
  * Days outside a row's active range (`GridRow.active`, "Aktiv ab / bis") are greyed out and never selectable;
  * a Shift range skips them.
+ *
+ * Station column (`stationColumn`): the row's home station next to the name, always there (empty "–" when
+ * none), see StationCell. With `stationOptions` (PDL) the PDL picks a station there: `stationChange`.
  */
 @Component({
   selector: 'app-month-grid',
+  imports: [StationCell],
   templateUrl: './month-grid.html',
   styleUrl: './month-grid.scss',
 })
@@ -40,6 +47,12 @@ export class MonthGrid {
   readonly selectMode = input(false);
   readonly selection = input<GridSelection | null>(null);
   readonly selectionChange = output<GridSelection | null>();
+  readonly stationColumn = input(false);
+  /** Stations the PDL can pick; null = the station column is read-only. */
+  readonly stationOptions = input<StationChoice[] | null>(null);
+  readonly stationChange = output<StationPick>();
+
+
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
