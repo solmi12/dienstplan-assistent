@@ -35,8 +35,9 @@
 <header class="head rise-in">
   <h1>Dienstplan importieren</h1>
   <p class="intro">
-    Laden Sie den Monatsplan aus MediFox hoch (Excel, .xlsx). Sie sehen zuerst, was übernommen würde
-    und was Sie entscheiden müssen. Gespeichert wird erst beim Importieren.
+    Laden Sie den Monatsplan hoch (Excel, .xlsx oder .xls; aus MediFox oder selbst erstellt). Sie
+    sehen zuerst, was übernommen würde und was Sie entscheiden müssen. Gespeichert wird erst beim
+    Importieren.
   </p>
 </header>
 
@@ -85,7 +86,7 @@
     >
       <input
         type="file"
-        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
         multiple
         (change)="onPick($event)"
         [disabled]="busy()"

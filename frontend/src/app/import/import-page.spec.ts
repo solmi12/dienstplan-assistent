@@ -188,10 +188,19 @@ describe('ImportPage', () => {
     expect(el().querySelector('.drop')).not.toBeNull();
   });
 
-  it('refuses other files than .xlsx without asking the server', () => {
+  it('refuses other files than Excel without asking the server', () => {
     pick(xlsx('plan.pdf'));
     httpMock.expectNone(url);
-    expect(el().querySelector('.alert')?.textContent).toContain('.xlsx');
+    expect(el().querySelector('.alert')?.textContent).toContain('.xlsx oder .xls');
+  });
+
+  it('takes an older Excel file (.xls) too', () => {
+    pick(xlsx('Dienstplan Februar.XLS'));
+    const req = httpMock.expectOne(url);
+    expect((req.request.body as FormData).get('file')).toHaveProperty(
+      'name',
+      'Dienstplan Februar.XLS',
+    );
   });
 
   it('tells a WBL that only the PDL imports', () => {

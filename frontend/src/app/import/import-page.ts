@@ -397,10 +397,12 @@ export class ImportPage {
 
   private async startQueue(files: File[]): Promise<void> {
     this.reset();
-    const wrong = files.filter((f) => !f.name.toLowerCase().endsWith('.xlsx'));
+    const wrong = files.filter((f) => !isExcel(f));
     const items = files.filter((f) => !wrong.includes(f)).map((f) => newItem(this.nextKey++, f));
     if (wrong.length) {
-      this.error.set(`Nicht übernommen (keine .xlsx): ${wrong.map((f) => f.name).join(', ')}`);
+      this.error.set(
+        `Nicht übernommen (keine Excel-Datei): ${wrong.map((f) => f.name).join(', ')}`,
+      );
     }
     if (items.length === 0) return;
     this.queue.set(items);
@@ -523,8 +525,8 @@ export class ImportPage {
   private start(file: File): void {
     this.reset();
     this.file.set(file);
-    if (!file.name.toLowerCase().endsWith('.xlsx')) {
-      this.error.set('Bitte eine Excel-Datei (.xlsx) wählen.');
+    if (!isExcel(file)) {
+      this.error.set('Bitte eine Excel-Datei (.xlsx oder .xls) wählen.');
       return;
     }
     this.read(file);
@@ -562,4 +564,9 @@ export class ImportPage {
       if (id === this.upload) this.busy.set(false);
     }
   }
+}
+
+/** Excel files the backend reads: .xlsx and the older .xls (Excel 97-2003). */
+function isExcel(file: File): boolean {
+  return /\.xlsx?$/i.test(file.name);
 }
