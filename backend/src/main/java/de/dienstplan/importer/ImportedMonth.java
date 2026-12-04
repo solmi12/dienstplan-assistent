@@ -57,11 +57,17 @@ public record ImportedMonth(YearMonth month, List<LocalDate> holidays, List<Pers
      * @param code  the shift code from the first row (F6, X, UR, ...), or null if the cell is empty
      * @param marks text from the rows below (station AB / NB, FW, ...), in row order
      * @param cell  the code cell, e.g. "C12", for messages
+     * @param colour the code cell's fill "RRGGBB" when it has no text and the colour is not just decoration of the
+     *               row, column or header (step D: counts as frei unless the PDL picks a code for the colour), else null
      */
-    public record Day(LocalDate date, String code, List<String> marks, String cell) {
+    public record Day(LocalDate date, String code, List<String> marks, String cell, String colour) {
 
         public Day {
             marks = List.copyOf(marks);
+        }
+
+        public Day(LocalDate date, String code, List<String> marks, String cell) {
+            this(date, code, marks, cell, null);
         }
     }
 

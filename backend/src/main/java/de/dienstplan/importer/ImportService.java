@@ -87,7 +87,8 @@ class ImportService {
             Map.entry(QuestionType.SIMILAR_PERSON, List.of("MATCH", "CREATE", "SKIP")),
             Map.entry(QuestionType.CONTRACT_MISSING, List.of("SET", "LATER")),
             Map.entry(QuestionType.CONTRACT_CHANGED, List.of("TAKE_FILE", "KEEP")),
-            Map.entry(QuestionType.UNKNOWN_CODE, List.of("DEFINE", "SKIP")),
+            Map.entry(QuestionType.UNKNOWN_CODE, List.of("DEFINE", "USE_CODE", "SKIP")),
+            Map.entry(QuestionType.UNKNOWN_COLOUR, List.of("USE_CODE", "SKIP")),
             Map.entry(QuestionType.UNKNOWN_MARK, List.of("CREATE_STATION", "IGNORE")),
             Map.entry(QuestionType.INACTIVE_STATION, List.of("ACTIVATE", "IGNORE")),
             Map.entry(QuestionType.ENTRY_CONFLICT, List.of("KEEP_APP", "TAKE_FILE")),
@@ -105,10 +106,12 @@ class ImportService {
     private final LearningSettingsService learning;
     private final JdbcTemplate jdbc;
     private final AuditLog audit;
+    private final ImportLayoutStore layouts;
 
     ImportService(ImportPreviewService previews, StationService stations, ShiftCodeService codes,
                   EmployeeService employees, RuleCheckService ruleCheck, ShiftPreferenceService preferences,
-                  LearningSettingsService learning, JdbcTemplate jdbc, AuditLog audit) {
+                  LearningSettingsService learning, JdbcTemplate jdbc, AuditLog audit, ImportLayoutStore layouts) {
+        this.layouts = layouts;
         this.previews = previews;
         this.stations = stations;
         this.codes = codes;
@@ -134,11 +137,22 @@ class ImportService {
     private record StationPlan(String questionId, String code, String name) {
     }
 
+    /**
+     * @param layout   the layout the PDL showed for the preview, or null = the app finds it (or uses a saved one)
+     * @param fileName the uploaded file's name, for the default name of a newly saved layout; may be null
+     */
     @Transactional
-    public ImportResult importMonth(byte[] file, YearMonth monthIfMissing, ImportAnswers answers) throws IOException {
+    public ImportResult importMonth(byte[] file, YearMonth monthIfMissing, ImportAnswers answers, LayoutDto layout,
+                                    String fileName) throws IOException {
         UUID home = TenantContext.currentHome()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
-        ImportPreview preview = previews.preview(new ByteArrayInputStream(file), monthIfMissing);
+        ImportPreview preview = previews.preview(new ByteArrayInputStream(file), monthIfMissing, layout);
+        if (preview.questions().stream().anyMatch(q -> q.type() == QuestionType.LAYOUT_MISSING)) {
+            String why = preview.problems().stream().filter(p -> "ERROR".equals(p.level()))
+                    .map(ImportPreview.ProblemDto::message).findFirst().orElse("");
+            throw new FieldProblemException("layout", "Der Aufbau der Datei wurde nicht verstanden: " + why
+                    + ". Bitte zeigen, wo die Namen, die Tage und die Dienste stehen.");
+        }
         if (preview.month() == null) {
             throw new FieldProblemException("month", "In der Datei steht kein Monat. Bitte den Monat angeben.");
         }
@@ -158,7 +172,8 @@ class ImportService {
             boolean contractQuestion = q.type() == QuestionType.CONTRACT_MISSING || q.type() == QuestionType.CONTRACT_CHANGED;
             // ENTRY_CONFLICT: needed only for the employee the person ends up as (checked with the people below)
             // OUTSIDE_DATES as well
-            if (q.type() != QuestionType.MONTH_MISSING && q.type() != QuestionType.ENTRY_CONFLICT
+            if (q.type() != QuestionType.MONTH_MISSING && q.type() != QuestionType.LAYOUT_MISSING
+                    && q.type() != QuestionType.ENTRY_CONFLICT
                     && q.type() != QuestionType.OUTSIDE_DATES && !contractQuestion
                     && !byId.containsKey(q.id())) {
                 problems.add(new Problem(q.id(), subject(q) + ": Antwort fehlt"));
@@ -196,15 +211,23 @@ class ImportService {
             }
         }
 
-        // codes
+        // codes; unknown text and colours may stand for an existing code (step D)
         List<CodePlan> newCodes = new ArrayList<>();
         Set<String> skippedCodes = new HashSet<>();
+        Map<String, String> codeForText = new HashMap<>();
+        Map<String, String> codeForColour = new HashMap<>();
         for (Question q : questions.values()) {
             Answer a = byId.get(q.id());
-            if (q.type() != QuestionType.UNKNOWN_CODE || a == null || !fits(q, a, problems)) {
+            boolean cellQuestion = q.type() == QuestionType.UNKNOWN_CODE || q.type() == QuestionType.UNKNOWN_COLOUR;
+            if (!cellQuestion || a == null || !fits(q, a, problems)) {
                 continue;
             }
-            if ("SKIP".equals(a.action())) {
+            if ("USE_CODE".equals(a.action())) {
+                String code = existingCode(home, month, q, a, problems);
+                if (code != null) {
+                    (q.type() == QuestionType.UNKNOWN_CODE ? codeForText : codeForColour).put(lower(q.code()), code);
+                }
+            } else if ("SKIP".equals(a.action())) {
                 skippedCodes.add(lower(q.code()));
             } else {
                 ShiftCodeRequest request = codeRequest(home, q, a, first, problems);
@@ -366,25 +389,38 @@ class ImportService {
         List<ImportResult.KeptAppEntry> kept = new ArrayList<>();
         Map<String, List<CodeVersion>> versions = codeVersions(home);
         List<SkippedCell> skippedCells = new ArrayList<>();
+        Map<UUID, LocalDate[]> activeDates = new HashMap<>();
+        jdbc.query("SELECT id, active_from, active_until FROM employee WHERE home_id = ?", rs -> {
+            activeDates.put(rs.getObject("id", UUID.class), new LocalDate[] {rs.getObject("active_from", LocalDate.class),
+                    rs.getObject("active_until", LocalDate.class)});
+        }, home);
         List<Object[]> rows = new ArrayList<>();
         for (PersonPlan plan : people) {
             UUID employeeId = employeeOfRow.get(plan.person().row());
             for (DayDto day : plan.person().days()) {
-                if (day.code() == null) {
+                String fileText = day.code() != null ? day.code() : day.colour() == null ? null : "#" + day.colour();
+                if (fileText == null) {
                     continue;
                 }
-                CodeVersion version = versionOn(versions.get(lower(day.code())), day.date());
-                if (version == null || skippedCodes.contains(lower(day.code()))
+                // the code to save: as written, the one the PDL chose for unknown text or a colour, or none (frei)
+                String code = day.code() != null ? codeForText.getOrDefault(lower(day.code()), day.code())
+                        : codeForColour.get(lower(day.colour()));
+                boolean skippedAnswer = skippedCodes.contains(lower(day.code() != null ? day.code() : day.colour()));
+                CodeVersion version = code == null ? null : versionOn(versions.get(lower(code)), day.date());
+                // a colour was not part of the preview's date questions: outside the dates it is never saved
+                boolean colourOutside = day.code() == null && !isActive(activeDates.get(employeeId), day.date());
+                if (version == null || skippedAnswer || colourOutside
                         || isSkippedOutsideDates(outsideOf.get(employeeId), outsideAnswers.get(employeeId), day.date())) {
-                    skippedCells.add(new SkippedCell(day.cell(), day.code(), plan.person().name()));
+                    skippedCells.add(new SkippedCell(day.cell(), fileText, plan.person().name()));
                     continue;
                 }
                 String app = appEntries.get(List.of(employeeId, day.date()));
                 if (app != null) {
-                    boolean same = app.equalsIgnoreCase(day.code());
-                    if (same || !"TAKE_FILE".equals(conflictAnswers.get(List.of(employeeId, day.date())))) {
+                    boolean same = app.equalsIgnoreCase(code);
+                    // a colour has no conflict question: the app entry stays
+                    if (same || day.code() == null || !"TAKE_FILE".equals(conflictAnswers.get(List.of(employeeId, day.date())))) {
                         if (!same) {
-                            kept.add(new ImportResult.KeptAppEntry(day.cell(), plan.person().name(), day.date(), app, day.code()));
+                            kept.add(new ImportResult.KeptAppEntry(day.cell(), plan.person().name(), day.date(), app, code));
                         }
                         continue; // the app entry stays as the PDL made it
                     }
@@ -415,7 +451,25 @@ class ImportService {
                 (rs, n) -> new RuleCheckRequest.Entry(rs.getObject("employee_id", UUID.class), rs.getObject("date", LocalDate.class),
                         rs.getObject("shift_code_id", UUID.class), rs.getObject("building_id", UUID.class)), schedule);
         RuleCheckResponse check = ruleCheck.check(new RuleCheckRequest(first, month.atEndOfMonth(), entries));
-        return new ImportResult(schedule, month.toString(), created, skipped, kept, suggestions, check);
+        return new ImportResult(schedule, month.toString(), created, skipped, kept, suggestions, check,
+                rememberLayout(home, layout, preview, fileName));
+    }
+
+    /**
+     * Step C: the layout the PDL showed is remembered for the next file of the same kind (saved automatically with
+     * a default name); a saved layout the app read the file with is marked as used. Null if the app read the file
+     * itself.
+     */
+    private ImportResult.LayoutSaved rememberLayout(UUID home, LayoutDto layout, ImportPreview preview, String fileName) {
+        if (layout != null) {
+            ImportLayoutStore.Remembered remembered = layouts.remember(home, layout, fileName);
+            return new ImportResult.LayoutSaved(remembered.id(), remembered.name(), remembered.created());
+        }
+        if (preview.savedLayout() != null) {
+            layouts.used(preview.savedLayout().id());
+            return new ImportResult.LayoutSaved(preview.savedLayout().id(), preview.savedLayout().name(), false);
+        }
+        return null;
     }
 
     // ---- "kann nur" / "lieber" ----
@@ -483,6 +537,33 @@ class ImportService {
             return false;
         }
         return true;
+    }
+
+    /** "Aktiv ab"/"Aktiv bis" (bis null = open) include the day. */
+    private static boolean isActive(LocalDate[] dates, LocalDate day) {
+        return dates != null && !day.isBefore(dates[0]) && (dates[1] == null || !day.isAfter(dates[1]));
+    }
+
+    /**
+     * USE_CODE: the code the PDL chose, as written in the legend, if the home has it usable in the month; else a
+     * problem at the question (field "<id>.code") and null.
+     */
+    private String existingCode(UUID home, YearMonth month, Question q, Answer a, List<Problem> problems) {
+        String wanted = strip(a.code());
+        if (wanted == null) {
+            problems.add(new Problem(q.id() + ".code", subject(q) + ": bitte einen Dienstcode wählen"));
+            return null;
+        }
+        String found = jdbc.query("""
+                        SELECT code FROM shift_code WHERE home_id = ? AND lower(code) = lower(?) AND active
+                          AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?) LIMIT 1""",
+                (rs, n) -> rs.getString("code"), home, wanted, month.atEndOfMonth(), month.atDay(1))
+                .stream().findFirst().orElse(null);
+        if (found == null) {
+            problems.add(new Problem(q.id() + ".code", "%s: „%s“ gibt es in der Legende für %02d/%d nicht"
+                    .formatted(subject(q), wanted, month.getMonthValue(), month.getYear())));
+        }
+        return found;
     }
 
     /** SKIP_SHIFTS: a day outside the employee's dates as the preview saw them. */
@@ -777,6 +858,7 @@ class ImportService {
     private static String subject(Question q) {
         return switch (q.type()) {
             case UNKNOWN_CODE -> "Dienstcode „%s“".formatted(q.code());
+            case UNKNOWN_COLOUR -> "Farbe #%s".formatted(q.code());
             case UNKNOWN_MARK, INACTIVE_STATION -> "„%s“".formatted(q.code());
             case MONTH_EXISTS, MONTH_MISSING -> "Monat";
             case OUTSIDE_DATES -> q.activeDates().employeeName();

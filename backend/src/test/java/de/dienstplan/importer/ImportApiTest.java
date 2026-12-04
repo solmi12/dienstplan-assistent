@@ -99,7 +99,7 @@ class ImportApiTest {
 
     @AfterEach
     void cleanUp() {
-        for (String table : new String[] {"audit_log", "preference", "rule", "month_balance", "assignment", "schedule", "contract",
+        for (String table : new String[] {"audit_log", "import_layout", "preference", "rule", "month_balance", "assignment", "schedule", "contract",
                 "employee_building", "employee", "shift_code", "building", "app_user"}) {
             db.update("DELETE FROM " + table + " WHERE home_id = ?", homeA);
         }
@@ -204,7 +204,7 @@ class ImportApiTest {
                 "{\"questionId\": \"code:ALT\", \"action\": \"ACTIVATE\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("code:ALT"))
-                .andExpect(jsonPath("$.errors[0].message").value("Dienstcode „ALT“: Antwort „ACTIVATE“ passt nicht. Erlaubt: DEFINE, SKIP"));
+                .andExpect(jsonPath("$.errors[0].message").value("Dienstcode „ALT“: Antwort „ACTIVATE“ passt nicht. Erlaubt: DEFINE, USE_CODE, SKIP"));
     }
 
     @Test
@@ -532,6 +532,180 @@ class ImportApiTest {
         importMonth(file, "{\"answers\": [{\"questionId\": \"person:6\", \"action\": \"CREATE\"}]}").andExpect(status().isCreated());
         assertThat(db.queryForMap("SELECT active_from::text AS f, active_until FROM employee WHERE home_id = ? AND name = 'Erfunden, Erika'", homeA))
                 .containsEntry("f", "2027-02-01").containsEntry("active_until", null);
+    }
+
+    @Test
+    void aFileReadWithTheLayoutShownByThePdlIsImported() throws Exception {
+        String answers = """
+                {"answers": [{"questionId": "person:5", "action": "CREATE", "group": "HELFER"},
+                             {"questionId": "contract:5", "action": "LATER"}]}""";
+        mvc.perform(multipart("/api/imports").file(xlsx(ImportPreviewApiTest.oneRowPlan())).file(answers(answers))
+                        .file(ImportPreviewApiTest.layout(ImportPreviewApiTest.ONE_ROW_LAYOUT)).with(pdl()))
+                .andExpect(status().isCreated());
+
+        assertThat(db.queryForList("""
+                SELECT e.name, a.date::text AS date, c.code FROM assignment a JOIN employee e ON e.id = a.employee_id
+                JOIN shift_code c ON c.id = a.shift_code_id WHERE a.home_id = ? ORDER BY a.date""", homeA))
+                .containsExactly(Map.of("name", "Müller, Anna", "date", "2027-02-01", "code", "F6"),
+                        Map.of("name", "Müller, Anna", "date", "2027-02-02", "code", "X"),
+                        Map.of("name", "Erfunden, Erika", "date", "2027-02-03", "code", "F6"));
+    }
+
+    @Test
+    void withoutTheLayoutSuchAFileCannotBeImported() throws Exception {
+        mvc.perform(multipart("/api/imports").file(xlsx(ImportPreviewApiTest.oneRowPlan())).file(answers("{\"answers\": []}"))
+                        .with(pdl()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("layout"))
+                .andExpect(jsonPath("$.detail").value("Der Aufbau der Datei wurde nicht verstanden: Kopfzeile mit den Tagen 1, 2, 3, … "
+                        + "nicht gefunden. Bitte zeigen, wo die Namen, die Tage und die Dienste stehen."));
+    }
+
+    // ---- remembered layouts (import of any layout, step C) ----
+
+    private static final String ONE_ROW_ANSWERS = """
+            {"answers": [{"questionId": "person:5", "action": "CREATE", "group": "HELFER"},
+                         {"questionId": "contract:5", "action": "LATER"}]}""";
+
+    /** The second import of the same file: Erika is known now, her contract still missing. */
+    private static final String REPLACE_ONE_ROW = """
+            {"answers": [{"questionId": "month-exists", "action": "REPLACE"},
+                         {"questionId": "contract:5", "action": "LATER"}]}""";
+
+    private ResultActions importOneRowPlan(String answers, String layout) throws Exception {
+        var request = multipart("/api/imports").file(xlsx(ImportPreviewApiTest.oneRowPlan())).file(answers(answers));
+        if (layout != null) {
+            request = request.file(ImportPreviewApiTest.layout(layout));
+        }
+        return mvc.perform(request.with(pdl()));
+    }
+
+    @Test
+    void theShownLayoutIsRememberedAndReadsTheNextFileOfTheSameKind() throws Exception {
+        String id = com.jayway.jsonpath.JsonPath.read(importOneRowPlan(ONE_ROW_ANSWERS, ImportPreviewApiTest.ONE_ROW_LAYOUT)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.layout.name").value("Aufbau aus plan.xlsx"))
+                .andExpect(jsonPath("$.layout.created").value(true))
+                .andReturn().getResponse().getContentAsString(), "$.layout.id");
+        assertThat(db.queryForObject("SELECT layout->>'nameColumn' FROM import_layout WHERE home_id = ?", String.class, homeA))
+                .isEqualTo("B");
+        assertThat(db.queryForObject("SELECT count(*) FROM audit_log WHERE home_id = ? AND entity = 'import_layout'",
+                Integer.class, homeA)).isEqualTo(1);
+
+        // the next file of the same kind: no layout question, the saved layout is named
+        mvc.perform(multipart("/api/imports/preview").file(xlsx(ImportPreviewApiTest.oneRowPlan())).with(pdl()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canImport").value(true))
+                .andExpect(jsonPath("$.questions[*].type", containsInAnyOrder("MONTH_EXISTS", "CONTRACT_MISSING")))
+                .andExpect(jsonPath("$.savedLayout.id").value(id))
+                .andExpect(jsonPath("$.savedLayout.name").value("Aufbau aus plan.xlsx"))
+                .andExpect(jsonPath("$.layout.nameColumn").value("B"));
+
+        importOneRowPlan(REPLACE_ONE_ROW, null)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.layout.id").value(id))
+                .andExpect(jsonPath("$.layout.created").value(false));
+        assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE home_id = ?", Integer.class, homeA)).isEqualTo(3);
+    }
+
+    @Test
+    void theSameLayoutWrittenDifferentlyIsSavedOnce() throws Exception {
+        importOneRowPlan(ONE_ROW_ANSWERS, ImportPreviewApiTest.ONE_ROW_LAYOUT.replace("\"D\"", "\" d \"").replace("\"B\"", "\"b\""))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.layout.created").value(true));
+        importOneRowPlan(REPLACE_ONE_ROW,
+                ImportPreviewApiTest.ONE_ROW_LAYOUT)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.layout.created").value(false));
+        assertThat(db.queryForObject("SELECT count(*) FROM import_layout WHERE home_id = ?", Integer.class, homeA)).isEqualTo(1);
+    }
+
+    @Test
+    void aFileTheAppReadsItselfLeavesTheSavedLayoutsAlone() throws Exception {
+        importOneRowPlan(ONE_ROW_ANSWERS, ImportPreviewApiTest.ONE_ROW_LAYOUT).andExpect(status().isCreated());
+
+        mvc.perform(multipart("/api/imports/preview").file(xlsx(februaryPlan())).with(pdl()))
+                .andExpect(jsonPath("$.savedLayout").doesNotExist())
+                .andExpect(jsonPath("$.layout.nameColumn").value("A"))
+                .andExpect(jsonPath("$.people", hasSize(4)));
+    }
+
+    // ---- unreadable cells (step D) ----
+
+    private ResultActions importColoured(String colourAnswer) throws Exception {
+        String answers = ONE_ROW_ANSWERS.replace("]}", ", " + colourAnswer + "]}");
+        return mvc.perform(multipart("/api/imports").file(xlsx(ImportPreviewApiTest.colouredOneRowPlan()))
+                .file(answers(answers)).file(ImportPreviewApiTest.layout(ImportPreviewApiTest.ONE_ROW_LAYOUT)).with(pdl()));
+    }
+
+    private List<Map<String, Object>> savedCells() {
+        return db.queryForList("""
+                SELECT e.name, a.date::text AS date, c.code FROM assignment a JOIN employee e ON e.id = a.employee_id
+                JOIN shift_code c ON c.id = a.shift_code_id WHERE a.home_id = ? ORDER BY a.date""", homeA);
+    }
+
+    @Test
+    void aColourThePdlGivesACodeIsSavedWithIt() throws Exception {
+        importColoured("{\"questionId\": \"colour:FFC000\", \"action\": \"USE_CODE\", \"code\": \"x\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.skipped.cells", hasSize(0)));
+
+        assertThat(savedCells()).containsExactly(Map.of("name", "Müller, Anna", "date", "2027-02-01", "code", "F6"),
+                Map.of("name", "Müller, Anna", "date", "2027-02-02", "code", "X"),
+                Map.of("name", "Erfunden, Erika", "date", "2027-02-03", "code", "F6"),
+                Map.of("name", "Müller, Anna", "date", "2027-02-05", "code", "X"),
+                Map.of("name", "Erfunden, Erika", "date", "2027-02-06", "code", "X"));
+    }
+
+    @Test
+    void aColourLeftFreiIsListedAndNotSaved() throws Exception {
+        importColoured("{\"questionId\": \"colour:FFC000\", \"action\": \"SKIP\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.skipped.cells[*].cell", contains("H4", "I5")))
+                .andExpect(jsonPath("$.skipped.cells[0].code").value("#FFC000"));
+
+        assertThat(savedCells()).hasSize(3);
+    }
+
+    @Test
+    void aColourNeedsAnAnswerAndACodeOfTheLegend() throws Exception {
+        importColoured("{\"questionId\": \"colour:FFC000\", \"action\": \"USE_CODE\", \"code\": \"GIBTSNICHT\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("colour:FFC000.code"))
+                .andExpect(jsonPath("$.errors[0].message").value("Farbe #FFC000: „GIBTSNICHT“ gibt es in der Legende für 02/2027 nicht"));
+        importColoured("{\"questionId\": \"colour:FFC000\", \"action\": \"USE_CODE\", \"code\": \"ALT\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("colour:FFC000.code"));
+        importColoured("{\"questionId\": \"colour:FFC000\", \"action\": \"DEFINE\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].message").value("Farbe #FFC000: Antwort „DEFINE“ passt nicht. Erlaubt: USE_CODE, SKIP"));
+        mvc.perform(multipart("/api/imports").file(xlsx(ImportPreviewApiTest.colouredOneRowPlan())).file(answers(ONE_ROW_ANSWERS))
+                        .file(ImportPreviewApiTest.layout(ImportPreviewApiTest.ONE_ROW_LAYOUT)).with(pdl()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", contains("colour:FFC000")));
+    }
+
+    @Test
+    void aColourOnADayOutsideTheDatesIsNeverSaved() throws Exception {
+        db.update("UPDATE employee SET active_until = DATE '2027-02-04' WHERE id = ?", anna);
+
+        importColoured("{\"questionId\": \"colour:FFC000\", \"action\": \"USE_CODE\", \"code\": \"X\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.skipped.cells[*].cell", contains("H4")));
+    }
+
+    @Test
+    void unknownTextMayStandForACodeOfTheLegend() throws Exception {
+        importMonth(februaryPlan(), ALL_ANSWERS.replaceAll("\\{\"questionId\": \"code:F9\"[^}]*}",
+                "{\"questionId\": \"code:F9\", \"action\": \"USE_CODE\", \"code\": \"F6\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.created.codes", hasSize(0)));
+
+        assertThat(db.queryForObject("SELECT count(*) FROM shift_code WHERE home_id = ? AND code = 'F9'", Integer.class, homeA))
+                .isZero();
+        assertThat(db.queryForObject("""
+                SELECT count(*) FROM assignment a JOIN shift_code c ON c.id = a.shift_code_id
+                WHERE a.home_id = ? AND c.code = 'F6'""", Integer.class, homeA)).isGreaterThanOrEqualTo(2);
     }
 
     @Test

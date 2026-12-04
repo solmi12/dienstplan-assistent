@@ -6,7 +6,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
+import org.apache.poi.hssf.util.HSSFColor;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.Color;
+import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.DateUtil;
@@ -14,6 +18,7 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.util.CellReference;
+import org.apache.poi.xssf.usermodel.XSSFColor;
 
 /**
  * One sheet as plain cells, so detecting and reading the layout need no Excel library (and tests can build grids
@@ -22,10 +27,19 @@ import org.apache.poi.ss.util.CellReference;
  */
 public final class SheetGrid {
 
-    /** One cell. @param number the value of a numeric cell (also a formula's cached number), else null */
-    record GridCell(String text, Double number, LocalDate date) {
+    /**
+     * One cell.
+     *
+     * @param number the value of a numeric cell (also a formula's cached number), else null
+     * @param fill   the cell's solid fill colour as "RRGGBB" (upper case), or null for none or white
+     */
+    record GridCell(String text, Double number, LocalDate date, String fill) {
 
-        static final GridCell EMPTY = new GridCell("", null, null);
+        static final GridCell EMPTY = new GridCell("", null, null, null);
+
+        GridCell(String text, Double number, LocalDate date) {
+            this(text, number, date, null);
+        }
     }
 
     private final String name;
@@ -66,14 +80,35 @@ public final class SheetGrid {
             return GridCell.EMPTY;
         }
         String text = formatter.formatCellValue(cell).strip();
+        String fill = fill(cell.getCellStyle());
         boolean numeric = cell.getCellType() == CellType.NUMERIC
                 || cell.getCellType() == CellType.FORMULA && cell.getCachedFormulaResultType() == CellType.NUMERIC;
         if (!numeric) {
-            return new GridCell(text, null, null);
+            return new GridCell(text, null, null, fill);
         }
         double value = cell.getNumericCellValue();
         LocalDate date = DateUtil.isCellDateFormatted(cell) ? cell.getLocalDateTimeCellValue().toLocalDate() : null;
-        return new GridCell(text, value, date);
+        return new GridCell(text, value, date, fill);
+    }
+
+    /** Solid fill as "RRGGBB" (.xlsx with theme tint applied, .xls from the palette); null for none or white. */
+    static String fill(CellStyle style) {
+        if (style == null || style.getFillPattern() != FillPatternType.SOLID_FOREGROUND) {
+            return null;
+        }
+        byte[] rgb = null;
+        Color color = style.getFillForegroundColorColor();
+        if (color instanceof XSSFColor x) {
+            rgb = x.getRGBWithTint();
+        } else if (color instanceof HSSFColor h && h.getIndex() != HSSFColor.HSSFColorPredefined.AUTOMATIC.getIndex()) {
+            short[] t = h.getTriplet();
+            rgb = new byte[] {(byte) t[0], (byte) t[1], (byte) t[2]};
+        }
+        if (rgb == null || rgb.length < 3) {
+            return null;
+        }
+        String hex = "%02X%02X%02X".formatted(rgb[rgb.length - 3] & 0xFF, rgb[rgb.length - 2] & 0xFF, rgb[rgb.length - 1] & 0xFF);
+        return "FFFFFF".equals(hex) ? null : hex;
     }
 
     String name() {

@@ -9,11 +9,21 @@ import de.dienstplan.rulecheck.RuleCheckResponse;
  * Answer of POST /api/imports: what was saved, what was left out, which app entries stayed instead of the
  * file's cell, and the rule check of the saved month (app entries included).
 
- * @param month "2026-12"
+ * @param month  "2026-12"
+ * @param layout the saved layout used or remembered (step C), or null if the app read the file itself
  */
 public record ImportResult(UUID scheduleId, String month, Created created, Skipped skipped,
                            List<KeptAppEntry> keptAppEntries, List<PreferenceSuggestion> preferenceSuggestions,
-                           RuleCheckResponse ruleCheck) {
+                           RuleCheckResponse ruleCheck, LayoutSaved layout) {
+
+    /**
+     * The layout the import was read with, as saved for the next file.
+     *
+     * @param created true = saved now for the first time (default name, the PDL may rename it later); false = it
+     *                was saved before and is now marked as used
+     */
+    public record LayoutSaved(UUID id, String name, boolean created) {
+    }
 
     /**
      * A cell of the file that was not taken because the PDL's entry in the app stays (KEEP_APP).
@@ -48,14 +58,17 @@ public record ImportResult(UUID scheduleId, String month, Created created, Skipp
     public record NewCode(UUID id, String code) {
     }
 
-    /** @param cells cells of skipped codes; a skipped person's cells are not listed */
+    /**
+     * @param cells cells not saved: skipped or unusable codes, colours left frei, days outside the person's dates; a
+     *              skipped person's cells are not listed
+     */
     public record Skipped(List<SkippedPerson> people, List<SkippedCell> cells) {
     }
 
     public record SkippedPerson(int row, String name) {
     }
 
-    /** @param name the person of that cell */
+    /** @param code the cell's text as written, or "#RRGGBB" for a cell with only a colour; name = the person */
     public record SkippedCell(String cell, String code, String name) {
     }
 }

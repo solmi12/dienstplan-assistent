@@ -12,9 +12,35 @@ import java.util.UUID;
  *
  * @param month     "2026-12", or null if the file names none (then there is a MONTH_MISSING question)
  * @param canImport false if the file has an ERROR problem; questions do not block, they are answered at import
+ * @param layout    where the app read everything (found by the app, or as the PDL showed it), or null if it
+ *                  found nothing; the PDL corrects it and sends it back as part "layout"
+ * @param sheet     the top of the sheet that was read, for showing the PDL where things are; null if the file is
+ *                  no readable Excel
+ * @param savedLayout the saved layout the app read the file with (the app could not read it itself, step C), or
+ *                  null; the import uses it again without part "layout"
  */
 public record ImportPreview(String month, List<LocalDate> holidays, List<PersonPreview> people,
-                            List<Question> questions, List<ProblemDto> problems, boolean canImport) {
+                            List<Question> questions, List<ProblemDto> problems, boolean canImport,
+                            LayoutDto layout, SheetPreview sheet, SavedLayout savedLayout) {
+
+    /** A layout the PDL showed for an earlier file, saved with a name (default "Aufbau aus <file>"). */
+    public record SavedLayout(UUID id, String name) {
+    }
+
+    /**
+     * The first rows of a sheet as the text Excel shows ("" for an empty cell). Trailing empty cells are left
+     * out, so rows may differ in length.
+     *
+     * @param name       the sheet shown
+     * @param sheetNames every sheet of the file, in order (for picking another one)
+     * @param rowCount   rows in the sheet (may be more than shown)
+     * @param rows       rows 1..n (index 0 = row 1), at most {@link #MAX_ROWS} rows and {@link #MAX_COLUMNS} columns
+     */
+    public record SheetPreview(String name, List<String> sheetNames, int rowCount, List<List<String>> rows) {
+
+        public static final int MAX_ROWS = 200;
+        public static final int MAX_COLUMNS = 60;
+    }
 
     /** How a person of the file fits the app. */
     public enum Match {
@@ -46,8 +72,12 @@ public record ImportPreview(String month, List<LocalDate> holidays, List<PersonP
     public record ContractDto(String hours, String period) {
     }
 
-    /** @param code shift code as written, or null if empty; marks = station (AB/NB) or mark (FW) from the rows below */
-    public record DayDto(LocalDate date, String code, List<String> marks, String cell) {
+    /**
+     * @param code   shift code as written, or null if empty; marks = station (AB/NB) or mark (FW) from the rows below
+     * @param colour fill "RRGGBB" of a cell without text whose colour may mean something (question UNKNOWN_COLOUR),
+     *               else null
+     */
+    public record DayDto(LocalDate date, String code, List<String> marks, String cell, String colour) {
     }
 
     /** @param level ERROR (cannot import) or WARNING; cell like "B13", or null for the whole file */
@@ -58,6 +88,12 @@ public record ImportPreview(String month, List<LocalDate> holidays, List<PersonP
     public enum QuestionType {
         /** The file names no month. Answer: send the file again with ?month=2026-12. */
         MONTH_MISSING,
+        /**
+         * The app could not read the file with the layout it found (or the one the PDL showed): the preview's
+         * problems say why, its sheet shows the rows. Answer: send the file again with part "layout" ({@link
+         * LayoutDto}; the preview's layout, if any, as a start). No other fields.
+         */
+        LAYOUT_MISSING,
         /** This month was imported before (the month is the preview's top-level month). No extra fields. Answer: replace or cancel. */
         MONTH_EXISTS,
         /** Person not in the app. Fields: row, name, title. Answer: create (with group, or "später") or skip. */
@@ -73,8 +109,18 @@ public record ImportPreview(String month, List<LocalDate> holidays, List<PersonP
         CONTRACT_MISSING,
         /** File and app differ. Fields: row, name, contractText, currentContract. Answer: take file's or keep. */
         CONTRACT_CHANGED,
-        /** Shift code not in the legend (or retired). Fields: code, cells. Answer: times, paid hours, kind; or skip cells. */
+        /**
+         * Text in a day cell that is no code of the legend (or a retired one). Fields: code, cells. Answer: DEFINE
+         * (times, paid hours, kind), USE_CODE (an existing code, field code, e.g. "Urlaub" -> UR) or SKIP (the
+         * cells stay frei; the dialog's default, user decision 2026-11-30).
+         */
         UNKNOWN_CODE,
+        /**
+         * Day cells without text but with a fill colour (step D), one question per colour; colours that only
+         * decorate rows, the header or a whole day are left out. Fields: code (the colour "RRGGBB"), cells.
+         * Answer: SKIP (the cells stay frei; the dialog's default) or USE_CODE (an existing code, field code).
+         */
+        UNKNOWN_COLOUR,
         /** Mark that is no station and no code. Fields: code, cells. Answer: new station (name), or ignore. */
         UNKNOWN_MARK,
         /** Mark is a deactivated station. Fields: code, cells. Answer: activate or ignore. */
@@ -99,7 +145,8 @@ public record ImportPreview(String month, List<LocalDate> holidays, List<PersonP
     /**
      * Something the PDL must decide. Only the fields named at the type are filled, the others are null.
      *
-     * @param id       stable key for the answer: "month", "month-exists", "person:6", "contract:6", "code:F9", "mark:XB",
+     * @param id       stable key for the answer: "month", "layout", "month-exists", "person:6", "contract:6", "code:F9",
+     *                 "colour:FFC000", "mark:XB",
      *                 "entry:6:2027-02-03:<employeeId>", "dates:6:<employeeId>"
      * @param text     the question in German, ready to show
      * @param conflict ENTRY_CONFLICT only, else null

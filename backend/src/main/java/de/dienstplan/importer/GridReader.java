@@ -27,6 +27,9 @@ import de.dienstplan.importer.ImportedMonth.Problem;
  *       cell is empty or holds a contract ("… Std./Woche").</li>
  *   <li>A day cell "F6 AB" = code F6 and mark AB; the block's other rows add marks.</li>
  *   <li>Saldo = Saldo VM + Ist − Soll is checked (warning only). Numbers: 169.4, 169,40, 1.234,50.</li>
+ *   <li>A day cell without text but with a fill colour keeps the colour (step D: the PDL is asked what it means),
+ *       unless the colour is decoration: the same as the person's name cell (striped rows), as the day's header
+ *       cell (weekends) or as the cell of more than half of the people that day.</li>
  * </ul>
  */
 final class GridReader {
@@ -37,8 +40,9 @@ final class GridReader {
     private static final List<String> WEEKDAYS = List.of("mo", "di", "mi", "do", "fr", "sa", "so");
     private static final String HOLIDAY = "fe";
     private static final BigDecimal SALDO_TOLERANCE = new BigDecimal("0.01");
+    private static final Pattern DAY_NUMBER = Pattern.compile("(\\d{1,2})\\.?");
     private static final String LAYOUT_NOT_RECOGNISED = "Aufbau der Datei nicht erkannt: In Zelle %s steht „%s“ statt eines Namens. "
-            + "Erwartet: pro Person 3 Zeilen (Name / Titel / Vertrag), der Name in Spalte A.";
+            + "Bitte zeigen, in welcher Spalte die Namen stehen und wie viele Zeilen jede Person hat.";
 
     private final SheetGrid grid;
     private final Layout layout;
@@ -59,7 +63,7 @@ final class GridReader {
         if (hasError()) {
             return new ImportedMonth(month, holidays, List.of(), problems);
         }
-        List<Person> people = readPeople(dayColumns, month);
+        List<Person> people = withoutColumnColours(readPeople(dayColumns, month));
         if (people.isEmpty() && !hasError()) {
             problems.add(new Problem(Problem.Level.ERROR, null, "Keine Mitarbeiter gefunden"));
         }
@@ -72,17 +76,17 @@ final class GridReader {
 
     // ---- header ----
 
-    /** Day of month by column, for 1..length of the month, from the first day column on. */
+    /**
+     * Day of month by column, for 1..length of the month, from the first day column on. A day is written "1",
+     * "1." or as a date of the month (a date of another month is not a day of this plan).
+     */
     private Map<Integer, Integer> dayColumns(YearMonth month) {
         Map<Integer, Integer> result = new LinkedHashMap<>();
         int r = layout.dayHeaderRow();
         for (int c = layout.firstDayColumn(); c < grid.width(r); c++) {
-            String t = grid.text(r, c);
-            if (t.matches("\\d{1,2}")) {
-                int day = Integer.parseInt(t);
-                if (day >= 1 && day <= month.lengthOfMonth() && !result.containsValue(day)) {
-                    result.put(c, day);
-                }
+            Integer day = dayNumber(grid.cell(r, c), month);
+            if (day != null && day >= 1 && day <= month.lengthOfMonth() && !result.containsValue(day)) {
+                result.put(c, day);
             }
         }
         if (result.size() != month.lengthOfMonth()) {
@@ -90,6 +94,14 @@ final class GridReader {
                     .formatted(result.size(), month.lengthOfMonth())));
         }
         return result;
+    }
+
+    private static Integer dayNumber(SheetGrid.GridCell cell, YearMonth month) {
+        if (cell.date() != null) {
+            return YearMonth.from(cell.date()).equals(month) ? cell.date().getDayOfMonth() : null;
+        }
+        Matcher m = DAY_NUMBER.matcher(cell.text());
+        return m.matches() ? Integer.parseInt(m.group(1)) : null;
     }
 
     /** The weekday row must fit the month (else the month was read wrong). "Fe" = holiday. */
@@ -119,7 +131,7 @@ final class GridReader {
         List<Person> people = new ArrayList<>();
         int nameColumn = layout.nameColumn();
         int r = layout.firstPersonRow();
-        int last = grid.lastRow();
+        int last = lastRow();
         while (r <= last) {
             String name = grid.text(r, nameColumn);
             if (name.isEmpty()) {
@@ -127,6 +139,10 @@ final class GridReader {
                 continue;
             }
             if (!isPersonStart(r, dayColumns)) {
+                if (layout.lastPersonRow() != null) {
+                    r++; // the PDL said where the people end: a line in between (e.g. "Nachtdienst") is skipped
+                    continue;
+                }
                 break; // e.g. "Unterschrift der Pflegedienstleitung:"
             }
             if (!name.matches(".*\\p{L}.*")) {
@@ -150,13 +166,21 @@ final class GridReader {
         return dayColumns.keySet().stream().anyMatch(c -> !grid.text(r, c).isEmpty());
     }
 
+    /** The last row that may belong to a person. */
+    private int lastRow() {
+        return layout.lastPersonRow() == null ? grid.lastRow() : Math.min(layout.lastPersonRow(), grid.lastRow());
+    }
+
     /**
-     * Row 2 always belongs to the block. After it: contract rows and rows with an empty name cell (more marks).
-     * The next name, the signature line or an empty row ends the block.
+     * Fixed rows per person: exactly those. Else (MediFox) row 2 always belongs to the block. After it: contract
+     * rows and rows with an empty name cell (more marks). The next name, the signature line or an empty row ends it.
      */
     private int blockEnd(int start) {
-        int end = Math.min(start + 1, grid.lastRow());
-        for (int r = start + 2; r <= grid.lastRow(); r++) {
+        if (layout.rowsPerPerson() != null) {
+            return Math.max(start, Math.min(start + layout.rowsPerPerson() - 1, lastRow()));
+        }
+        int end = Math.min(start + 1, lastRow());
+        for (int r = start + 2; r <= lastRow(); r++) {
             String name = grid.text(r, layout.nameColumn());
             boolean contractRow = CONTRACT_HINT.matcher(name).find();
             boolean moreMarks = name.isEmpty() && grid.hasAnyValue(r);
@@ -184,6 +208,7 @@ final class GridReader {
             List<String> tokens = new ArrayList<>(Arrays.asList(grid.text(start, column).split("\\s+")));
             tokens.removeIf(String::isEmpty);
             String code = tokens.isEmpty() ? null : tokens.removeFirst();
+            String colour = code == null ? colour(start, column) : null;
             List<String> marks = new ArrayList<>(tokens);
             for (int r = start + 1; r <= end; r++) {
                 for (String mark : grid.text(r, column).split("\\s+")) {
@@ -192,9 +217,42 @@ final class GridReader {
                     }
                 }
             }
-            days.add(new Day(month.atDay(day), code, marks, SheetGrid.ref(start, column)));
+            days.add(new Day(month.atDay(day), code, marks, SheetGrid.ref(start, column), colour));
         });
         return new Person(name, title, contractText, contract, soll, saldoVm, ist, saldo, days, start + 1);
+    }
+
+    /** The fill of an empty code cell, unless it is the colour of the name cell or the day's header cells. */
+    private String colour(int row, int column) {
+        String fill = grid.cell(row, column).fill();
+        if (fill == null || fill.equals(grid.cell(row, layout.nameColumn()).fill())
+                || fill.equals(grid.cell(layout.dayHeaderRow(), column).fill())
+                || layout.weekdayRow() != null && fill.equals(grid.cell(layout.weekdayRow(), column).fill())) {
+            return null;
+        }
+        return fill;
+    }
+
+    /**
+     * A colour that more than half of the people have on a day colours the column (e.g. weekends): no meaning.
+     * Needs at least 3 people (with 1 or 2 every colour would be "the column's").
+     */
+    private static List<Person> withoutColumnColours(List<Person> people) {
+        Map<LocalDate, Map<String, Integer>> counts = new java.util.HashMap<>();
+        for (Person p : people) {
+            for (Day d : p.days()) {
+                if (d.colour() != null) {
+                    counts.computeIfAbsent(d.date(), x -> new java.util.HashMap<>()).merge(d.colour(), 1, Integer::sum);
+                }
+            }
+        }
+        if (counts.isEmpty() || people.size() < 3) {
+            return people;
+        }
+        return people.stream().map(p -> new Person(p.name(), p.title(), p.contractText(), p.contract(), p.soll(),
+                p.saldoVm(), p.ist(), p.saldo(), p.days().stream().map(d -> d.colour() != null
+                        && counts.get(d.date()).get(d.colour()) * 2 > people.size()
+                        ? new Day(d.date(), d.code(), d.marks(), d.cell()) : d).toList(), p.row())).toList();
     }
 
     /** The field's text, or null if the layout has no such field, the block is too short or the cell is empty. */
@@ -206,7 +264,10 @@ final class GridReader {
         return text.isEmpty() ? null : text;
     }
 
-    /** The contract text: at its row, or (row not fixed) the last row from the third on that looks like one. */
+    /**
+     * The contract text: at its row, or (row not fixed) the last row of the block that looks like one
+     * (MediFox blocks: from the third row on).
+     */
     private String contractText(int start, int end) {
         Layout.Field field = layout.contract();
         if (field == null) {
@@ -216,7 +277,7 @@ final class GridReader {
             return textAt(field, start, end);
         }
         String found = null;
-        for (int r = start + 2; r <= end; r++) {
+        for (int r = layout.rowsPerPerson() == null ? start + 2 : start; r <= end; r++) {
             if (CONTRACT_HINT.matcher(grid.text(r, field.column())).find()) {
                 found = grid.text(r, field.column());
             }

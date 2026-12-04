@@ -38,6 +38,19 @@ public final class MediFoxPlanReader {
 
     private final LayoutDetector detector = new LayoutDetector();
 
+    /**
+     * What was read, with how: the layout used (null if none was found) and the sheet read (null if the file is
+     * no readable Excel), so the PDL can be shown the sheet and correct the layout.
+     *
+     * @param savedIndex index of the saved layout that was used, or -1 (found by the app, shown by the PDL, none)
+     */
+    record Reading(ImportedMonth month, Layout layout, SheetGrid grid, List<String> sheetNames, int savedIndex) {
+
+        Reading(ImportedMonth month, Layout layout, SheetGrid grid, List<String> sheetNames) {
+            this(month, layout, grid, sheetNames, -1);
+        }
+    }
+
     /** Reads the file. Never throws for content problems: they are in {@link ImportedMonth#problems()}. */
     public ImportedMonth read(InputStream in) {
         return read(in, null);
@@ -48,17 +61,86 @@ public final class MediFoxPlanReader {
      * A month in the file always wins.
      */
     public ImportedMonth read(InputStream in, YearMonth monthIfMissing) {
-        // as before step A: anything that fails while reading means the file cannot be read
+        return read(in, monthIfMissing, null).month();
+    }
+
+    /**
+     * Same, with the layout the PDL showed ({@link LayoutDto}, already checked with {@link LayoutDto#problems()});
+     * null = the app finds it.
+     */
+    Reading read(InputStream in, YearMonth monthIfMissing, LayoutDto shown) {
+        return read(in, monthIfMissing, shown, List.of());
+    }
+
+    /**
+     * Same, and when the app cannot read the file itself (and the PDL showed no layout), the saved layouts are tried
+     * in the given order (step C); the first that reads the file without errors is used. A saved layout whose sheet
+     * the file does not have is tried on the sheet the app picks (sheet names often carry the month). If none
+     * fits, the result is the app's own failed attempt. The month is asked first: without one nothing is tried.
+     *
+     * @param saved layouts the PDL showed for earlier files, all valid ({@link LayoutDto#problems()} empty)
+     */
+    Reading read(InputStream in, YearMonth monthIfMissing, LayoutDto shown, List<LayoutDto> saved) {
+        List<SheetGrid> sheets;
+        // as before step A: anything that fails while opening means the file cannot be read
         try (Workbook workbook = WorkbookFactory.create(in)) {
-            List<SheetGrid> sheets = SheetGrid.of(workbook);
-            LayoutDetector.Detection detection = detector.detect(sheets, monthIfMissing);
-            if (detection.layout() == null) {
-                return failed(detection.error());
-            }
-            return new GridReader(detection.grid(), detection.layout()).read();
+            sheets = SheetGrid.of(workbook);
         } catch (IOException | RuntimeException notExcel) {
-            return failed("Die Datei ist keine lesbare Excel-Datei (.xlsx)");
+            return new Reading(failed("Die Datei ist keine lesbare Excel-Datei (.xlsx)"), null, null, List.of());
         }
+        if (sheets.isEmpty()) {
+            return new Reading(failed("Die Datei hat kein Tabellenblatt"), null, null, List.of());
+        }
+        List<String> names = sheets.stream().map(SheetGrid::name).toList();
+        if (shown == null) {
+            LayoutDetector.Detection detection = detector.detect(sheets, monthIfMissing);
+            Reading own = detection.layout() == null
+                    ? new Reading(failed(detection.error()), null, detection.grid(), names)
+                    : new Reading(new GridReader(detection.grid(), detection.layout()).read(), detection.layout(),
+                            detection.grid(), names);
+            if (!own.month().hasErrors() || MONTH_NOT_FOUND.equals(detection.error())) {
+                return own;
+            }
+            for (int i = 0; i < saved.size(); i++) {
+                Reading reading = withSaved(sheets, names, saved.get(i), monthIfMissing, i);
+                if (reading != null) {
+                    return reading;
+                }
+            }
+            return own;
+        }
+        SheetGrid grid = shown.sheet() == null ? LayoutDetector.defaultSheet(sheets)
+                : sheets.stream().filter(sheet -> sheet.name().equals(shown.sheet())).findFirst().orElse(null);
+        if (grid == null) {
+            return new Reading(failed("Tabellenblatt „%s“ gibt es in der Datei nicht".formatted(shown.sheet())), null,
+                    LayoutDetector.defaultSheet(sheets), names);
+        }
+        YearMonth month = LayoutDetector.findMonth(grid);
+        if (month == null) {
+            month = monthIfMissing;
+        }
+        if (month == null) {
+            return new Reading(failed(MONTH_NOT_FOUND), null, grid, names);
+        }
+        Layout layout = shown.toLayout(grid.name(), month);
+        return new Reading(new GridReader(grid, layout).read(), layout, grid, names);
+    }
+
+    /** The file read with a saved layout, or null if it does not fit (no month, or any error). */
+    private static Reading withSaved(List<SheetGrid> sheets, List<String> names, LayoutDto saved,
+                                     YearMonth monthIfMissing, int index) {
+        SheetGrid grid = sheets.stream().filter(sheet -> sheet.name().equals(saved.sheet())).findFirst()
+                .orElse(LayoutDetector.defaultSheet(sheets));
+        YearMonth month = LayoutDetector.findMonth(grid);
+        if (month == null) {
+            month = monthIfMissing;
+        }
+        if (month == null) {
+            return null;
+        }
+        Layout layout = saved.toLayout(grid.name(), month);
+        ImportedMonth read = new GridReader(grid, layout).read();
+        return read.hasErrors() || read.people().isEmpty() ? null : new Reading(read, layout, grid, names, index);
     }
 
     private static ImportedMonth failed(String message) {

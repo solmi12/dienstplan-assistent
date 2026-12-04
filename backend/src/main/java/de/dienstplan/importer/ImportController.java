@@ -18,7 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import de.dienstplan.web.FieldProblemException;
 
-/** Excel import of a MediFox plan. Only the PDL imports. */
+/** Excel import of a plan (MediFox, or any layout the PDL shows). Only the PDL imports. */
 @RestController
 @RequestMapping("/api/imports")
 class ImportController {
@@ -36,17 +36,20 @@ class ImportController {
      * A file the reader cannot use still answers 200, with problems and canImport=false.
      *
      * @param file  the .xlsx (multipart field "file")
-     * @param month optional, e.g. 2026-12: the PDL's answer when the file names no month
+     * @param month  optional, e.g. 2026-12: the PDL's answer when the file names no month
+     * @param layout optional part "layout", JSON (application/json): {@link LayoutDto}, where everything is
+     *               (the PDL's answer to LAYOUT_MISSING); without it the app finds the layout itself
      */
     @PostMapping(path = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('PDL')")
     ImportPreview preview(@RequestParam("file") MultipartFile file,
-                          @RequestParam(name = "month", required = false) String month) throws IOException {
+                          @RequestParam(name = "month", required = false) String month,
+                          @RequestPart(name = "layout", required = false) LayoutDto layout) throws IOException {
         if (file.isEmpty()) {
             throw new FieldProblemException("file", "Die Datei ist leer");
         }
         try (InputStream in = file.getInputStream()) {
-            return previews.preview(in, month(month));
+            return previews.preview(in, month(month), layout);
         }
     }
 
@@ -55,17 +58,19 @@ class ImportController {
      * 400 = answers missing or invalid (field = question id), 409 = file or data changed since the preview.
      *
      * @param answers part "answers", JSON (application/json): {@link ImportAnswers}
+     * @param layout  optional part "layout": the same layout as for the preview
      */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('PDL')")
     ImportResult importMonth(@RequestParam("file") MultipartFile file,
                              @RequestParam(name = "month", required = false) String month,
-                             @RequestPart("answers") ImportAnswers answers) throws IOException {
+                             @RequestPart("answers") ImportAnswers answers,
+                             @RequestPart(name = "layout", required = false) LayoutDto layout) throws IOException {
         if (file.isEmpty()) {
             throw new FieldProblemException("file", "Die Datei ist leer");
         }
-        return imports.importMonth(file.getBytes(), month(month), answers);
+        return imports.importMonth(file.getBytes(), month(month), answers, layout, file.getOriginalFilename());
     }
 
     private static YearMonth month(String month) {

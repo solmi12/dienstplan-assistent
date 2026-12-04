@@ -123,6 +123,32 @@ Full spec: docs/project-plan.pdf
     (importer.PreferenceLearner, pure; kinds with equal counts are taken together, a tie is never split),
     applied via employees.ShiftPreferenceService.applyLearned; response field preferenceSuggestions.
     Later: legend sheet of the file.
+    Import of any layout: step A = reading split into SheetGrid / Layout + LayoutDetector (MediFox) / GridReader.
+    Step B (backend done 2026-12-03): optional multipart part "layout" (LayoutDto, Excel terms: rows 1-based,
+    columns "C"; sheet, dayHeaderRow, firstDayColumn, weekdayRow?, nameColumn, firstPersonRow, lastPersonRow?
+    (rows between that are no person are skipped), rowsPerPerson? 1-10 (null = MediFox blocks), title/contract/
+    soll/saldoVm/ist/saldo {column, row 1 = name row; contract row null = any row that looks like one}) on
+    preview and import; incomplete = 400 field "layout.x". Preview returns layout (used/found, null if none) and
+    sheet {name, sheetNames, rowCount, rows (first 200 rows x 60 columns as text)}; question LAYOUT_MISSING (id
+    "layout") when the file is an Excel but reading failed; import without it = 400 field "layout". Days in the
+    header may be "1", "1." or a date.
+    Step C (backend done 2026-12-03): V18 import_layout (name, layout jsonb = normalized LayoutDto, last_used_at,
+    unique per home+layout, RLS). A successful import with part "layout" saves it (default name "Aufbau aus
+    <file>", else "Aufbau vom dd.MM.yyyy"; same layout = only last_used_at; audit CREATE import_layout). Preview
+    without layout: MediFox detection first; if it fails (not for month missing: month is asked first), saved
+    layouts are tried most recently used first, the first reading the file without errors and with people wins
+    (saved sheet name missing in the file = the default sheet). Preview field savedLayout {id, name}; import
+    result field layout {id, name, created} (null = app read it itself). Managing (rename/delete) later.
+    Step D (backend done 2026-12-03): unreadable cell = FREI by default + question. SheetGrid reads the solid fill
+    ("RRGGBB", white = none). A day cell without text keeps its colour (Day/DayDto.colour) unless it is decoration:
+    same as the person's name cell, the day header/weekday cell, or >half of the people that day (only with >= 3
+    people). Question UNKNOWN_COLOUR per colour (id "colour:FFC000", code = colour, cells): SKIP (frei, dialog
+    default) or USE_CODE {code}. UNKNOWN_CODE gets USE_CODE too ("Urlaub" -> UR); DEFINE/SKIP stay. USE_CODE =
+    a code usable in the month, else 400 field "<id>.code". Import: a colour cell given a code is skipped on days
+    outside Aktiv ab/bis and never overrides a MANUAL app entry (kept, no conflict question); skipped cells list
+    code "#RRGGBB". Coordinator choices (user may change): one question per colour, decoration rules above.
+    Next: E frontend mapping dialog (frontend session: layout, savedLayout, UNKNOWN_COLOUR, USE_CODE), then many
+    real-looking test files.
   - replacement (M4): POST /api/replacements {absentEmployeeId, dates} (PDL) -> per day the absent person's shift
     (or note), ranked candidates (rank, penalty, newSaldo, fillsStaffing, lastResort, reasons OK/MINUS/ASK) and
     excluded people with reasons. Pure ReplacementFinder runs the real RuleChecker on the saved month (latest

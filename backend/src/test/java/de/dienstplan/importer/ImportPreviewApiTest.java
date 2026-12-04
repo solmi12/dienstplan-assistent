@@ -159,9 +159,9 @@ class ImportPreviewApiTest {
                 .andExpect(jsonPath("$.questions[?(@.id=='code:F9')].type").value("UNKNOWN_CODE"))
                 .andExpect(jsonPath("$.questions[?(@.id=='code:F9')].cells[*]", contains("D6", "F6")))
                 .andExpect(jsonPath("$.questions[?(@.id=='code:F9')].text").value(
-                        "Dienstcode „F9“ ist unbekannt (2×, z. B. Zelle D6). Zeiten, bezahlte Stunden und Art eintragen oder die Zellen überspringen?"))
+                        "„F9“ ist kein bekannter Dienstcode (2×, z. B. Zelle D6). Die Zellen bleiben frei – oder einen vorhandenen Dienstcode wählen oder den Code neu anlegen?"))
                 .andExpect(jsonPath("$.questions[?(@.id=='code:ALT')].text").value(
-                        "Dienstcode „ALT“ ist in der Legende nicht mehr aktiv (1×, Zelle E6). Zeiten, bezahlte Stunden und Art eintragen oder die Zellen überspringen?"))
+                        "Dienstcode „ALT“ ist in der Legende nicht mehr aktiv (1×, Zelle E6). Die Zellen bleiben frei – oder einen vorhandenen Dienstcode wählen oder den Code neu anlegen?"))
                 .andExpect(jsonPath("$.questions[?(@.id=='mark:XB')].type").value("UNKNOWN_MARK"))
                 .andExpect(jsonPath("$.questions[?(@.id=='mark:NB')].type").value("INACTIVE_STATION"));
     }
@@ -213,6 +213,169 @@ class ImportPreviewApiTest {
                 .andExpect(jsonPath("$.month").value("2027-02"))
                 .andExpect(jsonPath("$.canImport").value(true))
                 .andExpect(jsonPath("$.people[0].match").value("KNOWN"));
+    }
+
+    // ---- layout shown by the PDL (import of any layout, step B) ----
+
+    /** The PDL's answer for {@link #oneRowPlan()}: names in B, days from D in row 3, one row each, Excel rows 4-5. */
+    static final String ONE_ROW_LAYOUT = """
+            {"dayHeaderRow": 3, "firstDayColumn": "D", "nameColumn": "B", "firstPersonRow": 4, "lastPersonRow": 5,
+             "rowsPerPerson": 1, "contract": {"column": "C", "row": 1}}""";
+
+    /**
+     * Not the MediFox print: sheet "Plan", one row per person (Nr | Name | Vertrag | days), the days as dates
+     * (01.02., 02.02., …) in row 3, a sum row below the people. Anna (known, same contract): F6 on 01.02., X on
+     * 02.02.; Erika (new, no contract): F6 on 03.02.
+     */
+    static byte[] oneRowPlan() {
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = wb.createSheet("Plan");
+            sheet.createRow(0).createCell(0).setCellValue("Dienstplan Februar 2027");
+            Row header = sheet.createRow(2);
+            header.createCell(0).setCellValue("Nr");
+            header.createCell(1).setCellValue("Name");
+            header.createCell(2).setCellValue("Vertrag");
+            org.apache.poi.ss.usermodel.CellStyle dates = wb.createCellStyle();
+            dates.setDataFormat(wb.getCreationHelper().createDataFormat().getFormat("dd.mm."));
+            for (int d = 1; d <= 28; d++) {
+                org.apache.poi.ss.usermodel.Cell cell = header.createCell(2 + d);
+                cell.setCellValue(java.time.LocalDate.of(2027, 2, d));
+                cell.setCellStyle(dates);
+            }
+            Row anna = sheet.createRow(3);
+            anna.createCell(0).setCellValue(1);
+            anna.createCell(1).setCellValue("Müller, Anna");
+            anna.createCell(2).setCellValue("38,50 Std./Woche");
+            anna.createCell(3).setCellValue("F6");
+            anna.createCell(4).setCellValue("X");
+            Row erika = sheet.createRow(4);
+            erika.createCell(0).setCellValue(2);
+            erika.createCell(1).setCellValue("Erfunden, Erika");
+            erika.createCell(5).setCellValue("F6");
+            Row sum = sheet.createRow(5);
+            sum.createCell(1).setCellValue("Summe Früh");
+            sum.createCell(3).setCellValue(1);
+            wb.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void aLayoutTheAppDoesNotKnowIsAQuestionWithTheSheetShown() throws Exception {
+        preview(PDL_A, oneRowPlan())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canImport").value(false))
+                .andExpect(jsonPath("$.problems[0].message").value("Kopfzeile mit den Tagen 1, 2, 3, … nicht gefunden"))
+                .andExpect(jsonPath("$.questions[*].type", contains("LAYOUT_MISSING")))
+                .andExpect(jsonPath("$.questions[0].id").value("layout"))
+                .andExpect(jsonPath("$.layout").doesNotExist())
+                .andExpect(jsonPath("$.sheet.name").value("Plan"))
+                .andExpect(jsonPath("$.sheet.sheetNames", contains("Plan")))
+                .andExpect(jsonPath("$.sheet.rowCount").value(6))
+                .andExpect(jsonPath("$.sheet.rows", hasSize(6)))
+                .andExpect(jsonPath("$.sheet.rows[1]", hasSize(0)))
+                .andExpect(jsonPath("$.sheet.rows[2][3]").value("01.02."))
+                .andExpect(jsonPath("$.sheet.rows[3]", contains("1", "Müller, Anna", "38,50 Std./Woche", "F6", "X")));
+    }
+
+    @Test
+    void withTheLayoutShownByThePdlTheFileIsRead() throws Exception {
+        mvc.perform(as(PDL_A, "PDL", multipart("/api/imports/preview").file(xlsx(oneRowPlan())).file(layout(ONE_ROW_LAYOUT))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.month").value("2027-02"))
+                .andExpect(jsonPath("$.canImport").value(true))
+                .andExpect(jsonPath("$.people[*].name", contains("Müller, Anna", "Erfunden, Erika")))
+                .andExpect(jsonPath("$.people[*].match", contains("KNOWN", "NEW")))
+                .andExpect(jsonPath("$.people[0].days[0].code").value("F6"))
+                .andExpect(jsonPath("$.people[0].days[0].cell").value("D4"))
+                .andExpect(jsonPath("$.people[1].row").value(5))
+                .andExpect(jsonPath("$.questions[*].id", containsInAnyOrder("person:5", "contract:5")))
+                .andExpect(jsonPath("$.layout.nameColumn").value("B"))
+                .andExpect(jsonPath("$.layout.rowsPerPerson").value(1))
+                .andExpect(jsonPath("$.layout.contract.column").value("C"))
+                .andExpect(jsonPath("$.sheet.name").value("Plan"));
+    }
+
+    @Test
+    void theMediFoxLayoutFoundByTheAppIsShown() throws Exception {
+        preview(PDL_A, februaryPlan())
+                .andExpect(jsonPath("$.layout.sheet").value("Dienstplan"))
+                .andExpect(jsonPath("$.layout.dayHeaderRow").value(4))
+                .andExpect(jsonPath("$.layout.firstDayColumn").value("C"))
+                .andExpect(jsonPath("$.layout.weekdayRow").value(5))
+                .andExpect(jsonPath("$.layout.nameColumn").value("A"))
+                .andExpect(jsonPath("$.layout.rowsPerPerson").doesNotExist())
+                .andExpect(jsonPath("$.layout.soll.column").value("B"))
+                .andExpect(jsonPath("$.layout.saldoVm.row").value(2))
+                .andExpect(jsonPath("$.sheet.rows[0][0]").value("Gesamtplanung Pflege Februar 2027"));
+    }
+
+    @Test
+    void anIncompleteLayoutIsAReadable400AndAMissingSheetAQuestionAgain() throws Exception {
+        mvc.perform(as(PDL_A, "PDL", multipart("/api/imports/preview").file(xlsx(oneRowPlan()))
+                        .file(layout("{\"firstDayColumn\": \"D\", \"nameColumn\": \"1\", \"firstPersonRow\": 4}"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", contains("layout.dayHeaderRow", "layout.nameColumn")))
+                .andExpect(jsonPath("$.errors[1].message").value("Spalte mit den Namen: „1“ ist keine Spalte (z. B. A, B, AF)"));
+
+        mvc.perform(as(PDL_A, "PDL", multipart("/api/imports/preview").file(xlsx(oneRowPlan()))
+                        .file(layout(ONE_ROW_LAYOUT.replace("{", "{\"sheet\": \"Gibtsnicht\", ")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canImport").value(false))
+                .andExpect(jsonPath("$.problems[0].message").value("Tabellenblatt „Gibtsnicht“ gibt es in der Datei nicht"))
+                .andExpect(jsonPath("$.questions[*].type", contains("LAYOUT_MISSING")));
+    }
+
+    // ---- cells with only a colour (step D) ----
+
+    /**
+     * {@link #oneRowPlan()} with orange cells without text: Anna on 05.02. (H4), Erika on 06.02. (I5); the header
+     * of 07.02. and Anna's cell below it are grey (a weekend: decoration, no question).
+     */
+    static byte[] colouredOneRowPlan() {
+        try (XSSFWorkbook wb = new XSSFWorkbook(new java.io.ByteArrayInputStream(oneRowPlan()));
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = wb.getSheet("Plan");
+            fill(wb, sheet.getRow(3).createCell(7), "FFC000");
+            fill(wb, sheet.getRow(4).createCell(8), "FFC000");
+            fill(wb, sheet.getRow(2).getCell(9), "D9D9D9");
+            fill(wb, sheet.getRow(3).createCell(9), "D9D9D9");
+            wb.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void fill(XSSFWorkbook wb, org.apache.poi.ss.usermodel.Cell cell, String rgb) {
+        org.apache.poi.xssf.usermodel.XSSFCellStyle style = wb.createCellStyle();
+        style.cloneStyleFrom(cell.getCellStyle());
+        style.setFillForegroundColor(new org.apache.poi.xssf.usermodel.XSSFColor(java.util.HexFormat.of().parseHex(rgb)));
+        style.setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND);
+        cell.setCellStyle(style);
+    }
+
+    @Test
+    void cellsWithOnlyAColourAreAskedAboutOncePerColour() throws Exception {
+        mvc.perform(as(PDL_A, "PDL", multipart("/api/imports/preview").file(xlsx(colouredOneRowPlan()))
+                        .file(layout(ONE_ROW_LAYOUT))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canImport").value(true))
+                .andExpect(jsonPath("$.questions[?(@.type=='UNKNOWN_COLOUR')].id", contains("colour:FFC000")))
+                .andExpect(jsonPath("$.questions[?(@.id=='colour:FFC000')].code", contains("FFC000")))
+                .andExpect(jsonPath("$.questions[?(@.id=='colour:FFC000')].cells[*]", contains("H4", "I5")))
+                .andExpect(jsonPath("$.questions[?(@.id=='colour:FFC000')].text", contains(
+                        "Zellen nur mit Farbe markiert, ohne Text (Farbe #FFC000, 2×, z. B. Zelle H4). "
+                                + "Sie bleiben frei – oder einen Dienstcode für diese Farbe wählen?")))
+                .andExpect(jsonPath("$.people[0].days[4].colour").value("FFC000"))
+                .andExpect(jsonPath("$.people[0].days[4].code").doesNotExist())
+                .andExpect(jsonPath("$.people[0].days[6].colour").doesNotExist());
+    }
+
+    static MockMultipartFile layout(String json) {
+        return new MockMultipartFile("layout", "", "application/json", json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @Test

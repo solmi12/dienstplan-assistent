@@ -19,7 +19,8 @@ public record ImportAnswers(List<Answer> answers) {
      *
      * @param questionId      id of the question, e.g. "person:14"
      * @param action          see {@link ImportPreview.QuestionType}: REPLACE, CREATE, SKIP, MATCH, ACTIVATE, SET,
-     *                        LATER, TAKE_FILE, KEEP, DEFINE, CREATE_STATION, IGNORE, KEEP_APP, EXTEND_DATES, SKIP_SHIFTS
+     *                        LATER, TAKE_FILE, KEEP, DEFINE, USE_CODE, CREATE_STATION, IGNORE, KEEP_APP, EXTEND_DATES,
+     *                        SKIP_SHIFTS
      * @param group           CREATE: FACHKRAFT, HELFER, AZUBI, VERWALTUNG, SONSTIGE, or null (später)
      * @param homeStationCode CREATE: station code (existing, or created/activated in this import), or null
      * @param employeeId      MATCH: one of the candidates
@@ -32,10 +33,11 @@ public record ImportAnswers(List<Answer> answers) {
      * @param start           DEFINE: "06:15" or empty; end, start2, end2 the same
      * @param blocksDay       DEFINE: "Ganzer Tag – kein Dienst daneben", required
      * @param name            CREATE_STATION: name of the new station
+     * @param code            USE_CODE: an existing code of the legend usable in the month, e.g. "UR"
      */
     public record Answer(String questionId, String action, String group, String homeStationCode, String employeeId,
                          Boolean activate, String contract, String hours, String period, String label,
                          String category, String start, String end, String start2, String end2,
-                         Integer breakMinutes, Boolean countsForCare, Boolean blocksDay, String name) {
+                         Integer breakMinutes, Boolean countsForCare, Boolean blocksDay, String name, String code) {
     }
 }

@@ -31,7 +31,7 @@ final class LayoutDetector {
 
     /** @param monthIfMissing the PDL's answer when the file names no month; a month in the file always wins */
     Detection detect(List<SheetGrid> sheets, YearMonth monthIfMissing) {
-        SheetGrid grid = sheets.stream().filter(s -> s.name().equals(SHEET)).findFirst().orElse(sheets.getFirst());
+        SheetGrid grid = defaultSheet(sheets);
         YearMonth month = findMonth(grid);
         if (month == null) {
             month = monthIfMissing;
@@ -54,7 +54,13 @@ final class LayoutDetector {
         return new Detection(grid, layout, null);
     }
 
-    private static YearMonth findMonth(SheetGrid grid) {
+    /** "Dienstplan", else the first sheet. */
+    static SheetGrid defaultSheet(List<SheetGrid> sheets) {
+        return sheets.stream().filter(s -> s.name().equals(SHEET)).findFirst().orElse(sheets.getFirst());
+    }
+
+    /** "… Dezember 2026" in the first rows, or null. */
+    static YearMonth findMonth(SheetGrid grid) {
         for (int r = 0; r <= Math.min(10, grid.lastRow()); r++) {
             for (SheetGrid.GridCell cell : grid.row(r)) {
                 Matcher m = MONTH_YEAR.matcher(cell.text());

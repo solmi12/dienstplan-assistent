@@ -29,11 +29,13 @@ import de.dienstplan.importer.ImportPreview.PersonPreview;
 import de.dienstplan.importer.ImportPreview.ProblemDto;
 import de.dienstplan.importer.ImportPreview.Question;
 import de.dienstplan.importer.ImportPreview.QuestionType;
+import de.dienstplan.importer.ImportPreview.SheetPreview;
 import de.dienstplan.importer.ImportedMonth.Contract;
 import de.dienstplan.importer.ImportedMonth.Day;
 import de.dienstplan.importer.ImportedMonth.Person;
 import de.dienstplan.importer.NameMatcher.Known;
 import de.dienstplan.tenant.TenantContext;
+import de.dienstplan.web.FieldProblemsException;
 
 /**
  * Reads an uploaded plan and compares it with the current home (plain SQL, row-level security applies).
@@ -48,32 +50,58 @@ class ImportPreviewService {
 
     private final JdbcTemplate jdbc;
     private final MediFoxPlanReader reader = new MediFoxPlanReader();
+    private final ImportLayoutStore layouts;
 
-    ImportPreviewService(JdbcTemplate jdbc) {
+    ImportPreviewService(JdbcTemplate jdbc, ImportLayoutStore layouts) {
         this.jdbc = jdbc;
+        this.layouts = layouts;
     }
 
-    /** @param monthIfMissing the PDL's answer to MONTH_MISSING, else null */
+    /**
+     * @param monthIfMissing the PDL's answer to MONTH_MISSING, else null
+     * @param layout         the PDL's answer to LAYOUT_MISSING (or a correction of the layout the app found), else
+     *                       null; 400 (field "layout.…") if it is incomplete
+     */
     @Transactional(readOnly = true)
-    public ImportPreview preview(InputStream file, YearMonth monthIfMissing) throws IOException {
+    public ImportPreview preview(InputStream file, YearMonth monthIfMissing, LayoutDto layout) throws IOException {
         UUID home = TenantContext.currentHome()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
-        ImportedMonth read = reader.read(file, monthIfMissing);
+        if (layout != null && !layout.problems().isEmpty()) {
+            throw new FieldProblemsException(layout.problems());
+        }
+        List<ImportLayoutStore.Saved> saved = layout == null ? layouts.all(home) : List.of();
+        MediFoxPlanReader.Reading reading = reader.read(file, monthIfMissing, layout,
+                saved.stream().map(ImportLayoutStore.Saved::layout).toList());
+        ImportPreview.SavedLayout savedLayout = reading.savedIndex() < 0 ? null
+                : new ImportPreview.SavedLayout(saved.get(reading.savedIndex()).id(), saved.get(reading.savedIndex()).name());
+        ImportedMonth read = reading.month();
         List<ProblemDto> problems = read.problems().stream()
                 .map(p -> new ProblemDto(p.level().name(), p.cell(), p.message())).toList();
+        LayoutDto usedLayout = reading.layout() == null ? null : LayoutDto.of(reading.layout());
+        SheetPreview sheet = sheetPreview(reading);
+        boolean monthMissing = read.problems().stream()
+                .anyMatch(p -> MediFoxPlanReader.MONTH_NOT_FOUND.equals(p.message()));
+        // the file is an Excel, but the app could not read it as it understood it: the PDL shows where things are
+        boolean layoutMissing = sheet != null && !monthMissing && read.hasErrors();
 
         if (read.month() == null) {
-            boolean monthMissing = read.problems().stream()
-                    .anyMatch(p -> MediFoxPlanReader.MONTH_NOT_FOUND.equals(p.message()));
-            List<Question> questions = monthMissing
-                    ? List.of(question("month", QuestionType.MONTH_MISSING,
-                            "In der Datei steht kein Monat. Welcher Monat ist das?"))
-                    : List.of();
-            return new ImportPreview(null, List.of(), List.of(), questions, problems, false);
+            List<Question> questions = new ArrayList<>();
+            if (monthMissing) {
+                questions.add(question("month", QuestionType.MONTH_MISSING,
+                        "In der Datei steht kein Monat. Welcher Monat ist das?"));
+            }
+            if (layoutMissing) {
+                questions.add(layoutQuestion());
+            }
+            return new ImportPreview(null, List.of(), List.of(), questions, problems, false, usedLayout, sheet,
+                    savedLayout);
         }
 
         YearMonth month = read.month();
         List<Question> questions = new ArrayList<>();
+        if (layoutMissing) {
+            questions.add(layoutQuestion());
+        }
         if (monthImportedBefore(home, month)) {
             questions.add(new Question("month-exists", QuestionType.MONTH_EXISTS,
                     "%s wurde schon importiert. Ersetzen?".formatted(monthName(month)),
@@ -92,7 +120,34 @@ class ImportPreviewService {
         }
         codeQuestions(home, month, read.people(), questions);
 
-        return new ImportPreview(month.toString(), read.holidays(), people, questions, problems, !read.hasErrors());
+        return new ImportPreview(month.toString(), read.holidays(), people, questions, problems, !read.hasErrors(),
+                usedLayout, sheet, savedLayout);
+    }
+
+    private static Question layoutQuestion() {
+        return question("layout", QuestionType.LAYOUT_MISSING,
+                "Der Aufbau der Datei wurde nicht verstanden. Bitte zeigen, wo die Namen, die Tage und die Dienste stehen.");
+    }
+
+    /** The top of the sheet that was read, trailing empty cells left out; null if the file is no Excel. */
+    static SheetPreview sheetPreview(MediFoxPlanReader.Reading reading) {
+        SheetGrid grid = reading.grid();
+        if (grid == null) {
+            return null;
+        }
+        List<List<String>> rows = new ArrayList<>();
+        for (int r = 0; r <= Math.min(grid.lastRow(), SheetPreview.MAX_ROWS - 1); r++) {
+            List<String> row = new ArrayList<>();
+            int width = Math.min(grid.width(r), SheetPreview.MAX_COLUMNS);
+            for (int c = 0; c < width; c++) {
+                row.add(grid.text(r, c));
+            }
+            while (!row.isEmpty() && row.getLast().isEmpty()) {
+                row.removeLast();
+            }
+            rows.add(row);
+        }
+        return new SheetPreview(grid.name(), reading.sheetNames(), grid.lastRow() + 1, rows);
     }
 
     // ---- people ----
@@ -140,7 +195,7 @@ class ImportPreviewService {
                             .formatted(p.name()),
                     p.row(), p.name(), null, null, p.contractText(), null, null, null, null));
         }
-        List<DayDto> days = p.days().stream().map(d -> new DayDto(d.date(), d.code(), d.marks(), d.cell())).toList();
+        List<DayDto> days = p.days().stream().map(d -> new DayDto(d.date(), d.code(), d.marks(), d.cell(), d.colour())).toList();
         return new PersonPreview(p.row(), p.name(), p.title(), p.contractText(), fromFile, p.soll(), p.saldoVm(),
                 p.ist(), p.saldo(), kind, employeeId, days);
     }
@@ -173,12 +228,16 @@ class ImportPreviewService {
                 }, home);
 
         Map<String, List<String>> unknownCodes = new LinkedHashMap<>();
+        Map<String, List<String>> colours = new LinkedHashMap<>();
         Map<String, List<String>> unknownMarks = new LinkedHashMap<>();
         Map<String, List<String>> inactiveStations = new LinkedHashMap<>();
         for (Person person : people) {
             for (Day day : person.days()) {
                 if (day.code() != null && !activeCodes.contains(day.code().toLowerCase(Locale.GERMAN))) {
                     unknownCodes.computeIfAbsent(day.code(), c -> new ArrayList<>()).add(day.cell());
+                }
+                if (day.colour() != null) {
+                    colours.computeIfAbsent(day.colour(), c -> new ArrayList<>()).add(day.cell());
                 }
                 for (String mark : day.marks()) {
                     String m = mark.toLowerCase(Locale.GERMAN);
@@ -192,9 +251,12 @@ class ImportPreviewService {
         }
         unknownCodes.forEach((code, cells) -> questions.add(codeQuestion("code:" + code, QuestionType.UNKNOWN_CODE,
                 (retiredCodes.contains(code.toLowerCase(Locale.GERMAN))
-                        ? "Dienstcode „%s“ ist in der Legende nicht mehr aktiv (%s). Zeiten, bezahlte Stunden und Art eintragen oder die Zellen überspringen?"
-                        : "Dienstcode „%s“ ist unbekannt (%s). Zeiten, bezahlte Stunden und Art eintragen oder die Zellen überspringen?")
+                        ? "Dienstcode „%s“ ist in der Legende nicht mehr aktiv (%s). Die Zellen bleiben frei – oder einen vorhandenen Dienstcode wählen oder den Code neu anlegen?"
+                        : "„%s“ ist kein bekannter Dienstcode (%s). Die Zellen bleiben frei – oder einen vorhandenen Dienstcode wählen oder den Code neu anlegen?")
                         .formatted(code, times(cells)), code, cells)));
+        colours.forEach((colour, cells) -> questions.add(codeQuestion("colour:" + colour, QuestionType.UNKNOWN_COLOUR,
+                "Zellen nur mit Farbe markiert, ohne Text (Farbe #%s, %s). Sie bleiben frei – oder einen Dienstcode für diese Farbe wählen?"
+                        .formatted(colour, times(cells)), colour, cells)));
         unknownMarks.forEach((mark, cells) -> questions.add(codeQuestion("mark:" + mark, QuestionType.UNKNOWN_MARK,
                 "„%s“ ist weder eine Station noch ein Dienstcode (%s). Als neue Station anlegen oder ignorieren?"
                         .formatted(mark, times(cells)), mark, cells)));
