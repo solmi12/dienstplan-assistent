@@ -103,6 +103,10 @@
     </label>
   }
 
+  @if (!preview() && !inQueue() && !result() && !busy()) {
+    <app-import-layouts />
+  }
+
   @if (error() && !result()) {
     <p class="alert rise-in" role="alert">{{ error() }}</p>
   }

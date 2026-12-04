@@ -38,7 +38,12 @@ describe('ImportPage', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => httpMock.verify());
+  afterEach(() => {
+    // the saved layouts list on the upload screen (own spec: import-layouts.spec.ts)
+    for (const r of httpMock.match(`${TEST_SETTINGS.apiUrl}/import-layouts`))
+      if (!r.cancelled) r.flush([]);
+    httpMock.verify();
+  });
 
   function pick(...files: File[]) {
     const input = el().querySelector('input[type=file]') as HTMLInputElement;
@@ -52,6 +57,8 @@ describe('ImportPage', () => {
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     for (const r of httpMock.match(buildingsUrl)) r.flush(TEST_BUILDINGS);
+    // saved layouts list, shown again with the upload box
+    for (const r of httpMock.match(`${TEST_SETTINGS.apiUrl}/import-layouts`)) if (!r.cancelled) r.flush([]);
     // the legend of the month, loaded only for unknown codes and colours ("Vorhandenen Code verwenden")
     for (const r of httpMock.match((q) => q.url === codesUrl)) {
       r.flush([

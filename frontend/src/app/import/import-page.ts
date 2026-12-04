@@ -25,6 +25,7 @@ import {
 } from './import-answers';
 import { ImportPlanTable } from './import-plan-table';
 import { ImportLayoutEditor } from './import-layout-editor';
+import { ImportLayouts } from './import-layouts';
 import { Layout, LayoutDraft, draftFrom, toLayout, validateLayout } from './import-layout';
 import {
   CONFLICT_GROUP,
@@ -64,6 +65,7 @@ import {
     Icon,
     ImportPlanTable,
     ImportLayoutEditor,
+    ImportLayouts,
     ImportQuestionCard,
     ImportResultView,
     ImportQueueView,
