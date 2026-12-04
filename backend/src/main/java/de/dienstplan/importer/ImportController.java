@@ -39,17 +39,20 @@ class ImportController {
      * @param month  optional, e.g. 2026-12: the PDL's answer when the file names no month
      * @param layout optional part "layout", JSON (application/json): {@link LayoutDto}, where everything is
      *               (the PDL's answer to LAYOUT_MISSING); without it the app finds the layout itself
+     * @param sheet  optional: show this sheet in the preview's "sheet" (only without layout; the reading is the
+     *               same), so the PDL can look at another sheet before showing the layout; unknown = 400 "sheet"
      */
     @PostMapping(path = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('PDL')")
     ImportPreview preview(@RequestParam("file") MultipartFile file,
                           @RequestParam(name = "month", required = false) String month,
-                          @RequestPart(name = "layout", required = false) LayoutDto layout) throws IOException {
+                          @RequestPart(name = "layout", required = false) LayoutDto layout,
+                          @RequestParam(name = "sheet", required = false) String sheet) throws IOException {
         if (file.isEmpty()) {
             throw new FieldProblemException("file", "Die Datei ist leer");
         }
         try (InputStream in = file.getInputStream()) {
-            return previews.preview(in, month(month), layout);
+            return previews.preview(in, month(month), layout, sheet);
         }
     }
 

@@ -44,10 +44,20 @@ public final class MediFoxPlanReader {
      *
      * @param savedIndex index of the saved layout that was used, or -1 (found by the app, shown by the PDL, none)
      */
-    record Reading(ImportedMonth month, Layout layout, SheetGrid grid, List<String> sheetNames, int savedIndex) {
+    record Reading(ImportedMonth month, Layout layout, SheetGrid grid, List<SheetGrid> sheets, int savedIndex) {
 
-        Reading(ImportedMonth month, Layout layout, SheetGrid grid, List<String> sheetNames) {
-            this(month, layout, grid, sheetNames, -1);
+        Reading(ImportedMonth month, Layout layout, SheetGrid grid, List<SheetGrid> sheets) {
+            this(month, layout, grid, sheets, -1);
+        }
+
+        /** Every sheet of the file, in order. */
+        List<String> sheetNames() {
+            return sheets.stream().map(SheetGrid::name).toList();
+        }
+
+        /** The sheet with this name, or null. */
+        SheetGrid sheet(String name) {
+            return sheets.stream().filter(sheet -> sheet.name().equals(name)).findFirst().orElse(null);
         }
     }
 
@@ -91,18 +101,17 @@ public final class MediFoxPlanReader {
         if (sheets.isEmpty()) {
             return new Reading(failed("Die Datei hat kein Tabellenblatt"), null, null, List.of());
         }
-        List<String> names = sheets.stream().map(SheetGrid::name).toList();
         if (shown == null) {
             LayoutDetector.Detection detection = detector.detect(sheets, monthIfMissing);
             Reading own = detection.layout() == null
-                    ? new Reading(failed(detection.error()), null, detection.grid(), names)
+                    ? new Reading(failed(detection.error()), null, detection.grid(), sheets)
                     : new Reading(new GridReader(detection.grid(), detection.layout()).read(), detection.layout(),
-                            detection.grid(), names);
+                            detection.grid(), sheets);
             if (!own.month().hasErrors() || MONTH_NOT_FOUND.equals(detection.error())) {
                 return own;
             }
             for (int i = 0; i < saved.size(); i++) {
-                Reading reading = withSaved(sheets, names, saved.get(i), monthIfMissing, i);
+                Reading reading = withSaved(sheets, saved.get(i), monthIfMissing, i);
                 if (reading != null) {
                     return reading;
                 }
@@ -113,21 +122,21 @@ public final class MediFoxPlanReader {
                 : sheets.stream().filter(sheet -> sheet.name().equals(shown.sheet())).findFirst().orElse(null);
         if (grid == null) {
             return new Reading(failed("Tabellenblatt „%s“ gibt es in der Datei nicht".formatted(shown.sheet())), null,
-                    LayoutDetector.defaultSheet(sheets), names);
+                    LayoutDetector.defaultSheet(sheets), sheets);
         }
         YearMonth month = LayoutDetector.findMonth(grid);
         if (month == null) {
             month = monthIfMissing;
         }
         if (month == null) {
-            return new Reading(failed(MONTH_NOT_FOUND), null, grid, names);
+            return new Reading(failed(MONTH_NOT_FOUND), null, grid, sheets);
         }
         Layout layout = shown.toLayout(grid.name(), month);
-        return new Reading(new GridReader(grid, layout).read(), layout, grid, names);
+        return new Reading(new GridReader(grid, layout).read(), layout, grid, sheets);
     }
 
     /** The file read with a saved layout, or null if it does not fit (no month, or any error). */
-    private static Reading withSaved(List<SheetGrid> sheets, List<String> names, LayoutDto saved,
+    private static Reading withSaved(List<SheetGrid> sheets, LayoutDto saved,
                                      YearMonth monthIfMissing, int index) {
         SheetGrid grid = sheets.stream().filter(sheet -> sheet.name().equals(saved.sheet())).findFirst()
                 .orElse(LayoutDetector.defaultSheet(sheets));
@@ -140,7 +149,7 @@ public final class MediFoxPlanReader {
         }
         Layout layout = saved.toLayout(grid.name(), month);
         ImportedMonth read = new GridReader(grid, layout).read();
-        return read.hasErrors() || read.people().isEmpty() ? null : new Reading(read, layout, grid, names, index);
+        return read.hasErrors() || read.people().isEmpty() ? null : new Reading(read, layout, grid, sheets, index);
     }
 
     private static ImportedMonth failed(String message) {

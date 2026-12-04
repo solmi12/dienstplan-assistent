@@ -147,8 +147,16 @@ Full spec: docs/project-plan.pdf
     a code usable in the month, else 400 field "<id>.code". Import: a colour cell given a code is skipped on days
     outside Aktiv ab/bis and never overrides a MANUAL app entry (kept, no conflict question); skipped cells list
     code "#RRGGBB". Coordinator choices (user may change): one question per colour, decoration rules above.
-    Next: E frontend mapping dialog (frontend session: layout, savedLayout, UNKNOWN_COLOUR, USE_CODE), then many
-    real-looking test files.
+    Step E (done 2026-12-04): frontend "Aufbau der Datei" dialog on the import page: sheet grid (Excel row numbers/
+    column letters), click steps (Tag 1, Name der ersten / zweiten Person = rows per person, Wochentag, values) or
+    typed fields, "Mit diesem Aufbau lesen" (preview with part layout, sent again with the import), "Aufbau
+    anpassen" for a layout the app found, saved layout named in summary and result; UNKNOWN_COLOUR card (swatch,
+    "Frei lassen" preselected, "Als Code eintragen"), UNKNOWN_CODE gets "Vorhandenen Code verwenden" and also starts
+    on "Frei lassen"; colour-only cells tinted in the plan table; multi-file queue keeps files that need a layout.
+    Backend: preview ?sheet=Name (only without layout) shows another sheet's rows; unknown = 400 field "sheet".
+    Known gap: rowsPerPerson empty (MediFox blocks) on a one-row-per-person file swallows the next person without a
+    warning; the dialog's "Name der zweiten Person" step sets rowsPerPerson to avoid it.
+    Next: many real-looking test files; managing saved layouts (rename/delete).
   - replacement (M4): POST /api/replacements {absentEmployeeId, dates} (PDL) -> per day the absent person's shift
     (or note), ranked candidates (rank, penalty, newSaldo, fillsStaffing, lastResort, reasons OK/MINUS/ASK) and
     excluded people with reasons. Pure ReplacementFinder runs the real RuleChecker on the saved month (latest

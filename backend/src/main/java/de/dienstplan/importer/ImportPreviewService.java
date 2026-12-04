@@ -35,6 +35,7 @@ import de.dienstplan.importer.ImportedMonth.Day;
 import de.dienstplan.importer.ImportedMonth.Person;
 import de.dienstplan.importer.NameMatcher.Known;
 import de.dienstplan.tenant.TenantContext;
+import de.dienstplan.web.FieldProblemException;
 import de.dienstplan.web.FieldProblemsException;
 
 /**
@@ -62,8 +63,18 @@ class ImportPreviewService {
      * @param layout         the PDL's answer to LAYOUT_MISSING (or a correction of the layout the app found), else
      *                       null; 400 (field "layout.…") if it is incomplete
      */
-    @Transactional(readOnly = true)
     public ImportPreview preview(InputStream file, YearMonth monthIfMissing, LayoutDto layout) throws IOException {
+        return preview(file, monthIfMissing, layout, null);
+    }
+
+    /**
+     * Same, and the preview's sheet shows {@code showSheet} (the PDL looks at another sheet before showing the
+     * layout; the reading itself is not changed). Ignored with a layout (its sheet is shown) and when the file has
+     * no such sheet (400 field "sheet").
+     */
+    @Transactional(readOnly = true)
+    public ImportPreview preview(InputStream file, YearMonth monthIfMissing, LayoutDto layout, String showSheet)
+            throws IOException {
         UUID home = TenantContext.currentHome()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
         if (layout != null && !layout.problems().isEmpty()) {
@@ -78,7 +89,15 @@ class ImportPreviewService {
         List<ProblemDto> problems = read.problems().stream()
                 .map(p -> new ProblemDto(p.level().name(), p.cell(), p.message())).toList();
         LayoutDto usedLayout = reading.layout() == null ? null : LayoutDto.of(reading.layout());
-        SheetPreview sheet = sheetPreview(reading);
+        SheetGrid shown = reading.grid();
+        if (layout == null && showSheet != null && !showSheet.isBlank() && reading.grid() != null) {
+            shown = reading.sheet(showSheet.strip());
+            if (shown == null) {
+                throw new FieldProblemException("sheet",
+                        "Tabellenblatt „%s“ gibt es in der Datei nicht".formatted(showSheet.strip()));
+            }
+        }
+        SheetPreview sheet = sheetPreview(shown, reading.sheetNames());
         boolean monthMissing = read.problems().stream()
                 .anyMatch(p -> MediFoxPlanReader.MONTH_NOT_FOUND.equals(p.message()));
         // the file is an Excel, but the app could not read it as it understood it: the PDL shows where things are
@@ -130,8 +149,7 @@ class ImportPreviewService {
     }
 
     /** The top of the sheet that was read, trailing empty cells left out; null if the file is no Excel. */
-    static SheetPreview sheetPreview(MediFoxPlanReader.Reading reading) {
-        SheetGrid grid = reading.grid();
+    static SheetPreview sheetPreview(SheetGrid grid, List<String> sheetNames) {
         if (grid == null) {
             return null;
         }
@@ -147,7 +165,7 @@ class ImportPreviewService {
             }
             rows.add(row);
         }
-        return new SheetPreview(grid.name(), reading.sheetNames(), grid.lastRow() + 1, rows);
+        return new SheetPreview(grid.name(), sheetNames, grid.lastRow() + 1, rows);
     }
 
     // ---- people ----

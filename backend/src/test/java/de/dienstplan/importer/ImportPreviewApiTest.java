@@ -281,6 +281,28 @@ class ImportPreviewApiTest {
     }
 
     @Test
+    void anotherSheetCanBeShownBeforeTheLayoutIsShown() throws Exception {
+        byte[] file;
+        try (XSSFWorkbook wb = new XSSFWorkbook(new java.io.ByteArrayInputStream(oneRowPlan()));
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            wb.createSheet("Legende").createRow(0).createCell(0).setCellValue("F6 Frühdienst");
+            wb.write(out);
+            file = out.toByteArray();
+        }
+        mvc.perform(as(PDL_A, "PDL", multipart("/api/imports/preview").file(xlsx(file)).param("sheet", "Legende")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.questions[*].type", contains("LAYOUT_MISSING")))
+                .andExpect(jsonPath("$.sheet.name").value("Legende"))
+                .andExpect(jsonPath("$.sheet.sheetNames", contains("Plan", "Legende")))
+                .andExpect(jsonPath("$.sheet.rows[0][0]").value("F6 Frühdienst"));
+
+        mvc.perform(as(PDL_A, "PDL", multipart("/api/imports/preview").file(xlsx(file)).param("sheet", "Gibtsnicht")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("sheet"))
+                .andExpect(jsonPath("$.errors[0].message").value("Tabellenblatt „Gibtsnicht“ gibt es in der Datei nicht"));
+    }
+
+    @Test
     void withTheLayoutShownByThePdlTheFileIsRead() throws Exception {
         mvc.perform(as(PDL_A, "PDL", multipart("/api/imports/preview").file(xlsx(oneRowPlan())).file(layout(ONE_ROW_LAYOUT))))
                 .andExpect(status().isOk())
