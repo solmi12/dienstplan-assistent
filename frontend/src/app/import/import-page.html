@@ -5,6 +5,7 @@
       [draft]="drafts()[q.id]"
       [errors]="shownErrors()"
       [stations]="stations()"
+      [codes]="codeOptions()"
       [person]="personOf(q)"
       (draftChange)="onDraft(q, $event)"
     >
@@ -134,7 +135,24 @@
           <dd>{{ p.questions.length }}</dd>
         </div>
       </dl>
-      @if (p.canImport) {
+      @if (p.savedLayout; as saved) {
+        <p class="note">
+          Gelesen mit dem gespeicherten Aufbau <strong>„{{ saved.name }}“</strong>.
+        </p>
+      }
+      @if (p.sheet && !showLayout() && !layoutMissing()) {
+        <p class="note">
+          Stimmt etwas nicht (Namen, Tage, Vertrag)?
+          <button type="button" class="btn ghost" [disabled]="busy()" (click)="openLayout()">
+            Aufbau anpassen
+          </button>
+        </p>
+      }
+      @if (layoutMissing()) {
+        <p class="verdict bad">
+          Die App hat den Aufbau der Datei nicht verstanden. Bitte unten zeigen, wo was steht.
+        </p>
+      } @else if (p.canImport) {
         <p class="verdict ok">
           Die Datei kann importiert werden, sobald alle Fragen beantwortet sind.
         </p>
@@ -144,6 +162,21 @@
         </p>
       }
     </section>
+
+    @if (showLayout()) {
+      <app-import-layout-editor
+        class="rise-in"
+        [sheet]="p.sheet!"
+        [draft]="layoutDraft()!"
+        [errors]="layoutErrors()"
+        [busy]="busy()"
+        [canClose]="!layoutMissing()"
+        (draftChange)="onLayoutDraft($event)"
+        (apply)="applyLayout()"
+        (sheetChange)="showSheet($event)"
+        (closed)="layoutOpen.set(false)"
+      />
+    }
 
     @if (errors().length || warnings().length) {
       <section class="block rise-in">

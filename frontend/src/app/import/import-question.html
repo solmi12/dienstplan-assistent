@@ -32,6 +32,12 @@
       In der App: <strong>{{ cd }}</strong>
     </p>
   }
+  @if (swatch(); as colour) {
+    <p class="q-detail">
+      Farbe: <span class="swatch" [style.background-color]="colour"></span>
+      <span class="cell">{{ colour }}</span>
+    </p>
+  }
   @if (q.cells?.length) {
     <p class="q-detail">
       {{ q.cells!.length === 1 ? 'Zelle' : 'Zellen' }}:
@@ -305,6 +311,24 @@
         Wer den Code arbeiten darf und auf welcher Station, legen Sie danach unter Schichtcodes
         fest.
       </p>
+    }
+    @case ('USE_CODE') {
+      <div class="fields">
+        <label class="field wide">
+          {{ q.type === 'UNKNOWN_COLOUR' ? 'Code für diese Farbe' : 'Code für „' + q.code + '“' }}
+          <select (change)="setUseCode($event)" [attr.aria-invalid]="!!errorOf('code')">
+            <option value="" [selected]="!d.useCode">– bitte wählen –</option>
+            @for (c of codes(); track c.code) {
+              <option [value]="c.code" [selected]="d.useCode === c.code">{{ c.label }}</option>
+            }
+          </select>
+          @if (errorOf('code'); as e) {
+            <span class="error">{{ e }}</span>
+          } @else {
+            <span class="hint">Die Zellen bekommen diesen Code, z. B. Urlaub → UR.</span>
+          }
+        </label>
+      </div>
     }
     @case ('CREATE_STATION') {
       <div class="fields">

@@ -45,7 +45,12 @@ export class ImportPlanTable {
         cells: new Map(
           p.days.map((d): [string, GridCell] => [
             d.date,
-            { code: d.code, marks: d.marks, flag: this.flagged().get(d.cell) },
+            {
+              code: d.code,
+              marks: d.marks,
+              flag: this.flagged().get(d.cell),
+              colour: d.colour ?? null,
+            },
           ]),
         ),
         extra: [hours(p.soll), hours(p.saldoVm), hours(p.ist), hours(p.saldo)],

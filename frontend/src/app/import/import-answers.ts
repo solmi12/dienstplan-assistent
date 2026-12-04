@@ -5,7 +5,13 @@ import { defaultBlocksDay } from '../shiftcodes/shift-code';
 import { PreferenceSuggestion } from '../canonly/can-only';
 import { RuleCheckResult } from '../rulecheck/violations';
 import { validateStation } from '../stations/station-api';
-import { ImportPreview, ImportQuestion, PersonPreview, QuestionType } from './import-preview';
+import {
+  OWN_INPUT,
+  ImportPreview,
+  ImportQuestion,
+  PersonPreview,
+  QuestionType,
+} from './import-preview';
 
 /** What the PDL can answer to a question (POST /api/imports). */
 export type Action =
@@ -19,6 +25,7 @@ export type Action =
   | 'TAKE_FILE'
   | 'KEEP'
   | 'DEFINE'
+  | 'USE_CODE'
   | 'CREATE_STATION'
   | 'IGNORE'
   | 'KEEP_APP'
@@ -30,9 +37,13 @@ export interface ActionOption {
   label: string;
 }
 
-/** The choices per question type, in the order they are shown. MONTH_MISSING is answered with "month". */
+/**
+ * The choices per question type, in the order they are shown. MONTH_MISSING is answered with "month",
+ * LAYOUT_MISSING with the layout form.
+ */
 export const ACTIONS: Record<QuestionType, ActionOption[]> = {
   MONTH_MISSING: [],
+  LAYOUT_MISSING: [],
   MONTH_EXISTS: [{ action: 'REPLACE', label: 'Vorhandenen Plan ersetzen' }],
   NEW_PERSON: [
     { action: 'CREATE', label: 'Anlegen' },
@@ -52,8 +63,13 @@ export const ACTIONS: Record<QuestionType, ActionOption[]> = {
     { action: 'KEEP', label: 'Bisherigen behalten' },
   ],
   UNKNOWN_CODE: [
-    { action: 'DEFINE', label: 'Code anlegen' },
-    { action: 'SKIP', label: 'Diese Zellen auslassen' },
+    { action: 'SKIP', label: 'Frei lassen' },
+    { action: 'USE_CODE', label: 'Vorhandenen Code verwenden' },
+    { action: 'DEFINE', label: 'Neuen Code anlegen' },
+  ],
+  UNKNOWN_COLOUR: [
+    { action: 'SKIP', label: 'Frei lassen' },
+    { action: 'USE_CODE', label: 'Als Code eintragen' },
   ],
   UNKNOWN_MARK: [
     { action: 'CREATE_STATION', label: 'Als neue Station anlegen' },
@@ -90,18 +106,21 @@ export interface AnswerDraft {
   code: ShiftCodeFormValue | null;
   /** CREATE_STATION */
   stationName: string;
+  /** USE_CODE: an existing code of the legend, e.g. "UR" */
+  useCode: string;
 }
 
 /** One answer as the backend expects it. */
 export type ImportAnswer = { questionId: string; action: Action } & Record<string, unknown>;
 
 /**
- * Empty draft. Nothing is chosen for the PDL, except the only candidate of a similar person and
- * "Eintrag der App behalten" for a conflict with an app entry (the PDL entered it on purpose).
+ * Empty draft. Nothing is chosen for the PDL, except the only candidate of a similar person,
+ * "Eintrag der App behalten" for a conflict with an app entry (the PDL entered it on purpose), and
+ * "Frei lassen" for an unknown code or colour (user decision 2026-11-30: such cells count as frei).
  */
 export function emptyDraft(q: ImportQuestion): AnswerDraft {
   return {
-    action: q.type === 'ENTRY_CONFLICT' ? 'KEEP_APP' : null,
+    action: DEFAULT_ACTION[q.type] ?? null,
     group: null,
     homeStationCode: null,
     employeeId: q.candidates?.length === 1 ? q.candidates[0].employeeId : null,
@@ -110,8 +129,15 @@ export function emptyDraft(q: ImportQuestion): AnswerDraft {
     period: 'WOCHE',
     code: q.type === 'UNKNOWN_CODE' ? emptyCode(q.code ?? '') : null,
     stationName: '',
+    useCode: '',
   };
 }
+
+const DEFAULT_ACTION: Partial<Record<QuestionType, Action>> = {
+  ENTRY_CONFLICT: 'KEEP_APP',
+  UNKNOWN_CODE: 'SKIP',
+  UNKNOWN_COLOUR: 'SKIP',
+};
 
 function emptyCode(code: string): ShiftCodeFormValue {
   return {
@@ -232,7 +258,7 @@ export function validateAnswers(
 ): AnswerErrors {
   const e: AnswerErrors = {};
   for (const q of preview.questions) {
-    if (q.type === 'MONTH_MISSING' || isHidden(q, drafts)) continue;
+    if (OWN_INPUT.includes(q.type) || isHidden(q, drafts)) continue;
     const d = drafts[q.id];
     if (!d?.action) {
       e[key(q)] =
@@ -266,6 +292,9 @@ export function validateAnswers(
           e[key(q, field)] = message!;
         }
         break;
+      case 'USE_CODE':
+        if (!d.useCode) e[key(q, 'code')] = 'Bitte einen Code wählen';
+        break;
       case 'CREATE_STATION': {
         const name = validateStation({ code: q.code ?? '', name: d.stationName }).name;
         if (name) e[key(q, 'name')] = name;
@@ -282,11 +311,14 @@ export function hoursForBackend(typed: string): string {
   return `${whole}.${part.padEnd(2, '0')}`;
 }
 
-/** One answer per question (MONTH_MISSING is answered by "month"). Call only when validateAnswers is empty. */
+/**
+ * One answer per question (MONTH_MISSING is answered by "month", LAYOUT_MISSING by the layout).
+ * Call only when validateAnswers is empty.
+ */
 export function toAnswers(preview: ImportPreview, drafts: Drafts): ImportAnswer[] {
   const answers: ImportAnswer[] = [];
   for (const q of preview.questions) {
-    if (q.type === 'MONTH_MISSING') continue;
+    if (OWN_INPUT.includes(q.type)) continue;
     const d = drafts[q.id];
     if (isPerEmployee(q) && isHidden(q, drafts)) continue; // not this person's employee
     if (isHidden(q, drafts)) {
@@ -323,6 +355,9 @@ export function toAnswers(preview: ImportPreview, drafts: Drafts): ImportAnswer[
         });
         break;
       }
+      case 'USE_CODE':
+        a['code'] = d.useCode;
+        break;
       case 'CREATE_STATION':
         a['name'] = d.stationName.trim();
         break;
@@ -360,6 +395,8 @@ export interface ImportResult {
    * rows are never touched). The PDL confirms them on the staff page.
    */
   preferenceSuggestions?: PreferenceSuggestion[];
+  /** the layout the file was read with, saved for the next file (null = the app read it itself) */
+  layout?: { id: string; name: string; created: boolean } | null;
 }
 
 /** A file cell that was not taken: the app entry stays. */

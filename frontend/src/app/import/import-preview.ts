@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { contractHours } from '../employees/employee';
 import { GridDay, gridDay } from '../plan/month-grid-model';
+import { Layout, SavedLayout, SheetPreview } from './import-layout';
 
 /** Answer of POST /api/imports/preview (backend ImportPreview). Nothing is saved by the backend. */
 export interface ImportPreview {
@@ -12,6 +13,12 @@ export interface ImportPreview {
   problems: ImportProblem[];
   people: PersonPreview[];
   questions: ImportQuestion[];
+  /** where the app read everything (found itself, saved, or as the PDL showed it); null if it found nothing */
+  layout?: Layout | null;
+  /** top of the sheet that was read (for showing the layout); null if the file is no readable Excel */
+  sheet?: SheetPreview | null;
+  /** the saved layout the app read the file with; the import uses it again without sending a layout */
+  savedLayout?: SavedLayout | null;
 }
 
 export interface ImportProblem {
@@ -53,16 +60,20 @@ export interface DayPreview {
   /** station (AB/NB) or mark (FW) from the rows below */
   marks: string[];
   cell: string;
+  /** fill "RRGGBB" of a cell without text whose colour may mean something (question UNKNOWN_COLOUR) */
+  colour?: string | null;
 }
 
 export type QuestionType =
   | 'MONTH_MISSING'
+  | 'LAYOUT_MISSING'
   | 'MONTH_EXISTS'
   | 'NEW_PERSON'
   | 'SIMILAR_PERSON'
   | 'CONTRACT_MISSING'
   | 'CONTRACT_CHANGED'
   | 'UNKNOWN_CODE'
+  | 'UNKNOWN_COLOUR'
   | 'UNKNOWN_MARK'
   | 'INACTIVE_STATION'
   | 'ENTRY_CONFLICT'
@@ -151,9 +162,12 @@ const GROUPS: { title: string; types: QuestionType[] }[] = [
   { title: CONFLICT_GROUP, types: ['ENTRY_CONFLICT'] },
   {
     title: 'Schichtcodes und Stationen',
-    types: ['UNKNOWN_CODE', 'UNKNOWN_MARK', 'INACTIVE_STATION'],
+    types: ['UNKNOWN_CODE', 'UNKNOWN_COLOUR', 'UNKNOWN_MARK', 'INACTIVE_STATION'],
   },
 ];
+
+/** Answered outside the question list: the month with its own input, the layout in the layout form. */
+export const OWN_INPUT: QuestionType[] = ['MONTH_MISSING', 'LAYOUT_MISSING'];
 
 /** The conflicts of one person (file row), for "Alle App-Einträge behalten" / "Alle aus der Datei übernehmen". */
 export interface ConflictPerson {
@@ -187,7 +201,7 @@ export function groupQuestions(questions: ImportQuestion[]): QuestionGroup[] {
     questions: questions.filter((q) => g.types.includes(q.type)),
   }));
   // A type the backend adds later still shows up instead of disappearing.
-  const known = GROUPS.flatMap((g) => g.types);
+  const known = [...GROUPS.flatMap((g) => g.types), 'LAYOUT_MISSING'];
   groups.push({
     title: 'Weitere Fragen',
     questions: questions.filter((q) => !known.includes(q.type)),

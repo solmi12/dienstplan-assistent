@@ -81,6 +81,7 @@
               [class.replacement]="cell?.tone === 'replacement'"
               [class.suggested]="cell?.tone === 'suggested'"
               [class.locked]="!!cell?.locked"
+              [style.background-color]="cell?.colour ? '#' + cell!.colour : null"
               [class.hard]="cell?.problem?.strength === 'HARD'"
               [class.soft]="cell?.problem?.strength === 'SOFT'"
               [class.ask]="cell?.problem?.strength === 'ASK'"

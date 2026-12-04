@@ -26,7 +26,14 @@ const SHOWN_FIELDS: Record<string, string[]> = {
   SET: ['hours'],
   DEFINE: ['label', 'end', 'start2', 'end2', 'breakMinutes', 'hours', 'blocksDay'],
   CREATE_STATION: ['name'],
+  USE_CODE: ['code'],
 };
+
+/** A code the PDL can pick for USE_CODE: "UR – Urlaub". */
+export interface CodeOption {
+  code: string;
+  label: string;
+}
 
 /**
  * One question of the import with its answer inputs. Holds no state: every change goes out as a new
@@ -42,6 +49,8 @@ export class ImportQuestionCard {
   readonly draft = input.required<AnswerDraft>();
   readonly errors = input<AnswerErrors>({});
   readonly stations = input<StationOption[]>([]);
+  /** Codes usable in the month, for "Vorhandenen Code verwenden". */
+  readonly codes = input<CodeOption[]>([]);
   /** The file's person this question is about (for the contract and station hints), if any. */
   readonly person = input<PersonPreview>();
   readonly draftChange = output<AnswerDraft>();
@@ -145,6 +154,16 @@ export class ImportQuestionCard {
   protected setStation(event: Event): void {
     this.patch({ homeStationCode: this.value(event) || null });
   }
+
+  protected setUseCode(event: Event): void {
+    this.patch({ useCode: this.value(event) });
+  }
+
+  /** UNKNOWN_COLOUR: the colour as CSS ("#FFC000"). */
+  protected readonly swatch = computed(() => {
+    const q = this.question();
+    return q.type === 'UNKNOWN_COLOUR' && q.code ? `#${q.code}` : '';
+  });
 
   protected setPeriod(event: Event): void {
     this.patch({ period: this.value(event) as ContractPeriod });

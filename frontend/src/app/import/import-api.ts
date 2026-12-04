@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { APP_SETTINGS } from '../settings';
 import { ImportAnswer, ImportResult } from './import-answers';
+import { Layout } from './import-layout';
 import { ImportPreview } from './import-preview';
 
 /** Excel import of a MediFox plan. Only role PDL; the backend refuses everyone else. */
@@ -16,10 +17,13 @@ export class ImportApi {
    * month ("2026-12") is sent only to answer the question "Monat fehlt", with the same file again.
    * The browser sets the multipart Content-Type itself (with the boundary), so we do not set it.
    */
-  preview(file: File, month?: string): Promise<ImportPreview> {
+  preview(file: File, month?: string, layout?: Layout, sheet?: string): Promise<ImportPreview> {
     const body = new FormData();
     body.append('file', file);
     if (month) body.append('month', month);
+    if (layout) body.append('layout', json(layout));
+    // only to look at another sheet before showing the layout; the reading stays the same
+    else if (sheet) body.append('sheet', sheet);
     return firstValueFrom(this.http.post<ImportPreview>(`${this.url}/preview`, body));
   }
 
@@ -32,11 +36,18 @@ export class ImportApi {
     file: File,
     month: string | undefined,
     answers: ImportAnswer[],
+    layout?: Layout,
   ): Promise<ImportResult> {
     const body = new FormData();
     body.append('file', file);
     if (month) body.append('month', month);
-    body.append('answers', new Blob([JSON.stringify({ answers })], { type: 'application/json' }));
+    body.append('answers', json({ answers }));
+    if (layout) body.append('layout', json(layout));
     return firstValueFrom(this.http.post<ImportResult>(this.url, body));
   }
+}
+
+/** A JSON part of the multipart body (read by the backend with @RequestPart). */
+function json(value: unknown): Blob {
+  return new Blob([JSON.stringify(value)], { type: 'application/json' });
 }

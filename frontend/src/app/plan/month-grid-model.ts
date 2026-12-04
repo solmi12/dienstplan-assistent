@@ -33,6 +33,8 @@ export interface GridCell {
   selectable?: boolean;
   /** extra look: the person is away (marked abwesend), filled as a replacement, or from a plan suggestion */
   tone?: 'absent' | 'replacement' | 'suggested';
+  /** fill colour "RRGGBB" of a cell that has only a colour (import preview), else unset */
+  colour?: string | null;
   /** fixed entry (Urlaub, Schule, …): never changed by the planner; marked in the corner */
   locked?: boolean;
   /** broken rules of this person on this day (rule check) */

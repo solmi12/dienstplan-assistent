@@ -15,6 +15,8 @@ export interface QueueItem {
   /** why the file cannot be imported (upload refused or an ERROR problem), or '' */
   problem: string;
   status: 'waiting' | 'done' | 'skipped' | 'cancelled';
+  /** the app did not understand the file's layout: the PDL shows it during the run */
+  needsLayout?: boolean;
   result: ImportResult | null;
 }
 
@@ -34,11 +36,17 @@ export function newItem(key: number, file: File): QueueItem {
 /** What the first read (preview only to learn the month) tells about a file. */
 export function afterFirstRead(item: QueueItem, preview: ImportPreview): QueueItem {
   const error = preview.problems.find((p) => p.level === 'ERROR');
+  // the PDL shows the layout when the file's turn comes
+  const needsLayout = preview.questions.some((q) => q.type === 'LAYOUT_MISSING');
   return {
     ...item,
     reading: false,
     fileMonth: preview.month,
-    problem: preview.canImport ? '' : (error?.message ?? 'Die Datei kann nicht importiert werden.'),
+    needsLayout,
+    problem:
+      preview.canImport || needsLayout
+        ? ''
+        : (error?.message ?? 'Die Datei kann nicht importiert werden.'),
   };
 }
 

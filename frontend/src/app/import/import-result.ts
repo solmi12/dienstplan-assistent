@@ -37,6 +37,16 @@ import { monthLabel } from './import-preview';
           <a routerLink="/schichtcodes">Zu den Schichtcodes</a>
         </p>
       }
+      @if (r.layout; as l) {
+        <p class="note">
+          @if (l.created) {
+            Aufbau gespeichert als <strong>„{{ l.name }}“</strong>: die nächste Datei dieser Art
+            liest die App damit von selbst.
+          } @else {
+            Gelesen mit dem gespeicherten Aufbau <strong>„{{ l.name }}“</strong>.
+          }
+        </p>
+      }
       <button type="button" class="btn" (click)="again.emit()">Weitere Datei importieren</button>
     </section>
 
@@ -50,7 +60,13 @@ import { monthLabel } from './import-preview';
           <ul class="cells">
             @for (c of r.skipped.cells; track c.cell) {
               <li>
-                <span class="cell">{{ c.cell }}</span> {{ c.code }} bei {{ c.name }}
+                <span class="cell">{{ c.cell }}</span>
+                @if (c.code.startsWith('#')) {
+                  <span class="swatch" [style.background-color]="c.code"></span> Farbe
+                } @else {
+                  {{ c.code }}
+                }
+                bei {{ c.name }}
               </li>
             }
           </ul>

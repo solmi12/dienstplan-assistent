@@ -6,6 +6,8 @@ import { Building } from '../employees/employee';
 import { fieldErrors } from '../employees/employee-api';
 import { APP_SETTINGS } from '../settings';
 import { Names } from '../rulecheck/violations';
+import { orderCodes } from '../plan/plan-edit';
+import { ShiftCode } from '../shiftcodes/shift-code';
 import { Icon } from '../shared/icon';
 import { ImportApi } from './import-api';
 import {
@@ -22,8 +24,11 @@ import {
   validateAnswers,
 } from './import-answers';
 import { ImportPlanTable } from './import-plan-table';
+import { ImportLayoutEditor } from './import-layout-editor';
+import { Layout, LayoutDraft, draftFrom, toLayout, validateLayout } from './import-layout';
 import {
   CONFLICT_GROUP,
+  OWN_INPUT,
   ImportPreview,
   ImportQuestion,
   PersonPreview,
@@ -32,7 +37,7 @@ import {
   monthLabel,
   uploadErrorMessage,
 } from './import-preview';
-import { ImportQuestionCard } from './import-question';
+import { CodeOption, ImportQuestionCard } from './import-question';
 import { ImportResultView } from './import-result';
 import { ImportQueueView } from './import-queue-view';
 import { ImportRunBar } from './import-run-bar';
@@ -58,6 +63,7 @@ import {
     NgTemplateOutlet,
     Icon,
     ImportPlanTable,
+    ImportLayoutEditor,
     ImportQuestionCard,
     ImportResultView,
     ImportQueueView,
@@ -80,6 +86,27 @@ export class ImportPage {
   protected readonly month = signal('');
   /** The month the shown preview was read with; sent again with the import. */
   private previewMonth: string | undefined;
+  /** The layout the PDL showed for the shown preview (undefined = the app read it itself); sent again with the import. */
+  private previewLayout: Layout | undefined;
+
+  /** "Aufbau der Datei": the PDL's form, shown when the app asks for it or the PDL opens it. */
+  protected readonly layoutDraft = signal<LayoutDraft | null>(null);
+  protected readonly layoutOpen = signal(false);
+  private readonly layoutTried = signal(false);
+  private readonly layoutFromServer = signal<Record<string, string>>({});
+  protected readonly layoutErrors = computed(() => {
+    const d = this.layoutDraft();
+    return { ...(this.layoutTried() && d ? validateLayout(d) : {}), ...this.layoutFromServer() };
+  });
+  protected readonly layoutMissing = computed(() =>
+    (this.preview()?.questions ?? []).some((q) => q.type === 'LAYOUT_MISSING'),
+  );
+  protected readonly showLayout = computed(
+    () =>
+      !!this.preview()?.sheet &&
+      !!this.layoutDraft() &&
+      (this.layoutMissing() || this.layoutOpen()),
+  );
   /** Only the newest upload may show its answer (the PDL may pick another file while one is read). */
   private upload = 0;
 
@@ -115,6 +142,25 @@ export class ImportPage {
   /** Stations for "Stammstation"; loaded only once there is a preview. */
   private readonly buildings = httpResource<Building[]>(() =>
     this.preview() ? `${this.settings.apiUrl}/buildings` : undefined,
+  );
+
+  /** The legend valid on the 1st of the month, for "Vorhandenen Code verwenden"; only when asked. */
+  private readonly codes = httpResource<ShiftCode[]>(() => {
+    const p = this.preview();
+    const asked = p?.questions.some(
+      (q) => q.type === 'UNKNOWN_CODE' || q.type === 'UNKNOWN_COLOUR',
+    );
+    return p?.month && asked
+      ? { url: `${this.settings.apiUrl}/shift-codes`, params: { date: `${p.month}-01` } }
+      : undefined;
+  });
+  protected readonly codeOptions = computed<CodeOption[]>(() =>
+    orderCodes(this.codes.hasValue() ? this.codes.value().filter((c) => c.active) : []).map(
+      (c) => ({
+        code: c.code,
+        label: `${c.code} – ${c.label}`,
+      }),
+    ),
   );
 
   protected readonly monthTitle = computed(() => {
@@ -160,7 +206,7 @@ export class ImportPage {
   protected readonly progress = computed(() => {
     const qs = this.groups()
       .flatMap((g) => g.questions)
-      .filter((q) => q.type !== 'MONTH_MISSING');
+      .filter((q) => !OWN_INPUT.includes(q.type));
     return { done: qs.filter((q) => this.drafts()[q.id]?.action).length, all: qs.length };
   });
   protected readonly openNewPeople = computed(
@@ -170,7 +216,12 @@ export class ImportPage {
       ).length,
   );
   protected readonly canSend = computed(
-    () => !!this.preview()?.canImport && !this.monthMissing() && !this.importing() && !this.busy(),
+    () =>
+      !!this.preview()?.canImport &&
+      !this.monthMissing() &&
+      !this.layoutMissing() &&
+      !this.importing() &&
+      !this.busy(),
   );
 
   /** Names for the rule check of the result: created people, people of the file and the app, stations. */
@@ -251,6 +302,7 @@ export class ImportPage {
         file,
         this.previewMonth,
         toAnswers(p, this.drafts()),
+        this.previewLayout,
       );
       this.result.set(result);
       this.updateItem(this.current(), { status: 'done', result });
@@ -273,7 +325,40 @@ export class ImportPage {
   /** After a 409: read the same file again; answers to the same questions are kept. */
   protected reloadPreview(): void {
     const file = this.file();
-    if (file) this.read(file, this.previewMonth);
+    if (file) this.read(file, this.previewMonth, this.previewLayout);
+  }
+
+  /** "Aufbau anpassen": the layout the app used (or found) as a start. */
+  protected openLayout(): void {
+    const p = this.preview();
+    if (!p?.sheet) return;
+    this.layoutDraft.set(draftFrom(p.layout ?? null, p.sheet.name));
+    this.layoutTried.set(false);
+    this.layoutFromServer.set({});
+    this.layoutOpen.set(true);
+  }
+
+  protected onLayoutDraft(draft: LayoutDraft): void {
+    this.layoutDraft.set(draft);
+    this.layoutFromServer.set({});
+  }
+
+  /** Read the same file again with the layout the PDL showed. */
+  protected applyLayout(): void {
+    const file = this.file();
+    const draft = this.layoutDraft();
+    if (!file || !draft) return;
+    this.layoutTried.set(true);
+    if (Object.keys(validateLayout(draft)).length > 0) return;
+    this.read(file, this.previewMonth, toLayout(draft));
+  }
+
+  /** Show another sheet of the file (the layout form keeps what the PDL typed, now for that sheet). */
+  protected showSheet(name: string): void {
+    const file = this.file();
+    if (!file) return;
+    this.layoutDraft.update((d) => (d ? { ...d, sheet: name } : d));
+    this.read(file, this.previewMonth, undefined, name);
   }
 
   protected onPick(event: Event): void {
@@ -301,7 +386,7 @@ export class ImportPage {
   /** Same file again, with the month the PDL chose. */
   protected sendMonth(): void {
     const file = this.file();
-    if (file && this.month()) this.read(file, this.month());
+    if (file && this.month()) this.read(file, this.month(), this.previewLayout);
   }
 
   /** One file = as before; several = the queue. */
@@ -408,6 +493,24 @@ export class ImportPage {
     this.drafts.set({});
     this.clearImport();
     this.result.set(null);
+    this.previewLayout = undefined;
+    this.layoutDraft.set(null);
+    this.layoutOpen.set(false);
+    this.layoutTried.set(false);
+    this.layoutFromServer.set({});
+  }
+
+  /**
+   * The layout form after a new preview: asked by the app -> open, with the app's layout as a start the first
+   * time (the PDL's typing is kept while the file still cannot be read); read fine with the PDL's layout -> closed.
+   */
+  private afterLayout(preview: ImportPreview, sentLayout: boolean): void {
+    const asked = preview.questions.some((q) => q.type === 'LAYOUT_MISSING');
+    if (asked && preview.sheet && !this.layoutDraft()) {
+      this.layoutDraft.set(draftFrom(preview.layout ?? null, preview.sheet.name));
+    }
+    if (!asked && sentLayout) this.layoutOpen.set(false);
+    if (asked) this.layoutTried.set(sentLayout);
   }
 
   private clearImport(): void {
@@ -427,19 +530,34 @@ export class ImportPage {
     this.read(file);
   }
 
-  private async read(file: File, month?: string): Promise<void> {
+  /**
+   * Preview of the file. layout = the PDL's layout (sent again with the import); sheet = only show another
+   * sheet (without layout). A 400 about the layout goes to the layout form, the old preview stays.
+   */
+  private async read(file: File, month?: string, layout?: Layout, sheet?: string): Promise<void> {
     const id = ++this.upload;
     this.busy.set(true);
     this.error.set('');
+    this.layoutFromServer.set({});
     try {
-      const preview = await this.api.preview(file, month);
+      const preview = await this.api.preview(file, month, layout, sheet);
       if (id !== this.upload) return;
       this.previewMonth = month;
+      this.previewLayout = layout;
       this.drafts.update((old) => draftsFor(preview.questions, old));
       this.clearImport();
+      this.afterLayout(preview, !!layout);
       this.preview.set(preview);
     } catch (error) {
-      if (id === this.upload) this.error.set(uploadErrorMessage(error));
+      if (id !== this.upload) return;
+      const fields = fieldErrors(error).filter(
+        (f) => f.field === 'sheet' || f.field.startsWith('layout'),
+      );
+      if (fields.length > 0) {
+        this.layoutFromServer.set(Object.fromEntries(fields.map((f) => [f.field, f.message])));
+      } else {
+        this.error.set(uploadErrorMessage(error));
+      }
     } finally {
       if (id === this.upload) this.busy.set(false);
     }

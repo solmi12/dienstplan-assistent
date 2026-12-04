@@ -1,0 +1,203 @@
+:host {
+  display: block;
+  margin-top: var(--s-5);
+}
+.layout {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border: 1px dashed var(--c-accent);
+  border-radius: var(--r-lg);
+  background: var(--c-surface);
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--s-3);
+  h2 {
+    margin: 0;
+  }
+}
+.note,
+.click-hint {
+  margin: var(--s-1) 0 0;
+  color: var(--c-text-muted);
+}
+.click-hint {
+  margin: 0;
+}
+.sheet {
+  max-width: 20rem;
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.step {
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  &.on {
+    border-color: var(--c-primary);
+    background: var(--c-primary-soft);
+    font-weight: 600;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--c-focus);
+    outline-offset: 2px;
+  }
+}
+
+/* The sheet as in Excel: sticky column letters and row numbers, cells cut to one line. */
+.sheet-box {
+  max-height: 26rem;
+  overflow: auto;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  &.picking td {
+    cursor: crosshair;
+  }
+}
+.grid {
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  th,
+  td {
+    border: 1px solid var(--c-border);
+    padding: 2px var(--s-2);
+    white-space: nowrap;
+    max-width: 10rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--c-surface-2);
+    font-weight: 600;
+    text-align: center;
+  }
+  tbody th {
+    position: sticky;
+    left: 0;
+    background: var(--c-surface-2);
+    color: var(--c-text-muted);
+    font-weight: 600;
+    text-align: right;
+  }
+  .corner {
+    left: 0;
+    z-index: 2;
+  }
+  td:hover {
+    outline: 2px solid var(--c-primary);
+    outline-offset: -2px;
+  }
+}
+
+/* What the layout points at; same colours in the legend. */
+[data-role='days'],
+[data-role='weekdays'] {
+  background: var(--c-primary-soft);
+}
+[data-role='day1'] {
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  font-weight: 600;
+}
+[data-role='names'] {
+  background: var(--c-accent-soft);
+}
+[data-role='firstName'] {
+  background: var(--c-accent);
+  color: var(--c-on-primary);
+  font-weight: 600;
+}
+[data-role='value'] {
+  box-shadow: inset 0 0 0 2px var(--c-accent);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: 0.8125rem;
+  span {
+    padding: 0 var(--s-2);
+    border: 1px solid var(--c-border);
+    border-radius: 4px;
+  }
+}
+
+.form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: var(--s-4);
+}
+fieldset {
+  display: grid;
+  gap: var(--s-3);
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  legend {
+    padding: 0 var(--s-1);
+    font-weight: 600;
+  }
+  > .hint {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--c-text-muted);
+  }
+}
+.values {
+  display: grid;
+  grid-template-columns: 6rem 5rem 5rem;
+  gap: var(--s-2);
+  align-items: center;
+  input {
+    width: 100%;
+    padding: var(--s-1) var(--s-2);
+    border: 1px solid var(--c-border);
+    border-radius: var(--r-sm);
+    background: var(--c-surface);
+    color: var(--c-text);
+    font: inherit;
+    &[aria-invalid='true'] {
+      border-color: var(--c-danger);
+    }
+  }
+}
+.col-head {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--c-text-muted);
+}
+.v-label {
+  font-size: 0.875rem;
+}
+.v-error {
+  grid-column: 1 / -1;
+}
+.error {
+  color: var(--c-danger);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.go {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--s-3);
+}

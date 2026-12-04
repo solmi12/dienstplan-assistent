@@ -41,7 +41,8 @@ describe('import answers', () => {
     old['person:6'].action = 'SKIP';
     const again = draftsFor([newPerson, unknownCode], old);
     expect(again['person:6'].action).toBe('SKIP');
-    expect(again['code:F9'].action).toBeNull();
+    // unknown code: "Frei lassen" is chosen from the start (user decision 2026-11-30)
+    expect(again['code:F9'].action).toBe('SKIP');
   });
 
   it('asks for an answer per question, but not for the month or a skipped person’s contract', () => {

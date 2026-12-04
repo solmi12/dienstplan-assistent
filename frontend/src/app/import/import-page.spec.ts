@@ -7,6 +7,7 @@ import { CurrentUser } from '../auth/current-user';
 import { TEST_BUILDINGS } from '../testing/test-employees';
 import { candidate, importedPerson, preview, question } from '../testing/test-import';
 import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
+import { shiftCode } from '../testing/test-shift-codes';
 import { ImportPage } from './import-page';
 
 describe('ImportPage', () => {
@@ -15,6 +16,7 @@ describe('ImportPage', () => {
   const url = `${TEST_SETTINGS.apiUrl}/imports/preview`;
   const importUrl = `${TEST_SETTINGS.apiUrl}/imports`;
   const buildingsUrl = `${TEST_SETTINGS.apiUrl}/buildings`;
+  const codesUrl = `${TEST_SETTINGS.apiUrl}/shift-codes`;
   const el = () => fixture.nativeElement as HTMLElement;
   const isPdl = signal(true);
   const xlsx = (name = 'dienstplan-2026-12.xlsx') => new File(['x'], name);
@@ -50,6 +52,13 @@ describe('ImportPage', () => {
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     for (const r of httpMock.match(buildingsUrl)) r.flush(TEST_BUILDINGS);
+    // the legend of the month, loaded only for unknown codes and colours ("Vorhandenen Code verwenden")
+    for (const r of httpMock.match((q) => q.url === codesUrl)) {
+      r.flush([
+        shiftCode({}),
+        shiftCode({ id: 'ur', code: 'UR', label: 'Urlaub', category: 'ABWESEND' }),
+      ]);
+    }
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     await fixture.whenStable();
@@ -235,18 +244,19 @@ describe('ImportPage', () => {
       select.value = 'FACHKRAFT';
       select.dispatchEvent(new Event('change'));
       fixture.detectChanges();
-      choose(cards()[2], 'Diese Zellen auslassen');
+      choose(cards()[2], 'Frei lassen');
     }
 
     it('shows what is still open only after the first try, and sends nothing then', async () => {
       await load();
-      expect(el().querySelector('.send')?.textContent).toContain('0 von 3');
+      // the unknown code starts on "Frei lassen"; the two new people are open
+      expect(el().querySelector('.send')?.textContent).toContain('1 von 3');
       expect(el().querySelector('.question .error')).toBeNull();
       importButton().click();
       await settle();
       httpMock.expectNone(importUrl);
-      expect(el().querySelectorAll('.question.invalid').length).toBe(3);
-      expect(el().querySelector('.send-error')?.textContent).toContain('3 markierten');
+      expect(el().querySelectorAll('.question.invalid').length).toBe(2);
+      expect(el().querySelector('.send-error')?.textContent).toContain('2 markierten');
     });
 
     it('sends the file and one answer per question, then shows the result and the rule check', async () => {
@@ -665,7 +675,9 @@ describe('ImportPage', () => {
       // the other candidate has a single conflict: no shortcut there
       option(cards()[0], 'Muster, Anja').click();
       fixture.detectChanges();
-      expect(el().querySelector('.person-head h4')?.textContent?.trim()).toBe('Muster, Anja: 1 Tag');
+      expect(el().querySelector('.person-head h4')?.textContent?.trim()).toBe(
+        'Muster, Anja: 1 Tag',
+      );
       expect(el().querySelector('.person-head .all')).toBeNull();
     });
 
@@ -683,6 +695,221 @@ describe('ImportPage', () => {
       fixture.detectChanges();
       expect(cards()).toHaveLength(1);
       expect(el().querySelector('.send')?.textContent).toContain('1 von 1');
+    });
+  });
+
+  /** A minimal import result (nothing created or skipped, no rule violations). */
+  const emptyResult = (layout: object | null = null) => ({
+    scheduleId: 's1',
+    month: '2026-12',
+    created: { employees: [], stations: [], codes: [] },
+    skipped: { people: [], cells: [] },
+    ruleCheck: { hardCount: 0, softCount: 0, violations: [] },
+    layout,
+  });
+
+  describe('layout of the file (any Excel)', () => {
+    const sheet = {
+      name: 'Plan',
+      sheetNames: ['Plan', 'Legende'],
+      rowCount: 5,
+      rows: [
+        ['Dienstplan Februar 2027'],
+        [],
+        ['Nr', 'Name', 'Vertrag', '01.02.', '02.02.'],
+        ['1', 'Muster, Anna', '38,50 Std./Woche', 'F6', ''],
+        ['2', 'Beispiel, Ben', '', '', 'F6'],
+      ],
+    };
+    const asked = () =>
+      preview({
+        month: null,
+        canImport: false,
+        problems: [
+          { level: 'ERROR', cell: null, message: 'Kopfzeile mit den Tagen nicht gefunden' },
+        ],
+        questions: [question({ id: 'layout', type: 'LAYOUT_MISSING', text: 'Aufbau?' })],
+        layout: null,
+        sheet,
+      });
+    const cell = (text: string) =>
+      [...el().querySelectorAll('.sheet-box td')].find(
+        (td) => td.textContent?.trim() === text,
+      ) as HTMLElement;
+    const readButton = () =>
+      [...el().querySelectorAll('app-import-layout-editor button')].find((b) =>
+        b.textContent?.includes('Mit diesem Aufbau lesen'),
+      ) as HTMLButtonElement;
+
+    it('shows the sheet, fills day 1 and the first name by clicking, and reads the file with it', async () => {
+      pick(xlsx());
+      await answer(asked());
+      expect(el().querySelector('app-import-layout-editor')).not.toBeNull();
+      expect(el().querySelector('.verdict.bad')?.textContent).toContain('Aufbau');
+      expect(el().querySelector('.send')).toBeNull();
+      // no "Frage" card for the layout: the form answers it
+      expect(el().querySelector('.question')).toBeNull();
+
+      cell('01.02.').click(); // step "Tag 1" is picked first
+      fixture.detectChanges();
+      cell('Muster, Anna').click(); // then "Name der ersten Person"
+      fixture.detectChanges();
+      cell('Beispiel, Ben').click(); // then "Name der zweiten Person": 1 row per person
+      fixture.detectChanges();
+      expect(cell('01.02.').getAttribute('data-role')).toBe('day1');
+      expect(cell('Beispiel, Ben').getAttribute('data-role')).toBe('names');
+
+      readButton().click();
+      const req = httpMock.expectOne(url);
+      const layout = JSON.parse(
+        await ((req.request.body as FormData).get('layout') as Blob).text(),
+      );
+      expect(layout).toEqual(
+        expect.objectContaining({
+          sheet: 'Plan',
+          dayHeaderRow: 3,
+          firstDayColumn: 'D',
+          nameColumn: 'B',
+          firstPersonRow: 4,
+          rowsPerPerson: 1,
+          contract: null,
+        }),
+      );
+      req.flush(
+        preview({
+          layout: { ...layout, rowsPerPerson: 1 },
+          sheet,
+          questions: [question({ id: 'person:5', type: 'NEW_PERSON', text: 'Neu.', row: 5 })],
+        }),
+      );
+      await settle();
+      expect(el().querySelector('app-import-layout-editor')).toBeNull();
+      expect(el().textContent).toContain('Aufbau anpassen');
+
+      // the import sends the same layout again
+      const card = el().querySelector('.question') as HTMLElement;
+      (card.querySelector('.option input') as HTMLInputElement).click(); // Anlegen
+      fixture.detectChanges();
+      (
+        [...el().querySelectorAll('.send button')].find((b) =>
+          b.textContent?.includes('Importieren'),
+        ) as HTMLButtonElement
+      ).click();
+      const imp = httpMock.expectOne(importUrl);
+      const sent = JSON.parse(await ((imp.request.body as FormData).get('layout') as Blob).text());
+      expect(sent.nameColumn).toBe('B');
+      imp.flush(
+        emptyResult({ id: 'l1', name: 'Aufbau aus dienstplan-2026-12.xlsx', created: true }),
+      );
+      await settle();
+      expect(el().querySelector('.done')?.textContent).toContain(
+        'Aufbau gespeichert als „Aufbau aus dienstplan-2026-12.xlsx“',
+      );
+    });
+
+    it('checks the form first, then shows the backend’s messages at the fields', async () => {
+      pick(xlsx());
+      await answer(asked());
+      readButton().click();
+      fixture.detectChanges();
+      httpMock.expectNone(url);
+      expect(el().querySelectorAll('app-import-layout-editor .field .error').length).toBe(4);
+
+      cell('01.02.').click();
+      fixture.detectChanges();
+      cell('Muster, Anna').click();
+      fixture.detectChanges();
+      readButton().click();
+      httpMock.expectOne(url).flush(
+        {
+          detail: 'Bitte die Eingaben prüfen',
+          errors: [
+            {
+              field: 'layout.firstPersonRow',
+              message: 'Die erste Person muss unter der Zeile mit den Tagen stehen',
+            },
+          ],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await settle();
+      expect(el().querySelector('app-import-layout-editor')?.textContent).toContain(
+        'Die erste Person muss unter der Zeile mit den Tagen stehen',
+      );
+      expect(el().querySelector('.alert')).toBeNull();
+    });
+
+    it('shows another sheet on request, without a layout', async () => {
+      pick(xlsx());
+      await answer(asked());
+      const select = el().querySelector('app-import-layout-editor select') as HTMLSelectElement;
+      select.value = 'Legende';
+      select.dispatchEvent(new Event('change'));
+      const req = httpMock.expectOne(url);
+      const body = req.request.body as FormData;
+      expect(body.get('sheet')).toBe('Legende');
+      expect(body.has('layout')).toBe(false);
+      req.flush({ ...asked(), sheet: { ...sheet, name: 'Legende', rows: [['F6 Frühdienst']] } });
+      await settle();
+      expect(cell('F6 Frühdienst')).toBeDefined();
+    });
+
+    it('names the saved layout the file was read with', async () => {
+      pick(xlsx());
+      await answer(preview({ sheet, savedLayout: { id: 'l1', name: 'Aufbau aus plan.xlsx' } }));
+      expect(el().querySelector('.summary')?.textContent).toContain('„Aufbau aus plan.xlsx“');
+    });
+  });
+
+  describe('cells with only a colour', () => {
+    it('starts on "Frei lassen", offers the month’s codes and sends the chosen one', async () => {
+      pick(xlsx());
+      await answer(
+        preview({
+          people: [
+            importedPerson({
+              days: [{ date: '2026-12-01', code: null, marks: [], cell: 'C6', colour: 'FFC000' }],
+            }),
+          ],
+          questions: [
+            question({
+              id: 'colour:FFC000',
+              type: 'UNKNOWN_COLOUR',
+              text: 'Was bedeutet diese Farbe?',
+              code: 'FFC000',
+              cells: ['C6'],
+            }),
+          ],
+        }),
+      );
+      const card = el().querySelector('.question') as HTMLElement;
+      expect(card.querySelector('.swatch')).not.toBeNull();
+      const options = [...card.querySelectorAll('.option')];
+      expect((options[0].querySelector('input') as HTMLInputElement).checked).toBe(true); // Frei lassen
+      expect(el().querySelector('.send')?.textContent).toContain('1 von 1');
+      const day = el().querySelector('.plan td.day') as HTMLElement;
+      expect(day.style.backgroundColor).toBe('rgb(255, 192, 0)');
+
+      (options[1].querySelector('input') as HTMLInputElement).click(); // Als Code eintragen
+      fixture.detectChanges();
+      const select = card.querySelector('select') as HTMLSelectElement;
+      expect([...select.options].map((o) => o.textContent?.trim())).toContain('UR – Urlaub');
+      select.value = 'UR';
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      (
+        [...el().querySelectorAll('.send button')].find((b) =>
+          b.textContent?.includes('Importieren'),
+        ) as HTMLButtonElement
+      ).click();
+      const req = httpMock.expectOne(importUrl);
+      const part = (req.request.body as FormData).get('answers') as Blob;
+      expect(JSON.parse(await part.text()).answers).toEqual([
+        { questionId: 'colour:FFC000', action: 'USE_CODE', code: 'UR' },
+      ]);
+      expect((req.request.body as FormData).has('layout')).toBe(false);
+      req.flush(emptyResult());
+      await settle();
     });
   });
 });

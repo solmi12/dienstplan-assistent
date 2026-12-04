@@ -1,0 +1,158 @@
+@let s = sheet();
+@let d = draft();
+<section class="layout" aria-label="Aufbau der Datei">
+  <div class="head">
+    <div>
+      <h2>Aufbau der Datei</h2>
+      <p class="note">
+        Zeigen Sie, wo die Tage und die Namen stehen: den Schritt wählen, dann in die Tabelle
+        klicken. Oder Zeile und Spalte eintragen, wie Excel sie zeigt. Die App merkt sich den Aufbau
+        für die nächste Datei dieser Art.
+      </p>
+    </div>
+    @if (canClose()) {
+      <button type="button" class="btn ghost" (click)="closed.emit()">Schließen</button>
+    }
+  </div>
+
+  @if (s.sheetNames.length > 1) {
+    <label class="field sheet">
+      Tabellenblatt
+      <select (change)="onSheet($event)" [disabled]="busy()">
+        @for (n of s.sheetNames; track n) {
+          <option [value]="n" [selected]="n === s.name">{{ n }}</option>
+        }
+      </select>
+      @if (errorOf('sheet'); as e) {
+        <span class="error">{{ e }}</span>
+      }
+    </label>
+  }
+
+  <div class="steps" role="group" aria-label="In die Tabelle klicken für">
+    @for (t of targets; track t.target) {
+      <button
+        type="button"
+        class="step"
+        [class.on]="target() === t.target"
+        [attr.aria-pressed]="target() === t.target"
+        (click)="pick(t.target)"
+      >
+        {{ t.label }}
+      </button>
+    }
+  </div>
+  <p class="click-hint" aria-live="polite">
+    @if (target()) {
+      Klicken Sie in der Tabelle auf: <strong>{{ targetLabel() }}</strong>
+    } @else {
+      Einen Schritt wählen, um ihn in der Tabelle zu zeigen.
+    }
+  </p>
+
+  <div class="sheet-box" [class.picking]="!!target()">
+    <table class="grid">
+      <thead>
+        <tr>
+          <th class="corner" scope="col"></th>
+          @for (c of columns(); track c) {
+            <th scope="col">{{ letter(c) }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of s.rows; track $index; let r = $index) {
+          <tr>
+            <th scope="row">{{ r + 1 }}</th>
+            @for (c of columns(); track c) {
+              @let v = row[c] ?? '';
+              <td
+                [attr.data-role]="role(r, c) ?? null"
+                [attr.title]="cellTitle(r, c, v)"
+                (click)="onCell(r, c)"
+              >
+                {{ v }}
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (s.rowCount > s.rows.length) {
+    <p class="note">
+      Gezeigt sind die ersten {{ s.rows.length }} von {{ s.rowCount }} Zeilen; gelesen wird das
+      ganze Blatt.
+    </p>
+  }
+  <p class="legend">
+    <span data-role="day1">Tag 1</span><span data-role="days">Tage</span
+    ><span data-role="weekdays">Wochentage</span><span data-role="firstName">Erste Person</span
+    ><span data-role="names">Namen</span><span data-role="value">Werte der Person</span>
+  </p>
+
+  <div class="form">
+    <fieldset>
+      <legend>Tage und Personen</legend>
+      @for (f of plainFields; track f.key) {
+        @let k = 'layout.' + f.key;
+        <label class="field">
+          {{ f.label }}{{ f.required ? '' : ' (optional)' }}
+          <input
+            [attr.inputmode]="f.kind === 'column' ? null : 'numeric'"
+            [placeholder]="f.kind === 'column' ? 'z. B. B' : 'z. B. 4'"
+            [value]="d.plain[f.key]"
+            (input)="setPlain(f.key, $event)"
+            [attr.aria-invalid]="!!errorOf(k)"
+          />
+          @if (errorOf(k); as e) {
+            <span class="error">{{ e }}</span>
+          } @else if (f.hint) {
+            <span class="hint">{{ f.hint }}</span>
+          }
+        </label>
+      }
+    </fieldset>
+    <fieldset>
+      <legend>Werte pro Person (optional)</legend>
+      <p class="hint">Zeile 1 = Zeile mit dem Namen, 2 = die Zeile darunter, …</p>
+      <div class="values">
+        <span></span><span class="col-head">Spalte</span><span class="col-head">Zeile</span>
+        @for (f of valueFields; track f.key) {
+          @let k = 'layout.' + f.key;
+          <span class="v-label">{{ f.label }}</span>
+          <input
+            placeholder="–"
+            [attr.aria-label]="f.label + ', Spalte'"
+            [value]="d.values[f.key].column"
+            (input)="setValue(f.key, 'column', $event)"
+            [attr.aria-invalid]="!!errorOf(k + '.column')"
+          />
+          <input
+            inputmode="numeric"
+            [placeholder]="f.key === 'contract' ? 'jede' : '–'"
+            [attr.aria-label]="f.label + ', Zeile'"
+            [value]="d.values[f.key].row"
+            (input)="setValue(f.key, 'row', $event)"
+            [attr.aria-invalid]="!!errorOf(k + '.row')"
+          />
+          @if (errorOf(k + '.column') || errorOf(k + '.row'); as e) {
+            <span class="error v-error">{{ e }}</span>
+          }
+        }
+      </div>
+      <p class="hint">
+        Vertrag ohne Zeile: jede Zeile der Person, die wie „38,50 Std./Woche“ aussieht.
+      </p>
+    </fieldset>
+  </div>
+
+  <div class="go">
+    @for (e of otherErrors(); track e) {
+      <span class="error" role="alert">{{ e }}</span>
+    }
+    <button type="button" class="btn primary" [disabled]="busy()" (click)="apply.emit()">
+      {{ busy() ? 'Wird gelesen …' : 'Mit diesem Aufbau lesen' }}
+    </button>
+  </div>
+</section>

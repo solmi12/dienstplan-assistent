@@ -21,6 +21,9 @@
               <input type="month" [value]="i.chosenMonth" (input)="setMonth(i, $event)" />
             </label>
           }
+          @if (i.needsLayout) {
+            <span class="f-warn">Aufbau unbekannt: Sie zeigen ihn beim Import dieser Datei.</span>
+          }
           @if (!i.problem && monthOf(i) && twice().has(monthOf(i))) {
             <span class="f-warn"
               >Monat doppelt: die spätere Datei ersetzt den Plan der früheren.</span
