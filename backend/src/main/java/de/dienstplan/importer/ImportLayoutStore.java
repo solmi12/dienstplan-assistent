@@ -1,13 +1,17 @@
 package de.dienstplan.importer;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import de.dienstplan.audit.AuditLog;
 import tools.jackson.databind.ObjectMapper;
@@ -15,7 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Layouts the PDL showed for earlier imports (import of any layout, step C, table import_layout; plain SQL,
  * row-level security applies). Saved automatically on a successful import, tried on the next file when the app
- * cannot read it itself. Renaming and deleting come later.
+ * cannot read it itself. The PDL lists, renames and deletes them (GET/PUT/DELETE /api/import-layouts).
  */
 @Component
 class ImportLayoutStore {
@@ -44,6 +48,52 @@ class ImportLayoutStore {
                 (rs, n) -> new Saved(rs.getObject("id", UUID.class), rs.getString("name"),
                         json.readValue(rs.getString("layout"), LayoutDto.class)), home)
                 .stream().filter(saved -> saved.layout().problems().isEmpty()).toList();
+    }
+
+    /**
+     * A saved layout as the PDL manages it.
+     *
+     * @param valid false = no longer a complete layout (rules changed since it was saved): never tried, can be deleted
+     */
+    record Listed(UUID id, String name, LayoutDto layout, boolean valid, Instant createdAt, Instant lastUsedAt) {
+    }
+
+    /** Every saved layout of the home, most recently used first, also the ones no longer valid. */
+    List<Listed> list(UUID home) {
+        return jdbc.query("""
+                        SELECT id, name, layout::text, created_at, last_used_at FROM import_layout WHERE home_id = ?
+                        ORDER BY last_used_at DESC, created_at DESC, id""",
+                (rs, n) -> {
+                    LayoutDto layout = json.readValue(rs.getString("layout"), LayoutDto.class);
+                    return new Listed(rs.getObject("id", UUID.class), rs.getString("name"), layout,
+                            layout.problems().isEmpty(), rs.getTimestamp("created_at").toInstant(),
+                            rs.getTimestamp("last_used_at").toInstant());
+                }, home);
+    }
+
+    /** New name (already checked: not blank, at most {@link #MAX_NAME}); 404 if the home has no such layout. */
+    @Transactional
+    Listed rename(UUID home, UUID id, String name) {
+        Listed before = find(home, id);
+        String stripped = name.strip();
+        if (!stripped.equals(before.name())) {
+            jdbc.update("UPDATE import_layout SET name = ? WHERE id = ? AND home_id = ?", stripped, id, home);
+            audit.record("UPDATE", "import_layout", id, Map.of("name", before.name()), Map.of("name", stripped));
+        }
+        return find(home, id);
+    }
+
+    /** Deletes it: the next file of that kind is asked again. Imports read with it stay as they are. 404 if none. */
+    @Transactional
+    void delete(UUID home, UUID id) {
+        Listed before = find(home, id);
+        jdbc.update("DELETE FROM import_layout WHERE id = ? AND home_id = ?", id, home);
+        audit.record("DELETE", "import_layout", id, Map.of("name", before.name(), "layout", before.layout()), null);
+    }
+
+    private Listed find(UUID home, UUID id) {
+        return list(home).stream().filter(l -> l.id().equals(id)).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gespeicherter Aufbau nicht gefunden"));
     }
 
     /** The saved layout was used for an import. */

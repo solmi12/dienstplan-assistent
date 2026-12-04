@@ -162,7 +162,11 @@ Full spec: docs/project-plan.pdf
     (rowsPerPerson empty) with a name-like text under a name that is not the title = ERROR at that cell (asks
     "Zeilen pro Person" instead of merging two people); .xls (Excel 97-2003) accepted by backend and frontend.
     Two rows per person, merged name cells, long/short weekday names already worked.
-    Next: managing saved layouts (rename/delete); open: first and last name in two columns (not supported yet).
+    Saved layouts (2026-12-04): GET /api/import-layouts (PDL; most recently used first; valid=false = no longer
+    complete, never tried), PUT /{id} {name} (rename, 400 field name, audit UPDATE), DELETE /{id} (204, audit DELETE;
+    the next file of that kind is asked again); other home = 404 (RLS). Frontend: "Gespeicherte Aufbauten" on the
+    upload screen (rename inline, delete asks once more in the row).
+    Open: first and last name in two columns (not supported yet).
   - replacement (M4): POST /api/replacements {absentEmployeeId, dates} (PDL) -> per day the absent person's shift
     (or note), ranked candidates (rank, penalty, newSaldo, fillsStaffing, lastResort, reasons OK/MINUS/ASK) and
     excluded people with reasons. Pure ReplacementFinder runs the real RuleChecker on the saved month (latest
