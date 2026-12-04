@@ -53,6 +53,8 @@ public final class SheetGrid {
     /** Every sheet of the workbook, in order. */
     static List<SheetGrid> of(Workbook workbook) {
         DataFormatter formatter = new DataFormatter(Locale.GERMANY);
+        // a formula cell shows its last calculated value, as in Excel (else POI gives the formula text "SUM(D4:AE4)")
+        formatter.setUseCachedValuesForFormulaCells(true);
         List<SheetGrid> sheets = new ArrayList<>();
         for (Sheet sheet : workbook) {
             sheets.add(of(sheet, formatter));

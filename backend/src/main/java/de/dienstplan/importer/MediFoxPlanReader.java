@@ -96,7 +96,7 @@ public final class MediFoxPlanReader {
         try (Workbook workbook = WorkbookFactory.create(in)) {
             sheets = SheetGrid.of(workbook);
         } catch (IOException | RuntimeException notExcel) {
-            return new Reading(failed("Die Datei ist keine lesbare Excel-Datei (.xlsx)"), null, null, List.of());
+            return new Reading(failed("Die Datei ist keine lesbare Excel-Datei (.xlsx oder .xls)"), null, null, List.of());
         }
         if (sheets.isEmpty()) {
             return new Reading(failed("Die Datei hat kein Tabellenblatt"), null, null, List.of());
@@ -126,6 +126,9 @@ public final class MediFoxPlanReader {
         }
         YearMonth month = LayoutDetector.findMonth(grid);
         if (month == null) {
+            month = LayoutDetector.monthOfDates(grid, shown.dayHeaderRow() - 1);
+        }
+        if (month == null) {
             month = monthIfMissing;
         }
         if (month == null) {
@@ -141,6 +144,9 @@ public final class MediFoxPlanReader {
         SheetGrid grid = sheets.stream().filter(sheet -> sheet.name().equals(saved.sheet())).findFirst()
                 .orElse(LayoutDetector.defaultSheet(sheets));
         YearMonth month = LayoutDetector.findMonth(grid);
+        if (month == null) {
+            month = LayoutDetector.monthOfDates(grid, saved.dayHeaderRow() - 1);
+        }
         if (month == null) {
             month = monthIfMissing;
         }

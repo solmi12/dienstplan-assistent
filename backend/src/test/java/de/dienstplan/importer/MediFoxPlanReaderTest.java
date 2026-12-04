@@ -214,7 +214,7 @@ class MediFoxPlanReaderTest {
 
         assertThat(month.hasErrors()).isTrue();
         assertThat(month.problems()).extracting(Problem::message)
-                .containsExactly("Die Datei ist keine lesbare Excel-Datei (.xlsx)");
+                .containsExactly("Die Datei ist keine lesbare Excel-Datei (.xlsx oder .xls)");
     }
 
     @Test

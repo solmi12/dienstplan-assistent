@@ -154,9 +154,15 @@ Full spec: docs/project-plan.pdf
     "Frei lassen" preselected, "Als Code eintragen"), UNKNOWN_CODE gets "Vorhandenen Code verwenden" and also starts
     on "Frei lassen"; colour-only cells tinted in the plan table; multi-file queue keeps files that need a layout.
     Backend: preview ?sheet=Name (only without layout) shows another sheet's rows; unknown = 400 field "sheet".
-    Known gap: rowsPerPerson empty (MediFox blocks) on a one-row-per-person file swallows the next person without a
-    warning; the dialog's "Name der zweiten Person" step sets rowsPerPerson to avoid it.
-    Next: many real-looking test files; managing saved layouts (rename/delete).
+    Real-looking files (2026-12-04, importer.RealLookingFilesTest, coordinator choices, user may change):
+    formula cells read as their cached value (Soll, codes); month also from the sheet name, else from the dates of
+    the day header (all in one month); a line without entries between people ("Wohnbereich B", a person with an
+    empty month) is skipped with WARNING "Zeile N „X“ übersprungen: keine Dienste eingetragen" when people follow
+    (no longer ends the list silently; signature line after the last person still ends it); automatic blocks
+    (rowsPerPerson empty) with a name-like text under a name that is not the title = ERROR at that cell (asks
+    "Zeilen pro Person" instead of merging two people); .xls (Excel 97-2003) accepted by backend and frontend.
+    Two rows per person, merged name cells, long/short weekday names already worked.
+    Next: managing saved layouts (rename/delete); open: first and last name in two columns (not supported yet).
   - replacement (M4): POST /api/replacements {absentEmployeeId, dates} (PDL) -> per day the absent person's shift
     (or note), ranked candidates (rank, penalty, newSaldo, fillsStaffing, lastResort, reasons OK/MINUS/ASK) and
     excluded people with reasons. Pure ReplacementFinder runs the real RuleChecker on the saved month (latest

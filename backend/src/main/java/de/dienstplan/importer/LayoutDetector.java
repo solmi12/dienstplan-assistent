@@ -59,17 +59,45 @@ final class LayoutDetector {
         return sheets.stream().filter(s -> s.name().equals(SHEET)).findFirst().orElse(sheets.getFirst());
     }
 
-    /** "… Dezember 2026" in the first rows, or null. */
+    /** "… Dezember 2026" in the first rows, else in the sheet name ("Dezember 2026"), or null. */
     static YearMonth findMonth(SheetGrid grid) {
         for (int r = 0; r <= Math.min(10, grid.lastRow()); r++) {
             for (SheetGrid.GridCell cell : grid.row(r)) {
-                Matcher m = MONTH_YEAR.matcher(cell.text());
-                if (m.find()) {
-                    return YearMonth.of(Integer.parseInt(m.group(2)), MONTHS.indexOf(m.group(1).toLowerCase(Locale.GERMAN)) + 1);
+                YearMonth month = monthIn(cell.text());
+                if (month != null) {
+                    return month;
                 }
             }
         }
-        return null;
+        return monthIn(grid.name());
+    }
+
+    /**
+     * The month of the day header when the days are written as dates (and no text names the month): the month all
+     * dates of that row share, or null (no dates, or dates of different months).
+     *
+     * @param row 0-based row of the days
+     */
+    static YearMonth monthOfDates(SheetGrid grid, int row) {
+        YearMonth found = null;
+        for (SheetGrid.GridCell cell : grid.row(row)) {
+            if (cell.date() == null) {
+                continue;
+            }
+            YearMonth month = YearMonth.from(cell.date());
+            if (found != null && !found.equals(month)) {
+                return null;
+            }
+            found = month;
+        }
+        return found;
+    }
+
+    private static YearMonth monthIn(String text) {
+        Matcher m = MONTH_YEAR.matcher(text);
+        return m.find()
+                ? YearMonth.of(Integer.parseInt(m.group(2)), MONTHS.indexOf(m.group(1).toLowerCase(Locale.GERMAN)) + 1)
+                : null;
     }
 
     /** The first row with the day numbers 1 and 2 next to each other: {row, column of the 1}, or null. */

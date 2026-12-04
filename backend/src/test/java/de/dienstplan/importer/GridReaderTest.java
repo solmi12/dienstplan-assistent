@@ -58,6 +58,43 @@ class GridReaderTest {
     }
 
     /**
+     * Rows per person left empty (automatic MediFox blocks) on a one-row-per-person file: the row below the name is
+     * the next person, not a title. Asked instead of merging the two (would lose the second person silently).
+     */
+    @Test
+    void automaticBlocksDoNotSwallowTheNextPerson() {
+        List<List<GridCell>> rows = new ArrayList<>();
+        List<String> header = new ArrayList<>(List.of("Nr", "Name", "Vertrag"));
+        for (int d = 1; d <= 28; d++) {
+            header.add(String.valueOf(d));
+        }
+        rows.add(cells(header));
+        rows.add(cells(List.of("1", "Muster, Anna", "38,50 Std./Woche", "F6")));
+        rows.add(cells(List.of("2", "Beispiel, Ben", "20,00 Std./Woche", "", "F6")));
+        SheetGrid grid = new SheetGrid("Plan", rows);
+
+        Layout automatic = new Layout("Plan", FEBRUARY, 0, 3, null, 1, 1, null, null, null, new Layout.Field(2, null),
+                null, null, null, null);
+        ImportedMonth month = new GridReader(grid, automatic).read();
+        assertThat(month.people()).isEmpty();
+        assertThat(month.problems()).filteredOn(p -> p.level() == ImportedMonth.Problem.Level.ERROR).singleElement().satisfies(p -> {
+            assertThat(p.cell()).isEqualTo("B3");
+            assertThat(p.message()).startsWith("In Zelle B3 steht „Beispiel, Ben“ unter „Muster, Anna“");
+        });
+
+        Layout oneRow = new Layout("Plan", FEBRUARY, 0, 3, null, 1, 1, null, 1, null, new Layout.Field(2, null),
+                null, null, null, null);
+        assertThat(new GridReader(grid, oneRow).read().people()).extracting(ImportedMonth.Person::name)
+                .containsExactly("Muster, Anna", "Beispiel, Ben");
+
+        // with the title below the name (as MediFox has it) the row below is the title, as before
+        Layout withTitle = new Layout("Plan", FEBRUARY, 0, 3, null, 1, 1, null, null, new Layout.Field(1, 1),
+                new Layout.Field(2, null), null, null, null, null);
+        assertThat(new GridReader(grid, withTitle).read().people()).singleElement()
+                .satisfies(p -> assertThat(p.title()).isEqualTo("Beispiel, Ben"));
+    }
+
+    /**
      * One row per person as the PDL showed it (step B): days written as dates, the contract in column C of the
      * name row, a line "Nachtdienst" between the people and a sum row below the last person.
      */

@@ -44,6 +44,9 @@ final class GridReader {
     private static final String LAYOUT_NOT_RECOGNISED = "Aufbau der Datei nicht erkannt: In Zelle %s steht „%s“ statt eines Namens. "
             + "Bitte zeigen, in welcher Spalte die Namen stehen und wie viele Zeilen jede Person hat.";
 
+    static final String ROWS_PER_PERSON_MISSING = "In Zelle %s steht „%s“ unter „%s“: das sieht nach einer weiteren Person "
+            + "aus. Bitte angeben, wie viele Zeilen jede Person hat (oder wo der Titel steht).";
+
     private final SheetGrid grid;
     private final Layout layout;
     private final List<Problem> problems = new ArrayList<>();
@@ -143,12 +146,26 @@ final class GridReader {
                     r++; // the PDL said where the people end: a line in between (e.g. "Nachtdienst") is skipped
                     continue;
                 }
-                break; // e.g. "Unterschrift der Pflegedienstleitung:"
+                if (!personBelow(r, dayColumns)) {
+                    break; // e.g. "Unterschrift der Pflegedienstleitung:"
+                }
+                // a heading between groups ("Wohnbereich B") or a person without any entry: never silently
+                problems.add(new Problem(Problem.Level.WARNING, SheetGrid.ref(r, nameColumn),
+                        "Zeile %d „%s“ übersprungen: keine Dienste eingetragen".formatted(r + 1, name)));
+                r++;
+                continue;
             }
             if (!name.matches(".*\\p{L}.*")) {
                 // e.g. a running number "1": another layout (one row per person, Nr | Name | ...)
                 String ref = SheetGrid.ref(r, nameColumn);
                 problems.add(new Problem(Problem.Level.ERROR, ref, LAYOUT_NOT_RECOGNISED.formatted(ref, name)));
+                return List.of();
+            }
+            String below = nextPersonBelow(r);
+            if (below != null) {
+                // automatic blocks would take that person as row 2 of this one: ask instead of merging them
+                String ref = SheetGrid.ref(r + 1, nameColumn);
+                problems.add(new Problem(Problem.Level.ERROR, ref, ROWS_PER_PERSON_MISSING.formatted(ref, below, name)));
                 return List.of();
             }
             int end = blockEnd(r);
@@ -158,12 +175,41 @@ final class GridReader {
         return people;
     }
 
+    /** Does a person (a name with letters and a Soll or a code) start somewhere below this row? */
+    private boolean personBelow(int r, Map<Integer, Integer> dayColumns) {
+        for (int below = r + 1; below <= lastRow(); below++) {
+            if (grid.text(below, layout.nameColumn()).matches(".*\\p{L}.*") && isPersonStart(below, dayColumns)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** A person starts with a name and a Soll number or at least one code. */
     private boolean isPersonStart(int r, Map<Integer, Integer> dayColumns) {
         if (layout.soll() != null && !grid.text(r, layout.soll().column()).isEmpty()) {
             return true;
         }
         return dayColumns.keySet().stream().anyMatch(c -> !grid.text(r, c).isEmpty());
+    }
+
+    /**
+     * Automatic blocks (no rows per person) always take the row below the name. In MediFox the title stands there;
+     * if the layout says nothing about a title there and the cell holds a name-like text (not a contract), it is
+     * most likely the next person of a one-row-per-person file: that text, else null.
+     */
+    private String nextPersonBelow(int r) {
+        if (layout.rowsPerPerson() != null || r + 1 > lastRow()) {
+            return null;
+        }
+        Layout.Field title = layout.title();
+        boolean titleBelow = title != null && title.column() == layout.nameColumn()
+                && Integer.valueOf(1).equals(title.rowOffset());
+        String below = grid.text(r + 1, layout.nameColumn());
+        if (titleBelow || !below.matches(".*\\p{L}.*") || CONTRACT_HINT.matcher(below).find()) {
+            return null;
+        }
+        return below;
     }
 
     /** The last row that may belong to a person. */

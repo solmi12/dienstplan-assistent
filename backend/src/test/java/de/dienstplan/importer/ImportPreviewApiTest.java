@@ -406,7 +406,7 @@ class ImportPreviewApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.canImport").value(false))
                 .andExpect(jsonPath("$.problems[0].level").value("ERROR"))
-                .andExpect(jsonPath("$.problems[0].message").value("Die Datei ist keine lesbare Excel-Datei (.xlsx)"));
+                .andExpect(jsonPath("$.problems[0].message").value("Die Datei ist keine lesbare Excel-Datei (.xlsx oder .xls)"));
     }
 
     @Test

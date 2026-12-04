@@ -35,7 +35,7 @@ class ImportController {
      * Reads the file and shows what would be imported, with the questions for the PDL. Saves nothing.
      * A file the reader cannot use still answers 200, with problems and canImport=false.
      *
-     * @param file  the .xlsx (multipart field "file")
+     * @param file  the .xlsx or .xls (multipart field "file")
      * @param month  optional, e.g. 2026-12: the PDL's answer when the file names no month
      * @param layout optional part "layout", JSON (application/json): {@link LayoutDto}, where everything is
      *               (the PDL's answer to LAYOUT_MISSING); without it the app finds the layout itself
