@@ -136,7 +136,7 @@ final class GridReader {
         int r = layout.firstPersonRow();
         int last = lastRow();
         while (r <= last) {
-            String name = grid.text(r, nameColumn);
+            String name = nameAt(r);
             if (name.isEmpty()) {
                 r++;
                 continue;
@@ -175,10 +175,23 @@ final class GridReader {
         return people;
     }
 
+    /**
+     * The name in row r: the name cell, or with first and last name in two columns "Nachname, Vorname" (as MediFox
+     * writes it, so people are matched the same way); only one of them filled = that one.
+     */
+    private String nameAt(int r) {
+        String last = grid.text(r, layout.nameColumn());
+        if (layout.firstNameColumn() == null) {
+            return last;
+        }
+        String first = grid.text(r, layout.firstNameColumn());
+        return last.isEmpty() || first.isEmpty() ? last + first : last + ", " + first;
+    }
+
     /** Does a person (a name with letters and a Soll or a code) start somewhere below this row? */
     private boolean personBelow(int r, Map<Integer, Integer> dayColumns) {
         for (int below = r + 1; below <= lastRow(); below++) {
-            if (grid.text(below, layout.nameColumn()).matches(".*\\p{L}.*") && isPersonStart(below, dayColumns)) {
+            if (nameAt(below).matches(".*\\p{L}.*") && isPersonStart(below, dayColumns)) {
                 return true;
             }
         }
@@ -205,7 +218,7 @@ final class GridReader {
         Layout.Field title = layout.title();
         boolean titleBelow = title != null && title.column() == layout.nameColumn()
                 && Integer.valueOf(1).equals(title.rowOffset());
-        String below = grid.text(r + 1, layout.nameColumn());
+        String below = nameAt(r + 1);
         if (titleBelow || !below.matches(".*\\p{L}.*") || CONTRACT_HINT.matcher(below).find()) {
             return null;
         }
@@ -227,7 +240,7 @@ final class GridReader {
         }
         int end = Math.min(start + 1, lastRow());
         for (int r = start + 2; r <= lastRow(); r++) {
-            String name = grid.text(r, layout.nameColumn());
+            String name = nameAt(r);
             boolean contractRow = CONTRACT_HINT.matcher(name).find();
             boolean moreMarks = name.isEmpty() && grid.hasAnyValue(r);
             if (!contractRow && !moreMarks) {

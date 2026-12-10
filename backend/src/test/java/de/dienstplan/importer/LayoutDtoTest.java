@@ -53,4 +53,26 @@ class LayoutDtoTest {
                 new Problem("layout.nameColumn", "Namen und Tag 1 können nicht in derselben Spalte stehen"),
                 new Problem("layout.title.row", "Titel, Zeile: 1 bis 2, so viele Zeilen hat jede Person"));
     }
+
+    @Test
+    void aFirstNameColumnIsCheckedAndLeftOutOfTheSavedJsonWhenThereIsNone() {
+        LayoutDto two = new LayoutDto(null, 3, "D", null, "B", 4, null, 1, null, null, null, null, null, null, "c");
+        assertThat(two.problems()).isEmpty();
+        assertThat(two.toLayout("Plan", FEBRUARY).firstNameColumn()).isEqualTo(2);
+        assertThat(LayoutDto.of(two.toLayout("Plan", FEBRUARY)).firstNameColumn()).isEqualTo("C");
+
+        LayoutDto same = new LayoutDto(null, 3, "D", null, "B", 4, null, 1, null, null, null, null, null, null, "b");
+        assertThat(same.problems()).containsExactly(
+                new Problem("layout.firstNameColumn", "Vornamen und Nachnamen müssen in verschiedenen Spalten stehen"));
+        LayoutDto wrong = new LayoutDto(null, 3, "D", null, "B", 4, null, 1, null, null, null, null, null, null, "1");
+        assertThat(wrong.problems()).containsExactly(
+                new Problem("layout.firstNameColumn", "Spalte mit den Vornamen: „1“ ist keine Spalte (z. B. A, B, AF)"));
+
+        // layouts saved before the field existed are stored without it: the same layout must stay the same JSON
+        tools.jackson.databind.ObjectMapper json = new tools.jackson.databind.ObjectMapper();
+        String one = json.writeValueAsString(new LayoutDto(null, 3, "D", null, "B", 4, null, 1, null, null, null,
+                null, null, null));
+        assertThat(one).doesNotContain("firstNameColumn");
+        assertThat(json.writeValueAsString(two)).contains("\"firstNameColumn\":\"c\"");
+    }
 }

@@ -26,7 +26,7 @@ public final class ScheduleDtos {
     }
 
     /**
-     * @param group       null = "Gruppe fehlt"; balance as read from the export, or null
+     * @param group       null = "Gruppe fehlt"; balance as read from the export, else calculated (see Balance)
      * @param active      active today (from the dates)
      * @param activeFrom  "Aktiv ab"; days before it are greyed out in the plan
      * @param activeUntil "Aktiv bis", or null = open-ended; days after it are greyed out
@@ -35,7 +35,17 @@ public final class ScheduleDtos {
                              LocalDate activeFrom, LocalDate activeUntil, Balance balance, List<Entry> entries) {
     }
 
-    public record Balance(BigDecimal soll, BigDecimal saldoVm, BigDecimal ist, BigDecimal saldo) {
+    /**
+     * @param calculated false = as read from the import; true = calculated by the app (a month without import: Soll
+     *                   from the confirmed formula, Saldo VM = Saldo of the month before, Ist = hours of the entries,
+     *                   Saldo = Saldo VM + Ist - Soll; unknown parts null)
+     */
+    public record Balance(BigDecimal soll, BigDecimal saldoVm, BigDecimal ist, BigDecimal saldo, boolean calculated) {
+
+        /** As read from the import. */
+        public Balance(BigDecimal soll, BigDecimal saldoVm, BigDecimal ist, BigDecimal saldo) {
+            this(soll, saldoVm, ist, saldo, false);
+        }
     }
 
     /** One entry; times "06:15" or null, hours as in the legend ("7.00") or null. */

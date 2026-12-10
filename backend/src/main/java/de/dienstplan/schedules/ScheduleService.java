@@ -1,5 +1,6 @@
 package de.dienstplan.schedules;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import de.dienstplan.audit.AuditLog;
+import de.dienstplan.balance.MonthBalanceService;
 import de.dienstplan.schedules.ScheduleDtos.Balance;
 import de.dienstplan.schedules.ScheduleDtos.Entry;
 import de.dienstplan.schedules.ScheduleDtos.MonthPlan;
@@ -42,10 +44,12 @@ public class ScheduleService {
 
     private final JdbcTemplate jdbc;
     private final AuditLog audit;
+    private final MonthBalanceService balances;
 
-    ScheduleService(JdbcTemplate jdbc, AuditLog audit) {
+    ScheduleService(JdbcTemplate jdbc, AuditLog audit, MonthBalanceService balances) {
         this.jdbc = jdbc;
         this.audit = audit;
+        this.balances = balances;
     }
 
     /** Newest month first. */
@@ -73,6 +77,27 @@ public class ScheduleService {
         String status = jdbc.queryForObject("SELECT status FROM schedule WHERE id = ?", String.class, schedule);
         List<LocalDate> days = month.atDay(1).datesUntil(month.atEndOfMonth().plusDays(1)).toList();
         return new MonthPlan(schedule, month.toString(), status, days, people(home, schedule, month, null, "PLANNING".equals(status)));
+    }
+
+    /**
+     * A suggestion of the planner (status SUGGESTION, variant 1-3) shaped like the month's plan: the same people
+     * as the plan (a PLANNING month: everyone active in it), with the suggestion's entries; balance as stored for
+     * the month (Ist and Saldo are the plan's, not the suggestion's). 404 if there is no such suggestion.
+     */
+    @Transactional(readOnly = true)
+    public MonthPlan suggestion(YearMonth month, int variant) {
+        UUID home = home();
+        UUID plan = scheduleOf(home, month).orElseThrow(() -> noPlan(month));
+        String planStatus = jdbc.queryForObject("SELECT status FROM schedule WHERE id = ?", String.class, plan);
+        UUID suggestion = jdbc.query("""
+                        SELECT id FROM schedule WHERE home_id = ? AND month = ? AND status = 'SUGGESTION' AND variant = ?
+                        ORDER BY created_at DESC LIMIT 1""", (rs, n) -> rs.getObject("id", UUID.class), home, month.atDay(1), variant)
+                .stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Für %s gibt es keinen Vorschlag %d".formatted(EntryChanges.monthName(month), variant)));
+        List<LocalDate> days = month.atDay(1).datesUntil(month.atEndOfMonth().plusDays(1)).toList();
+        return new MonthPlan(suggestion, month.toString(), "SUGGESTION", days,
+                people(home, suggestion, month, null, "PLANNING".equals(planStatus)));
     }
 
     /** An empty plan (status PLANNING) for a month without one, e.g. to enter Urlaub before the import. */
@@ -218,6 +243,33 @@ public class ScheduleService {
      * {@code onlyEmployee}: just that person, even without entries (e.g. after clearing their last day).
      */
     private List<PersonPlan> people(UUID home, UUID schedule, YearMonth month, UUID onlyEmployee, boolean allActive) {
+        return withCalculatedBalance(month, read(home, schedule, month, onlyEmployee, allActive));
+    }
+
+    /**
+     * People without a balance read from the import get one calculated by the app (MonthBalanceService): Soll and
+     * Saldo VM as far as known, Ist = paid hours of their entries in this schedule.
+     */
+    private List<PersonPlan> withCalculatedBalance(YearMonth month, List<PersonPlan> people) {
+        List<UUID> missing = people.stream().filter(p -> p.balance() == null).map(PersonPlan::employeeId).toList();
+        if (missing.isEmpty()) {
+            return people;
+        }
+        Map<UUID, MonthBalanceService.Start> start = balances.start(month, missing);
+        return people.stream().map(p -> {
+            if (p.balance() != null) {
+                return p;
+            }
+            BigDecimal ist = p.entries().stream().filter(e -> e.hours() != null)
+                    .map(e -> new BigDecimal(e.hours())).reduce(BigDecimal.ZERO, BigDecimal::add);
+            MonthBalanceService.Start s = start.get(p.employeeId());
+            BigDecimal saldo = s.soll() == null || s.saldoVm() == null ? null : s.saldoVm().add(ist).subtract(s.soll());
+            return new PersonPlan(p.employeeId(), p.name(), p.group(), p.homeStationCode(), p.active(), p.activeFrom(),
+                    p.activeUntil(), new Balance(s.soll(), s.saldoVm(), ist, saldo, true), p.entries());
+        }).toList();
+    }
+
+    private List<PersonPlan> read(UUID home, UUID schedule, YearMonth month, UUID onlyEmployee, boolean allActive) {
         LocalDate first = month.atDay(1);
         Map<UUID, List<Entry>> entries = new LinkedHashMap<>();
         jdbc.query("""

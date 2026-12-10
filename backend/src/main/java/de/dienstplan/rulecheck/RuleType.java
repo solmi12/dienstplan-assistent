@@ -26,7 +26,9 @@ enum RuleType {
     AZUBI_COUNTS_AS_HELFER("Azubi zählt als Helfer", Kind.SWITCH, null, null, null),
     PREFERENCE_LEARNING("Kann nur / lieber aus den Plänen lernen", Kind.LEARNING, null, null, null),
     WEEKENDS("Wochenenden: frei und gearbeitet", Kind.RULE, Strength.HARD, null, null),
-    ACTIVE_DATES("Arbeit nur zwischen Aktiv ab und Aktiv bis", Kind.RULE, Strength.HARD, null, null);
+    ACTIVE_DATES("Arbeit nur zwischen Aktiv ab und Aktiv bis", Kind.RULE, Strength.HARD, null, null),
+    /** hours = allowed deviation of the new Saldo from 0; no default number (set by the PDL), unset = nothing checked. */
+    HOURS_NEAR_SOLL("Monatsstunden nahe am Soll (erlaubte Abweichung vom Saldo 0)", Kind.RULE, Strength.SOFT, null, null);
 
     /** Defaults of PREFERENCE_LEARNING (user decision 2026-11-27): "kann nur" from 80 % (was 90), "lieber" from 70 %. */
     static final int DEFAULT_ONLY_PERCENT = 80;
@@ -62,7 +64,7 @@ enum RuleType {
     }
 
     boolean hasHours() {
-        return defaultHours != null;
+        return defaultHours != null || this == HOURS_NEAR_SOLL;
     }
 
     boolean hasPercents() {

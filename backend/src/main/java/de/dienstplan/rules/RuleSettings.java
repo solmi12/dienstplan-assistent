@@ -20,20 +20,25 @@ import java.util.Set;
  * @param templateRules       rules the PDL added from templates (MAX_DAYS_IN_ROW, ...), each with its own strength
  * @param minFreeWeekends     WEEKENDS: at least this many free weekends per care worker and month (default 1, user 2026-11-27)
  * @param minWorkedWeekends   WEEKENDS: at least this many worked weekends per care worker and month (default 1)
+ * @param sollDeviation       HOURS_NEAR_SOLL: allowed hours between the new Saldo and 0; null = not set by the PDL
+ *                            (no default number), the rule checks nothing
+ * @param hoursTargets        HOURS_NEAR_SOLL: Soll and Saldo VM per employee for the month checked (none by default)
  */
 public record RuleSettings(double restTimeHours, double maxHoursPerDay, List<Requirement> requirements,
                            boolean azubiCountsAsHelfer, Set<String> inactiveRules, Map<String, Strength> strengths,
-                           List<TemplateRule> templateRules, int minFreeWeekends, int minWorkedWeekends) {
+                           List<TemplateRule> templateRules, int minFreeWeekends, int minWorkedWeekends,
+                           java.math.BigDecimal sollDeviation, Map<java.util.UUID, HoursTarget> hoursTargets) {
 
     public RuleSettings {
         requirements = List.copyOf(requirements);
         inactiveRules = Set.copyOf(inactiveRules);
         strengths = Map.copyOf(strengths);
         templateRules = List.copyOf(templateRules);
+        hoursTargets = Map.copyOf(hoursTargets);
     }
 
     public static RuleSettings defaults() {
-        return new RuleSettings(11, 10, List.of(), true, Set.of(), Map.of(), List.of(), 1, 1);
+        return new RuleSettings(11, 10, List.of(), true, Set.of(), Map.of(), List.of(), 1, 1, null, Map.of());
     }
 
     public boolean isActive(String ruleType) {
@@ -46,35 +51,45 @@ public record RuleSettings(double restTimeHours, double maxHoursPerDay, List<Req
     }
 
     public RuleSettings withRestTimeHours(double hours) {
-        return new RuleSettings(hours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths, templateRules, minFreeWeekends, minWorkedWeekends);
+        return new RuleSettings(hours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths, templateRules, minFreeWeekends, minWorkedWeekends, sollDeviation, hoursTargets);
     }
 
     public RuleSettings withMaxHoursPerDay(double hours) {
-        return new RuleSettings(restTimeHours, hours, requirements, azubiCountsAsHelfer, inactiveRules, strengths, templateRules, minFreeWeekends, minWorkedWeekends);
+        return new RuleSettings(restTimeHours, hours, requirements, azubiCountsAsHelfer, inactiveRules, strengths, templateRules, minFreeWeekends, minWorkedWeekends, sollDeviation, hoursTargets);
     }
 
     public RuleSettings withRequirements(List<Requirement> list) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, list, azubiCountsAsHelfer, inactiveRules, strengths, templateRules, minFreeWeekends, minWorkedWeekends);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, list, azubiCountsAsHelfer, inactiveRules, strengths, templateRules, minFreeWeekends, minWorkedWeekends, sollDeviation, hoursTargets);
     }
 
     public RuleSettings withAzubiCountsAsHelfer(boolean counts) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, counts, inactiveRules, strengths, templateRules, minFreeWeekends, minWorkedWeekends);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, counts, inactiveRules, strengths, templateRules, minFreeWeekends, minWorkedWeekends, sollDeviation, hoursTargets);
     }
 
     public RuleSettings withInactiveRules(Set<String> ruleTypes) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, ruleTypes, strengths, templateRules, minFreeWeekends, minWorkedWeekends);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, ruleTypes, strengths, templateRules, minFreeWeekends, minWorkedWeekends, sollDeviation, hoursTargets);
     }
 
     public RuleSettings withStrengths(Map<String, Strength> byRuleType) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, byRuleType, templateRules, minFreeWeekends, minWorkedWeekends);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, byRuleType, templateRules, minFreeWeekends, minWorkedWeekends, sollDeviation, hoursTargets);
     }
 
     public RuleSettings withTemplateRules(List<TemplateRule> rules) {
-        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths, rules, minFreeWeekends, minWorkedWeekends);
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths, rules, minFreeWeekends, minWorkedWeekends, sollDeviation, hoursTargets);
     }
 
     public RuleSettings withWeekends(int minFree, int minWorked) {
         return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths,
-                templateRules, minFree, minWorked);
+                templateRules, minFree, minWorked, sollDeviation, hoursTargets);
+    }
+
+    public RuleSettings withSollDeviation(java.math.BigDecimal hours) {
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths,
+                templateRules, minFreeWeekends, minWorkedWeekends, hours, hoursTargets);
+    }
+
+    public RuleSettings withHoursTargets(Map<java.util.UUID, HoursTarget> targets) {
+        return new RuleSettings(restTimeHours, maxHoursPerDay, requirements, azubiCountsAsHelfer, inactiveRules, strengths,
+                templateRules, minFreeWeekends, minWorkedWeekends, sollDeviation, targets);
     }
 }

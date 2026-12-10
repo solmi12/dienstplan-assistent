@@ -78,6 +78,7 @@ class RuleSettingsRepository {
                 case REST_TIME -> settings = settings.withRestTimeHours(hoursOr(row, RuleType.REST_TIME));
                 case MAX_HOURS_PER_DAY -> settings = settings.withMaxHoursPerDay(hoursOr(row, RuleType.MAX_HOURS_PER_DAY));
                 case AZUBI_COUNTS_AS_HELFER -> settings = settings.withAzubiCountsAsHelfer(row.active());
+                case HOURS_NEAR_SOLL -> settings = settings.withSollDeviation(row.hours());
                 case WEEKENDS -> settings = settings.withWeekends(RuleSettingsService.minFreeWeekends(row),
                         RuleSettingsService.minWorkedWeekends(row));
                 default -> {

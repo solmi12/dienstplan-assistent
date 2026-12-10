@@ -5,6 +5,9 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,12 +36,16 @@ import de.dienstplan.tenant.TenantContext;
 import de.dienstplan.web.FieldProblemException;
 
 /**
- * Loads a month's plan, lets {@link PlanGenerator} fill its open places and saves the result as a new schedule
- * with status SUGGESTION (variant 1): copies of the plan's entries plus the new ones (source SOLVER, not locked).
- * The month's plan itself is not changed. A new run replaces the month's previous suggestion.
+ * Loads a month's plan, lets {@link PlanGenerator} fill its open places three times (each run avoids where the
+ * earlier ones put people, so the variants differ) and saves up to three schedules with status SUGGESTION,
+ * variant 1 = best: copies of the plan's entries plus the new ones (source SOLVER, not locked). A run that equals
+ * an earlier one is dropped. The month's plan itself is not changed. A new run replaces the month's suggestions.
  */
 @Service
 class PlannerService {
+
+    /** Three plans (user decision 2026-11-27: top 3 by score). */
+    static final int VARIANTS = 3;
 
     private static final String[] MONTHS = {"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
             "September", "Oktober", "November", "Dezember"};
@@ -69,25 +76,102 @@ class PlannerService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Für %s gibt es keinen Plan".formatted(monthName(month))));
 
-        HomeRules homeRules = rules.homeRules(first);
+        HomeRules homeRules = rules.homeRules(month);
         List<Assignment> fixed = entries("SELECT employee_id, date, shift_code_id, building_id FROM assignment WHERE schedule_id = ?",
                 homeRules, plan);
         List<Assignment> imported = imported(home, homeRules);
         PlanGenerator.CodeChoice codes = codeChoice(home, homeRules, imported);
 
-        PlanGenerator.Result result;
-        try {
-            result = generator.generate(new PlanGenerator.Input(month, homeRules.buildings(),
-                    List.copyOf(homeRules.employees().values()), fixed, homeRules.settings(), homeRules.weights()::weightOf,
-                    codes, timeLimit));
-        } catch (PlanGenerator.MissingCodeException e) {
-            throw new FieldProblemException("month", missingCode(e, imported));
+        List<PlanGenerator.Result> results = new ArrayList<>();
+        Set<PlanGenerator.Placement> used = new HashSet<>();
+        List<Set<PlanGenerator.Placement>> seen = new ArrayList<>();
+        Duration perVariant = timeLimit.dividedBy(VARIANTS);
+        for (int run = 0; run < VARIANTS; run++) {
+            PlanGenerator.Result result;
+            try {
+                result = generator.generate(new PlanGenerator.Input(month, homeRules.buildings(),
+                        List.copyOf(homeRules.employees().values()), fixed, homeRules.settings(), homeRules.weights()::weightOf,
+                        codes, perVariant, Set.copyOf(used)));
+            } catch (PlanGenerator.MissingCodeException e) {
+                throw new FieldProblemException("month", missingCode(e, imported));
+            }
+            Set<PlanGenerator.Placement> placements = PlanGenerator.placements(result);
+            if (seen.contains(placements)) {
+                break; // nothing else possible without making it worse: fewer variants
+            }
+            seen.add(placements);
+            used.addAll(placements);
+            results.add(result);
+        }
+        results.sort(BEST_FIRST);
+
+        deleteSuggestions(home, first);
+        List<GenerateResponse.Variant> variants = new ArrayList<>();
+        for (int i = 0; i < results.size(); i++) {
+            PlanGenerator.Result result = results.get(i);
+            UUID suggestion = save(home, first, plan, i + 1, result);
+            variants.add(variant(i + 1, suggestion, homeRules, result));
+        }
+        audit.record("GENERATE", "schedule", variants.get(0).suggestionId(), null, Map.of("month", month.toString(),
+                "variants", variants.size(),
+                "generated", results.get(0).generated().size(), "open", results.get(0).open().size()));
+        return GenerateResponse.of(month.toString(), variants);
+    }
+
+    /** Fewest hard violations, then questions, then soft penalty, then open places; equal = the earlier run. */
+    static final Comparator<PlanGenerator.Result> BEST_FIRST = Comparator
+            .comparingInt(PlanGenerator.Result::hard)
+            .thenComparingInt(PlanGenerator.Result::ask)
+            .thenComparingLong(PlanGenerator.Result::softPenalty)
+            .thenComparingInt(r -> r.open().size());
+
+    /**
+     * "Übernehmen": the suggestion's new entries (source SOLVER, not locked) go into the month's plan, then the
+     * suggestion is deleted. Nothing in the plan is overwritten: if a person now has an entry on a day the
+     * suggestion fills, or is no longer active that day, the plan has changed since the suggestion = 409.
+     */
+    @Transactional
+    public AcceptResponse accept(YearMonth month, int variant) {
+        UUID home = TenantContext.currentHome()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
+        LocalDate first = month.atDay(1);
+        UUID plan = jdbc.query("""
+                        SELECT id FROM schedule WHERE home_id = ? AND month = ? AND status IN ('CHOSEN', 'PLANNING')
+                        ORDER BY created_at DESC LIMIT 1 FOR UPDATE""", (rs, n) -> rs.getObject("id", UUID.class), home, first)
+                .stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Für %s gibt es keinen Plan".formatted(monthName(month))));
+        UUID suggestion = jdbc.query("SELECT id FROM schedule WHERE home_id = ? AND month = ? AND status = 'SUGGESTION' AND variant = ?",
+                        (rs, n) -> rs.getObject("id", UUID.class), home, first, variant)
+                .stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, variant == 1
+                        ? "Für %s gibt es keinen Vorschlag – bitte zuerst „Plan vorschlagen“".formatted(monthName(month))
+                        : "Für %s gibt es keinen Vorschlag %d".formatted(monthName(month), variant)));
+
+        int changed = jdbc.queryForObject("""
+                SELECT count(*) FROM assignment s
+                JOIN employee e ON e.id = s.employee_id
+                WHERE s.schedule_id = ? AND s.source = 'SOLVER'
+                  AND (EXISTS (SELECT 1 FROM assignment p
+                               WHERE p.schedule_id = ? AND p.employee_id = s.employee_id AND p.date = s.date)
+                       OR s.date < e.active_from OR (e.active_until IS NOT NULL AND s.date > e.active_until))""",
+                Integer.class, suggestion, plan);
+        if (changed > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Der Plan wurde nach dem Vorschlag geändert – bitte „Plan vorschlagen“ neu starten");
         }
 
-        UUID suggestion = save(home, first, plan, result);
-        audit.record("GENERATE", "schedule", suggestion, null, Map.of("month", month.toString(),
-                "generated", result.generated().size(), "open", result.open().size()));
-        return response(suggestion, month, homeRules, result);
+        int accepted = jdbc.update("""
+                INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source)
+                SELECT home_id, ?, employee_id, date, shift_code_id, building_id, false, 'SOLVER'
+                FROM assignment WHERE schedule_id = ? AND source = 'SOLVER'""", plan, suggestion);
+        deleteSuggestions(home, first); // the other variants were built on the old plan
+        audit.record("ACCEPT", "schedule", plan, null, Map.of("month", month.toString(), "variant", variant, "accepted", accepted));
+        return new AcceptResponse(month.toString(), variant, accepted);
+    }
+
+    /** Answer of "Übernehmen": the month, the variant taken and how many new entries went into its plan. */
+    public record AcceptResponse(String month, int variant, int accepted) {
     }
 
     // ---- loading ----
@@ -155,14 +239,17 @@ class PlannerService {
 
     // ---- saving ----
 
-    private UUID save(UUID home, LocalDate first, UUID plan, PlanGenerator.Result result) {
+    private void deleteSuggestions(UUID home, LocalDate first) {
         jdbc.update("""
                 DELETE FROM assignment WHERE schedule_id IN (
                     SELECT id FROM schedule WHERE home_id = ? AND month = ? AND status = 'SUGGESTION')""", home, first);
         jdbc.update("DELETE FROM schedule WHERE home_id = ? AND month = ? AND status = 'SUGGESTION'", home, first);
+    }
+
+    private UUID save(UUID home, LocalDate first, UUID plan, int variant, PlanGenerator.Result result) {
         UUID suggestion = jdbc.queryForObject(
-                "INSERT INTO schedule (home_id, month, variant, status) VALUES (?, ?, 1, 'SUGGESTION') RETURNING id",
-                UUID.class, home, first);
+                "INSERT INTO schedule (home_id, month, variant, status) VALUES (?, ?, ?, 'SUGGESTION') RETURNING id",
+                UUID.class, home, first, variant);
         jdbc.update("""
                 INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source)
                 SELECT home_id, ?, employee_id, date, shift_code_id, building_id, locked, source
@@ -177,7 +264,7 @@ class PlannerService {
 
     // ---- answer ----
 
-    private GenerateResponse response(UUID suggestion, YearMonth month, HomeRules homeRules, PlanGenerator.Result result) {
+    private GenerateResponse.Variant variant(int number, UUID suggestion, HomeRules homeRules, PlanGenerator.Result result) {
         Map<UUID, String> stationCodes = new HashMap<>();
         homeRules.buildings().forEach(b -> stationCodes.put(b.id(), b.code()));
         Map<List<Object>, UUID> ids = new HashMap<>();
@@ -202,7 +289,7 @@ class PlannerService {
         RuleCheckResponse check = new RuleCheckResponse(hard, soft, violations.stream()
                 .map(v -> new RuleCheckResponse.ViolationDto(v.rule(), v.strength().name(), v.date(), v.employeeId(),
                         v.buildingId(), v.message(), v.hint())).toList());
-        return new GenerateResponse(suggestion, month.toString(), "SUGGESTION", new GenerateResponse.Score(result.hard(), result.ask(), result.softPenalty()),
+        return new GenerateResponse.Variant(number, suggestion, new GenerateResponse.Score(result.hard(), result.ask(), result.softPenalty()),
                 generated, open, check);
     }
 

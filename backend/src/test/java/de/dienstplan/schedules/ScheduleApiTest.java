@@ -122,7 +122,11 @@ class ScheduleApiTest {
                 .andExpect(jsonPath("$.people[0].entries[1].locked").value(true))
                 .andExpect(jsonPath("$.people[0].entries[1].start").doesNotExist())
                 .andExpect(jsonPath("$.people[1].group").doesNotExist())
-                .andExpect(jsonPath("$.people[1].balance").doesNotExist());
+                // nothing read from the import: calculated by the app, Ist = hours of the entries, no formula = no Soll
+                .andExpect(jsonPath("$.people[1].balance.calculated").value(true))
+                .andExpect(jsonPath("$.people[1].balance.ist").value(7.0))
+                .andExpect(jsonPath("$.people[1].balance.soll").doesNotExist())
+                .andExpect(jsonPath("$.people[1].balance.saldo").doesNotExist());
     }
 
     @Test

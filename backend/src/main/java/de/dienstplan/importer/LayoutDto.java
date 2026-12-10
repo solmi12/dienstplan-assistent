@@ -7,6 +7,8 @@ import java.util.Locale;
 
 import org.apache.poi.ss.util.CellReference;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import de.dienstplan.web.FieldProblemsException;
 
 /**
@@ -24,11 +26,22 @@ import de.dienstplan.web.FieldProblemsException;
  * @param lastPersonRow  last row that belongs to a person, or null = until a line that is no person
  * @param rowsPerPerson  1-10 rows per person, or null = automatic (MediFox: name, title, then contract rows)
  * @param title          where the title is, or null; the others the same
+ * @param firstNameColumn column of the first name when first and last name stand in two columns (nameColumn = last
+ *                       name; read as "Nachname, Vorname"), or null; left out of the JSON when null, so layouts
+ *                       saved before it existed stay the same
  */
 public record LayoutDto(String sheet, Integer dayHeaderRow, String firstDayColumn, Integer weekdayRow,
                         String nameColumn, Integer firstPersonRow, Integer lastPersonRow, Integer rowsPerPerson,
                         FieldDto title, FieldDto contract, FieldDto soll, FieldDto saldoVm, FieldDto ist,
-                        FieldDto saldo) {
+                        FieldDto saldo, @JsonInclude(JsonInclude.Include.NON_NULL) String firstNameColumn) {
+
+    /** One name column. */
+    public LayoutDto(String sheet, Integer dayHeaderRow, String firstDayColumn, Integer weekdayRow, String nameColumn,
+                     Integer firstPersonRow, Integer lastPersonRow, Integer rowsPerPerson, FieldDto title,
+                     FieldDto contract, FieldDto soll, FieldDto saldoVm, FieldDto ist, FieldDto saldo) {
+        this(sheet, dayHeaderRow, firstDayColumn, weekdayRow, nameColumn, firstPersonRow, lastPersonRow, rowsPerPerson,
+                title, contract, soll, saldoVm, ist, saldo, null);
+    }
 
     static final int MAX_ROWS_PER_PERSON = 10;
 
@@ -47,7 +60,8 @@ public record LayoutDto(String sheet, Integer dayHeaderRow, String firstDayColum
         return new LayoutDto(l.sheet(), l.dayHeaderRow() + 1, column(l.firstDayColumn()),
                 l.weekdayRow() == null ? null : l.weekdayRow() + 1, column(l.nameColumn()), l.firstPersonRow() + 1,
                 l.lastPersonRow() == null ? null : l.lastPersonRow() + 1, l.rowsPerPerson(),
-                field(l.title()), field(l.contract()), field(l.soll()), field(l.saldoVm()), field(l.ist()), field(l.saldo()));
+                field(l.title()), field(l.contract()), field(l.soll()), field(l.saldoVm()), field(l.ist()), field(l.saldo()),
+                l.firstNameColumn() == null ? null : column(l.firstNameColumn()));
     }
 
     /**
@@ -60,6 +74,7 @@ public record LayoutDto(String sheet, Integer dayHeaderRow, String firstDayColum
         columnProblem(firstDayColumn, "firstDayColumn", "Spalte von Tag 1", true, problems);
         row(weekdayRow, "weekdayRow", "Zeile mit den Wochentagen", false, problems);
         columnProblem(nameColumn, "nameColumn", "Spalte mit den Namen", true, problems);
+        columnProblem(firstNameColumn, "firstNameColumn", "Spalte mit den Vornamen", false, problems);
         row(firstPersonRow, "firstPersonRow", "Erste Zeile der ersten Person", true, problems);
         row(lastPersonRow, "lastPersonRow", "Letzte Zeile der letzten Person", false, problems);
         if (rowsPerPerson != null && (rowsPerPerson < 1 || rowsPerPerson > MAX_ROWS_PER_PERSON)) {
@@ -78,6 +93,13 @@ public record LayoutDto(String sheet, Integer dayHeaderRow, String firstDayColum
             if (index(nameColumn) == index(firstDayColumn)) {
                 problems.add(problem("nameColumn", "Namen und Tag 1 können nicht in derselben Spalte stehen"));
             }
+            if (firstNameColumn != null && !firstNameColumn.isBlank() && index(firstNameColumn) >= 0) {
+                if (index(firstNameColumn) == index(nameColumn)) {
+                    problems.add(problem("firstNameColumn", "Vornamen und Nachnamen müssen in verschiedenen Spalten stehen"));
+                } else if (index(firstNameColumn) == index(firstDayColumn)) {
+                    problems.add(problem("firstNameColumn", "Vornamen und Tag 1 können nicht in derselben Spalte stehen"));
+                }
+            }
         }
         field(title, "title", "Titel", false, problems);
         field(contract, "contract", "Vertrag", true, problems);
@@ -93,7 +115,8 @@ public record LayoutDto(String sheet, Integer dayHeaderRow, String firstDayColum
         return new Layout(sheetName, month, dayHeaderRow - 1, index(firstDayColumn),
                 weekdayRow == null ? null : weekdayRow - 1, index(nameColumn), firstPersonRow - 1,
                 lastPersonRow == null ? null : lastPersonRow - 1, rowsPerPerson,
-                field(title), field(contract), field(soll), field(saldoVm), field(ist), field(saldo));
+                field(title), field(contract), field(soll), field(saldoVm), field(ist), field(saldo),
+                firstNameColumn == null || firstNameColumn.isBlank() ? null : index(firstNameColumn));
     }
 
     // ---- checks ----

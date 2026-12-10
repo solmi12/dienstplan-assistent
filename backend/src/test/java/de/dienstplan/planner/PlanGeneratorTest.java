@@ -149,6 +149,93 @@ class PlanGeneratorTest {
     }
 
     @Test
+    void aLaterVariantAvoidsTheEarlierPlacementsWhereItCostsNothing() {
+        Employee fiona = person("Fachkraft, Fiona", QualificationGroup.FACHKRAFT);
+        Employee fritz = person("Fachkraft, Fritz", QualificationGroup.FACHKRAFT);
+        PlanGenerator.Result first = run(List.of(fiona, fritz), 1, 0);
+        assertThat(first.hard()).isZero();
+
+        settings = settings.withRequirements(List.of(new Requirement(AB.id(), Category.FRUEH, 1, 0)));
+        PlanGenerator.Result second = generator.generate(new PlanGenerator.Input(FEBRUARY, List.of(AB), List.of(fiona, fritz),
+                fixed, settings, v -> null, (day, kind, group) -> kind == Category.FRUEH ? F6_CODE : null, Duration.ofSeconds(3),
+                PlanGenerator.placements(first)));
+
+        // the same quality, but every day the other person
+        assertThat(second.hard()).isZero();
+        assertThat(second.open()).isEmpty();
+        assertThat(second.softPenalty()).isEqualTo(first.softPenalty());
+        assertThat(PlanGenerator.placements(second)).hasSize(28).doesNotContainAnyElementsOf(PlanGenerator.placements(first));
+    }
+
+    @Test
+    void avoidingNeverBeatsARealRule() {
+        // only Fiona may work: the second variant repeats her rather than leaving places open
+        Employee fiona = person("Fachkraft, Fiona", QualificationGroup.FACHKRAFT);
+        PlanGenerator.Result first = run(List.of(fiona), 1, 0);
+        settings = settings.withRequirements(List.of(new Requirement(AB.id(), Category.FRUEH, 1, 0)));
+        PlanGenerator.Result second = generator.generate(new PlanGenerator.Input(FEBRUARY, List.of(AB), List.of(fiona),
+                fixed, settings, v -> null, (day, kind, group) -> kind == Category.FRUEH ? F6_CODE : null, Duration.ofSeconds(3),
+                PlanGenerator.placements(first)));
+        assertThat(second.open()).isEmpty();
+        assertThat(PlanGenerator.placements(second)).isEqualTo(PlanGenerator.placements(first));
+    }
+
+    private PlanGenerator.Result runIdeal(List<Employee> people, int minFachkraft, int idealFachkraft) {
+        settings = settings.withRequirements(List.of(new Requirement(AB.id(), Category.FRUEH, minFachkraft, 0, idealFachkraft, null)));
+        return generator.generate(new PlanGenerator.Input(FEBRUARY, List.of(AB), people, fixed, settings, v -> null,
+                (day, kind, group) -> kind == Category.FRUEH ? F6_CODE : null, Duration.ofSeconds(3)));
+    }
+
+    @Test
+    void betterNumbersAreFilledWhenPeopleAreThere() {
+        Employee fiona = person("Fachkraft, Fiona", QualificationGroup.FACHKRAFT);
+        Employee fritz = person("Fachkraft, Fritz", QualificationGroup.FACHKRAFT);
+        PlanGenerator.Result result = runIdeal(List.of(fiona, fritz), 1, 2);
+
+        assertThat(result.generated()).hasSize(56);
+        assertThat(result.open()).isEmpty();
+        assertThat(result.violations()).filteredOn(v -> v.rule().equals("IDEAL_STAFF")).isEmpty();
+        assertThat(result.softPenalty()).isZero();
+    }
+
+    @Test
+    void aMissingBetterPlaceIsSoftAndNotAnOpenPlace() {
+        Employee fiona = person("Fachkraft, Fiona", QualificationGroup.FACHKRAFT);
+        PlanGenerator.Result result = runIdeal(List.of(fiona), 1, 2);
+
+        assertThat(result.generated()).hasSize(28);
+        assertThat(result.open()).isEmpty();
+        assertThat(result.hard()).isZero();
+        assertThat(result.violations()).filteredOn(v -> v.rule().equals("IDEAL_STAFF")).hasSize(28)
+                .allMatch(v -> v.strength() == Strength.SOFT);
+        // one missing person a day × weight 1
+        assertThat(result.softPenalty()).isEqualTo(28);
+    }
+
+    @Test
+    void betterNumbersSwitchedOffAreNotPlanned() {
+        settings = settings.withInactiveRules(Set.of("WEEKENDS", "IDEAL_STAFF"));
+        Employee fiona = person("Fachkraft, Fiona", QualificationGroup.FACHKRAFT);
+        Employee fritz = person("Fachkraft, Fritz", QualificationGroup.FACHKRAFT);
+        assertThat(runIdeal(List.of(fiona, fritz), 1, 2).generated()).hasSize(28);
+    }
+
+    @Test
+    void placesGoToWhoIsBelowSoll() {
+        Employee fiona = person("Fachkraft, Fiona", QualificationGroup.FACHKRAFT);
+        Employee fritz = person("Fachkraft, Fritz", QualificationGroup.FACHKRAFT);
+        // Fiona is already 40 hours over (Saldo VM +40, Soll 28); Fritz needs 28 × F6 = 196 hours. TEST VALUES.
+        settings = settings.withSollDeviation(new BigDecimal("10")).withHoursTargets(java.util.Map.of(
+                fiona.id(), new de.dienstplan.rules.HoursTarget(FEBRUARY, new BigDecimal("28"), new BigDecimal("40")),
+                fritz.id(), new de.dienstplan.rules.HoursTarget(FEBRUARY, new BigDecimal("196"), BigDecimal.ZERO)));
+        PlanGenerator.Result result = run(List.of(fiona, fritz), 1, 0);
+
+        assertThat(result.generated()).hasSize(28).allMatch(g -> g.employee().equals(fritz));
+        assertThat(result.violations()).filteredOn(v -> v.rule().equals("HOURS_NEAR_SOLL")).singleElement()
+                .satisfies(v -> assertThat(v.employeeId()).isEqualTo(fiona.id())); // her carried-over plus stays
+    }
+
+    @Test
     void nothingOpenNoSolving() {
         assertThat(run(List.of(), 0, 0).generated()).isEmpty();
     }

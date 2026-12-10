@@ -27,7 +27,7 @@ class SchemaMigrationTest {
     private static final List<String> DATA_MODEL_TABLES = List.of(
             "home", "app_user", "building", "employee", "employee_building", "contract", "preference",
             "shift_code", "requirement", "rule", "schedule", "assignment", "month_balance", "audit_log",
-            "template_rule", "import_layout");
+            "template_rule", "import_layout", "soll_formula");
 
     @Autowired
     AdminDb admin;

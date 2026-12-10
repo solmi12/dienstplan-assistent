@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -110,22 +111,38 @@ class PlannerApiTest {
                 .andExpect(jsonPath("$.generated[0].hours").value("7.00"))
                 .andExpect(jsonPath("$.generated[0].assignmentId").isNotEmpty())
                 // Anna has Urlaub on 01.03.: somebody else
-                .andExpect(jsonPath("$.generated[0].name").value(org.hamcrest.Matchers.not("Test, Anna")));
+                .andExpect(jsonPath("$.generated[0].name").value(org.hamcrest.Matchers.not("Test, Anna")))
+                // three people, one place a day: three different plans, the best first and repeated at the top
+                .andExpect(jsonPath("$.variants", hasSize(3)))
+                .andExpect(jsonPath("$.variants[0].variant").value(1))
+                .andExpect(jsonPath("$.variants[2].variant").value(3))
+                .andExpect(jsonPath("$.variants[0].suggestionId").value(org.hamcrest.Matchers.notNullValue()))
+                .andExpect(jsonPath("$.variants[1].generated", hasSize(31)))
+                .andExpect(jsonPath("$.variants[1].score.hard").value(0));
 
         // the month's plan: still only Anna's Urlaub
         assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE schedule_id = ?", Integer.class, march)).isEqualTo(1);
         assertThat(db.queryForObject("SELECT status FROM schedule WHERE id = ?", String.class, march)).isEqualTo("PLANNING");
         // the suggestion: a copy of the Urlaub plus 31 new entries
-        UUID suggestion = db.queryForObject("SELECT id FROM schedule WHERE home_id = ? AND status = 'SUGGESTION'", UUID.class, homeA);
+        assertThat(db.queryForList("SELECT variant FROM schedule WHERE home_id = ? AND status = 'SUGGESTION' ORDER BY variant",
+                Integer.class, homeA)).containsExactly(1, 2, 3);
+        UUID suggestion = db.queryForObject("SELECT id FROM schedule WHERE home_id = ? AND status = 'SUGGESTION' AND variant = 1",
+                UUID.class, homeA);
+        // the variants differ: variant 2 puts other people on most days
+        assertThat(db.queryForObject("""
+                SELECT count(*) FROM assignment a JOIN assignment b ON b.employee_id = a.employee_id AND b.date = a.date
+                WHERE a.schedule_id = ? AND a.source = 'SOLVER' AND b.source = 'SOLVER'
+                  AND b.schedule_id = (SELECT id FROM schedule WHERE home_id = ? AND status = 'SUGGESTION' AND variant = 2)""",
+                Integer.class, suggestion, homeA)).isLessThan(31);
         assertThat(db.queryForList("SELECT source FROM assignment WHERE schedule_id = ? ORDER BY source", String.class, suggestion))
                 .containsOnly("MANUAL", "SOLVER").hasSize(32);
         assertThat(db.queryForObject("SELECT count(*) FROM audit_log WHERE home_id = ? AND action = 'GENERATE'", Integer.class, homeA))
                 .isEqualTo(1);
 
-        // again: the old suggestion is replaced
+        // again: the old suggestions are replaced
         generate("2027-03").andExpect(status().isOk());
         assertThat(db.queryForObject("SELECT count(*) FROM schedule WHERE home_id = ? AND status = 'SUGGESTION'", Integer.class, homeA))
-                .isEqualTo(1);
+                .isEqualTo(3);
     }
 
     @Test
@@ -147,8 +164,72 @@ class PlannerApiTest {
     }
 
     @Test
-    void onlyThePdlGenerates() throws Exception {
+    void onlyThePdlGeneratesAndAccepts() throws Exception {
         mvc.perform(as(WBL_A, "WBL", post("/api/schedules/2027-03/generate"))).andExpect(status().isForbidden());
+        mvc.perform(as(WBL_A, "WBL", post("/api/schedules/2027-03/suggestion/accept"))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void acceptPutsTheNewEntriesIntoThePlanAndRemovesTheSuggestion() throws Exception {
+        accept("2027-03").andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Für März 2027 gibt es keinen Vorschlag – bitte zuerst „Plan vorschlagen“"));
+        generate("2027-03").andExpect(status().isOk());
+
+        UUID second = db.queryForObject("SELECT id FROM schedule WHERE home_id = ? AND status = 'SUGGESTION' AND variant = 2",
+                UUID.class, homeA);
+        List<String> secondEntries = db.queryForList("""
+                SELECT employee_id || ' ' || date FROM assignment WHERE schedule_id = ? AND source = 'SOLVER' ORDER BY 1""",
+                String.class, second);
+        mvc.perform(as(PDL_A, "PDL", post("/api/schedules/2027-03/suggestion/accept").param("variant", "4")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("variant"));
+
+        mvc.perform(as(PDL_A, "PDL", post("/api/schedules/2027-03/suggestion/accept").param("variant", "2")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.month").value("2027-03"))
+                .andExpect(jsonPath("$.variant").value(2))
+                .andExpect(jsonPath("$.accepted").value(31));
+        // exactly variant 2 went into the plan
+        assertThat(db.queryForList("""
+                SELECT employee_id || ' ' || date FROM assignment WHERE schedule_id = ? AND source = 'SOLVER' ORDER BY 1""",
+                String.class, march)).isEqualTo(secondEntries);
+
+        // the plan: Anna's Urlaub unchanged plus the 31 new entries, not locked
+        assertThat(db.queryForList("SELECT source FROM assignment WHERE schedule_id = ?", String.class, march))
+                .hasSize(32).filteredOn("SOLVER"::equals).hasSize(31);
+        assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE schedule_id = ? AND source = 'SOLVER' AND locked",
+                Integer.class, march)).isZero();
+        assertThat(db.queryForObject("SELECT locked FROM assignment WHERE schedule_id = ? AND source = 'MANUAL'", Boolean.class, march))
+                .isTrue();
+        assertThat(db.queryForObject("SELECT count(*) FROM schedule WHERE home_id = ? AND status = 'SUGGESTION'", Integer.class, homeA))
+                .isZero();
+        assertThat(db.queryForObject("SELECT count(*) FROM audit_log WHERE home_id = ? AND action = 'ACCEPT'", Integer.class, homeA))
+                .isEqualTo(1);
+        // nothing left to accept
+        accept("2027-03").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void acceptRefusesWhenThePlanChangedOnADayTheSuggestionFills() throws Exception {
+        generate("2027-03").andExpect(status().isOk());
+        UUID suggestion = db.queryForObject("SELECT id FROM schedule WHERE home_id = ? AND status = 'SUGGESTION' AND variant = 1",
+                UUID.class, homeA);
+        // the PDL enters a shift for the person the suggestion put on 02.03.
+        UUID person = db.queryForObject("SELECT employee_id FROM assignment WHERE schedule_id = ? AND date = DATE '2027-03-02'",
+                UUID.class, suggestion);
+        db.update("""
+                INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source)
+                VALUES (?, ?, ?, DATE '2027-03-02', ?, ?, false, 'MANUAL')""", homeA, march, person, f6, altbau);
+
+        accept("2027-03").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Der Plan wurde nach dem Vorschlag geändert – bitte „Plan vorschlagen“ neu starten"));
+        // nothing changed: the plan keeps its 2 entries, the suggestion stays
+        assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE schedule_id = ?", Integer.class, march)).isEqualTo(2);
+        assertThat(db.queryForObject("SELECT count(*) FROM schedule WHERE home_id = ? AND status = 'SUGGESTION'", Integer.class, homeA))
+                .isEqualTo(3);
+    }
+
+    private ResultActions accept(String month) throws Exception {
+        return mvc.perform(as(PDL_A, "PDL", post("/api/schedules/" + month + "/suggestion/accept")));
     }
 
     private ResultActions generate(String month) throws Exception {

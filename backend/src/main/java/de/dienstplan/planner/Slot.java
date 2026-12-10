@@ -25,6 +25,9 @@ public class Slot {
     private SlotGroup group;
     private SlotCode code;
     private List<Employee> candidates;
+    /** 0 = a minimum place (open = hard); else a "better" place: open costs this much (soft or hard as the PDL set). */
+    private int idealWeight;
+    private boolean idealHard;
 
     @PlanningVariable(valueRangeProviderRefs = "candidates", allowsUnassigned = true)
     private Employee employee;
@@ -40,6 +43,27 @@ public class Slot {
         this.group = group;
         this.code = code;
         this.candidates = List.copyOf(candidates);
+    }
+
+    /** A "better" place (IDEAL_STAFF): may stay open at the cost of the PDL's weight. */
+    Slot(int id, LocalDate day, UUID lineBuildingId, SlotGroup group, SlotCode code, List<Employee> candidates,
+         int idealWeight, boolean idealHard) {
+        this(id, day, lineBuildingId, group, code, candidates);
+        this.idealWeight = Math.max(1, idealWeight);
+        this.idealHard = idealHard;
+    }
+
+    /** A "better" place, not a minimum place. */
+    boolean isIdeal() {
+        return idealWeight > 0;
+    }
+
+    int getIdealWeight() {
+        return idealWeight;
+    }
+
+    boolean isIdealHard() {
+        return idealHard;
     }
 
     @ValueRangeProvider(id = "candidates")

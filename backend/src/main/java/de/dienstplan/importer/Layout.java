@@ -21,10 +21,20 @@ import java.time.YearMonth;
  * @param title          where the title is, or null
  * @param contract       where the contract text ("38,50 Std./Woche") is, or null
  * @param soll           where Soll is, or null; saldoVm, ist, saldo the same
+ * @param firstNameColumn the column with the first name when the file has first and last name in two columns
+ *                       (then nameColumn = last name; the name is "Nachname, Vorname" as MediFox writes it), or null
  */
 record Layout(String sheet, YearMonth month, int dayHeaderRow, int firstDayColumn, Integer weekdayRow, int nameColumn,
               int firstPersonRow, Integer lastPersonRow, Integer rowsPerPerson, Field title, Field contract, Field soll,
-              Field saldoVm, Field ist, Field saldo) {
+              Field saldoVm, Field ist, Field saldo, Integer firstNameColumn) {
+
+    /** One name column. */
+    Layout(String sheet, YearMonth month, int dayHeaderRow, int firstDayColumn, Integer weekdayRow, int nameColumn,
+           int firstPersonRow, Integer lastPersonRow, Integer rowsPerPerson, Field title, Field contract, Field soll,
+           Field saldoVm, Field ist, Field saldo) {
+        this(sheet, month, dayHeaderRow, firstDayColumn, weekdayRow, nameColumn, firstPersonRow, lastPersonRow,
+                rowsPerPerson, title, contract, soll, saldoVm, ist, saldo, null);
+    }
 
     /** Detected layouts: no last row, MediFox blocks. */
     Layout(String sheet, YearMonth month, int dayHeaderRow, int firstDayColumn, Integer weekdayRow, int nameColumn,

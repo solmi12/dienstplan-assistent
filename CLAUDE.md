@@ -166,7 +166,10 @@ Full spec: docs/project-plan.pdf
     complete, never tried), PUT /{id} {name} (rename, 400 field name, audit UPDATE), DELETE /{id} (204, audit DELETE;
     the next file of that kind is asked again); other home = 404 (RLS). Frontend: "Gespeicherte Aufbauten" on the
     upload screen (rename inline, delete asks once more in the row).
-    Open: first and last name in two columns (not supported yet).
+    First and last name in two columns (backend done 2026-12-09): optional layout field firstNameColumn ("C";
+    nameColumn = last name), read as "Nachname, Vorname" like MediFox (only one filled = that one); 400 field
+    layout.firstNameColumn when not a column or same as name/Tag 1; left out of the saved JSON when null (old saved
+    layouts unchanged). Frontend field in the "Aufbau der Datei" dialog still to build (frontend session).
   - replacement (M4): POST /api/replacements {absentEmployeeId, dates} (PDL) -> per day the absent person's shift
     (or note), ranked candidates (rank, penalty, newSaldo, fillsStaffing, lastResort, reasons OK/MINUS/ASK) and
     excluded people with reasons. Pure ReplacementFinder runs the real RuleChecker on the saved month (latest
@@ -208,6 +211,50 @@ Full spec: docs/project-plan.pdf
     swap). Saved as schedule SUGGESTION (variant 1, source SOLVER; plan unchanged; re-run replaces), audit GENERATE;
     response {suggestionId, score, generated[], openSlots[], ruleCheck}. Frontend: "Plan vorschlagen", suggestion
     tinted on top of the plan, open places, Verwerfen ("Übernehmen" = step 2).
+    Übernehmen (backend done 2026-12-09): POST /api/schedules/{month}/suggestion/accept (PDL) -> {month, accepted}:
+    the suggestion's SOLVER entries go into the month's plan (not locked, source SOLVER), the suggestion is deleted,
+    audit ACCEPT. Never overwrites: a person with an entry on a day the suggestion fills, or not active that day =
+    409 "Der Plan wurde nach dem Vorschlag geändert – bitte „Plan vorschlagen“ neu starten" (nothing changed).
+    No plan or no suggestion = 404. Frontend button "Übernehmen" still to build (frontend session).
+    3 variants (backend done 2026-12-09): generate runs the solver 3 times (each 1/3 of the time limit); later runs
+    get the earlier runs' person+day pairs as "avoid" (+1 soft each, real soft penalty × (places+1) so a repeat never
+    beats a real rule); a run equal to an earlier one is dropped; sorted hard, ask, soft, open; saved as SUGGESTION
+    variant 1-3 (1 = best). Response: top-level fields = variant 1 (unchanged), plus variants[] {variant,
+    suggestionId, score, generated, openSlots, ruleCheck}. Accept takes ?variant=1-3 (default 1, else 400 field
+    variant), response {month, variant, accepted}, deletes all the month's suggestions. Frontend: variant tabs +
+    Übernehmen per variant still to build.
+  - export (M7, backend done 2026-12-09): GET /api/schedules/{month}/export?format=xlsx|pdf&variant= (PDL + WBL) ->
+    file built in memory, Content-Disposition attachment "Dienstplan-2027-03[-Vorschlag-N].xlsx|pdf", Cache-Control
+    no-store, never stored; audit EXPORT. No variant = the month's plan (ScheduleService.month), variant 1-3 = that
+    suggestion (ScheduleService.suggestion; 404 "Für März 2027 gibt es keinen Vorschlag N"). Bad format/variant =
+    400 field format/variant. Layout = Dienstplan page: title, home + "erstellt am" (Europe/Berlin), name, group
+    ("Gruppe fehlt"), station, day numbers + weekdays (weekends shaded), days outside Aktiv ab/bis grey, Soll / Saldo
+    VM / Ist / Saldo; legend of the codes used (label, times, paid hours as in the legend). Excel: sheets Dienstplan +
+    Legende, frozen panes, A4 landscape fit to width. PDF (OpenPDF 2.2.2): A4 landscape, header repeats per page,
+    legend kept together. Suggestion: Ist = hours of its entries, Saldo = Saldo VM + Ist - Soll (coordinator choice;
+    the stored balance belongs to the plan). Pure PlanSheet / ExcelWriter / PdfWriter. Frontend download buttons
+    (plan + each variant) still to build.
+  - planner "better" staffing (done 2026-12-09): with IDEAL_STAFF on, extra "better" places on top of the minimum
+    (gap counted as if the minimum places were filled; no code known = no place); an empty one costs the IDEAL_STAFF
+    weight (null = 1) on the soft level, hard if the PDL made the rule hard; never listed in openSlots; the final rule
+    check reports IDEAL_STAFF as usual.
+  - balance (backend done 2026-12-10): Soll formula learned from imports. V19 soll_formula (per home + period
+    WOCHE/JAHR, versioned valid_from/valid_to, RLS). Pure SollFormula catalogue (WEEKDAYS Mo-Fr ÷5, MON_TO_SAT,
+    CALENDAR_DAYS, AVERAGE_WEEKS ×13÷3, FOUR_WEEKS; YEAR_TWELFTH, YEAR_CALENDAR_DAYS, YEAR_WEEKDAYS, YEAR_FOUR_WEEKS;
+    rounded to 2 decimals, no public holidays) + SollLearner (match = within 0,01; person-months with one contract
+    of the period the whole month; most matches recommended, none = null; mismatches listed, max 20).
+    GET /api/soll-formula?date= (PDL+WBL) {week, year} confirmed; GET /suggestion {months, week, year: observations,
+    recommended, candidates[], mismatches[]}; PUT /{period} {formula, validFrom} (PDL; 400 field formula/validFrom/
+    period; earlier than latest = 409; same date replaces; audit soll_formula). MonthBalanceService: person-months
+    without stored balance get Soll = confirmed formula × contract valid on the 1st (else latest in the month),
+    Saldo VM = Saldo of the month before (stored, or calculated from its plan, up to 36 months back); unknown = null,
+    never guessed. GET /api/schedules/{month} shows such balances with balance.calculated=true.
+    Rule HOURS_NEAR_SOLL (last in RuleType, SOFT, hours = allowed deviation of the new Saldo from 0, NO default =
+    nothing checked until the PDL sets it): only for a whole-month check and people with Soll + Saldo VM known.
+    Planner: counts each started hour outside the band × weight (so every shift towards Soll pays off); it only
+    fills minimum / "better" places, it never adds extra shifts just to reach Soll.
+    Frontend still to build: Soll formula page (suggestion, confirm), HOURS_NEAR_SOLL on the settings page,
+    "berechnet" marker for calculated balances.
   - Frontend Dienstplan page (M5 step 1, read-only): month picker, grid with group, station, Soll/Saldo VM/Ist/
     Saldo, locked cells marked; "Regeln prüfen" marks violations (hard red, soft amber).
   - schedules (M4 step 1, read-only): GET /api/schedules (imported months, newest first) and

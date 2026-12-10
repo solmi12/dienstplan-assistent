@@ -17,10 +17,12 @@ import de.dienstplan.rules.Employee;
 /**
  * Score of a candidate month:
  * <ul>
- *   <li>hard: every open place (= a missing person of the minimum staffing), two places of one person on the
+ *   <li>hard: every open minimum place (= a missing person of the minimum staffing), two places of one person on the
  *       same day, and every hard rule the real rule check finds per person;</li>
  *   <li>medium: questions for the PDL ("kann nur" not confirmed, "Gruppe fehlt"), worse than any soft rule;</li>
- *   <li>soft: soft rules × the PDL's weight (1 if none set).</li>
+ *   <li>soft: soft rules × the PDL's weight (1 if none set) and every open "better" place × the IDEAL_STAFF weight
+ *       (hard if the PDL made that rule hard), times the context's repeat factor, plus 1 per place
+ *       given to a person who has that day in an earlier variant (so variants differ only where it costs nothing).</li>
  * </ul>
  */
 public class PlannerScore implements EasyScoreCalculator<PlannerSolution, HardMediumSoftScore> {
@@ -30,15 +32,25 @@ public class PlannerScore implements EasyScoreCalculator<PlannerSolution, HardMe
         long hard = 0;
         long ask = 0;
         long soft = 0;
+        long repeats = 0;
+        PlannerContext context = solution.getContext();
         Map<UUID, List<Slot>> slotsOf = new HashMap<>();
         for (Slot slot : solution.getSlots()) {
             if (slot.getEmployee() == null) {
-                hard++;
+                if (!slot.isIdeal()) {
+                    hard++;
+                } else if (slot.isIdealHard()) {
+                    hard++;
+                } else {
+                    soft += slot.getIdealWeight();
+                }
             } else {
                 slotsOf.computeIfAbsent(slot.getEmployee().id(), id -> new ArrayList<>()).add(slot);
+                if (context.repeats(slot.getEmployee(), slot.getDay())) {
+                    repeats++;
+                }
             }
         }
-        PlannerContext context = solution.getContext();
         for (Employee e : context.employees()) {
             List<Slot> own = slotsOf.getOrDefault(e.id(), List.of());
             if (own.size() > 1) {
@@ -56,6 +68,6 @@ public class PlannerScore implements EasyScoreCalculator<PlannerSolution, HardMe
             ask += score.ask();
             soft += score.soft();
         }
-        return HardMediumSoftScore.of(-hard, -ask, -soft);
+        return HardMediumSoftScore.of(-hard, -ask, -(soft * context.repeatFactor() + repeats));
     }
 }

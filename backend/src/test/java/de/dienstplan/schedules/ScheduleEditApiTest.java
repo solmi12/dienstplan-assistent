@@ -114,7 +114,9 @@ class ScheduleEditApiTest {
                 // every active employee, so the PDL can find anyone (Ina is inactive)
                 .andExpect(jsonPath("$.people[*].name", contains("Test, Anna")))
                 .andExpect(jsonPath("$.people[0].entries", hasSize(0)))
-                .andExpect(jsonPath("$.people[0].balance").doesNotExist());
+                .andExpect(jsonPath("$.people[0].balance.calculated").value(true))
+                .andExpect(jsonPath("$.people[0].balance.ist").value(0))
+                .andExpect(jsonPath("$.people[0].balance.soll").doesNotExist());
         // an inactive person with an entry in the month is still shown
         UUID march = db.queryForObject("SELECT id FROM schedule WHERE home_id = ? AND month = DATE '2027-03-01'", UUID.class, homeA);
         db.update("INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, locked, source) VALUES (?, ?, ?, DATE '2027-03-02', ?, true, 'MANUAL')",

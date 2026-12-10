@@ -189,6 +189,31 @@ class RealLookingFilesTest {
         assertThat(month.people()).singleElement().satisfies(p -> assertThat(p.days().get(0).marks()).containsExactly("AB"));
     }
 
+    /** Nachname | Vorname in two columns: read as "Nachname, Vorname", the way MediFox writes names. */
+    @Test
+    void firstAndLastNameInTwoColumns() throws IOException {
+        byte[] file = workbook(wb -> {
+            Sheet s = wb.createSheet("Plan");
+            text(s, 0, 0, "Februar 2027");
+            row(s, 1, "Nachname", "Vorname", "Vertrag");
+            for (int d = 1; d <= 28; d++) {
+                s.getRow(1).createCell(2 + d).setCellValue(d);
+            }
+            person(s, 2, 0, "Testperson", "38,50 Std./Woche", "F6");
+            s.getRow(2).getCell(0).setCellValue("Testperson");
+            s.getRow(2).getCell(1).setCellValue("Alma");
+            s.getRow(2).getCell(2).setCellValue("38,50 Std./Woche");
+            row(s, 3, "Beispiel", "", "20,00 Std./Woche", "", "N");
+        });
+        LayoutDto layout = new LayoutDto(null, 2, "D", null, "A", 3, null, 1, null, new LayoutDto.FieldDto("C", 1),
+                null, null, null, null, "B");
+
+        ImportedMonth month = reader.read(new ByteArrayInputStream(file), null, layout).month();
+
+        assertThat(errors(month)).isEmpty();
+        assertThat(month.people()).extracting(Person::name).containsExactly("Testperson, Alma", "Beispiel");
+    }
+
     /** Older homes save Excel 97-2003 (.xls): read the same way, colours from the palette. */
     @Test
     void anOldXlsFileIsReadToo() throws IOException {

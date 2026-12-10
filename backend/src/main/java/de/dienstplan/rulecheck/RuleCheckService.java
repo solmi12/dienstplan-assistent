@@ -4,6 +4,7 @@ import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -22,7 +23,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import de.dienstplan.balance.MonthBalanceService;
 import de.dienstplan.rules.Assignment;
+import de.dienstplan.rules.HoursTarget;
+import de.dienstplan.rules.RuleSettings;
 import de.dienstplan.rules.Building;
 import de.dienstplan.rules.CanOnly;
 import de.dienstplan.rules.Category;
@@ -48,9 +52,12 @@ public class RuleCheckService {
     private final RuleSettingsRepository settings;
     private final RuleChecker checker = new RuleChecker();
 
-    RuleCheckService(JdbcTemplate jdbc, RuleSettingsRepository settings) {
+    private final MonthBalanceService balances;
+
+    RuleCheckService(JdbcTemplate jdbc, RuleSettingsRepository settings, MonthBalanceService balances) {
         this.jdbc = jdbc;
         this.settings = settings;
+        this.balances = balances;
     }
 
     @Transactional(readOnly = true)
@@ -90,7 +97,11 @@ public class RuleCheckService {
         }
 
         Plan plan = new Plan(request.from(), request.to(), buildings, List.copyOf(planned.values()), assignments);
-        List<Violation> violations = checker.check(plan, settings.validOn(home, request.from()));
+        RuleSettings valid = settings.validOn(home, request.from());
+        if (wholeMonth(request.from(), request.to()) && valid.sollDeviation() != null) {
+            valid = valid.withHoursTargets(targets(YearMonth.from(request.from()), planned.keySet()));
+        }
+        List<Violation> violations = checker.check(plan, valid);
         return new RuleCheckResponse(
                 (int) violations.stream().filter(v -> v.strength() == Strength.HARD).count(),
                 (int) violations.stream().filter(v -> v.strength() == Strength.SOFT).count(),
@@ -108,6 +119,33 @@ public class RuleCheckService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
         return new HomeRules(buildings(home), employees(home), shiftCodes(home), settings.validOn(home, day),
                 settings.weightsValidOn(home, day));
+    }
+
+    /**
+     * Like {@link #homeRules(LocalDate)} on the month's 1st, plus Soll and Saldo VM of every employee active in the
+     * month (HOURS_NEAR_SOLL), when the PDL set the allowed deviation. For the planner.
+     */
+    @Transactional(readOnly = true)
+    public HomeRules homeRules(YearMonth month) {
+        HomeRules rules = homeRules(month.atDay(1));
+        if (rules.settings().sollDeviation() == null) {
+            return rules;
+        }
+        List<UUID> active = rules.employees().values().stream()
+                .filter(e -> month.atDay(1).datesUntil(month.atEndOfMonth().plusDays(1)).anyMatch(e::isActiveOn))
+                .map(Employee::id).toList();
+        return new HomeRules(rules.buildings(), rules.employees(), rules.codes(),
+                rules.settings().withHoursTargets(targets(month, active)), rules.weights());
+    }
+
+    private Map<UUID, HoursTarget> targets(YearMonth month, java.util.Collection<UUID> employees) {
+        Map<UUID, HoursTarget> targets = new HashMap<>();
+        balances.start(month, employees).forEach((id, s) -> targets.put(id, new HoursTarget(month, s.soll(), s.saldoVm())));
+        return targets;
+    }
+
+    private static boolean wholeMonth(LocalDate from, LocalDate to) {
+        return from.getDayOfMonth() == 1 && to.equals(YearMonth.from(from).atEndOfMonth());
     }
 
     private List<Building> buildings(UUID home) {

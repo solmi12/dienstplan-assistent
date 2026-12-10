@@ -64,6 +64,9 @@ class RuleSettingsService {
         if (type.hasHours() && hours == null) {
             throw badRequest("Stunden fehlen");
         }
+        if (hours != null && hours.signum() < 0) {
+            throw badRequest("Stunden dürfen nicht negativ sein");
+        }
         Integer onlyPercent = type.hasPercents() ? request.onlyPercent() : null;
         Integer likesPercent = type.hasPercents() ? request.likesPercent() : null;
         Integer minShifts = type.hasPercents() ? request.minShifts() : null;

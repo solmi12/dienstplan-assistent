@@ -29,6 +29,7 @@ import de.dienstplan.rules.Requirement;
 import de.dienstplan.rules.RuleChecker;
 import de.dienstplan.rules.RuleSettings;
 import de.dienstplan.rules.StaffCount;
+import de.dienstplan.rules.Strength;
 import de.dienstplan.rules.Violation;
 
 /**
@@ -37,7 +38,8 @@ import de.dienstplan.rules.Violation;
  *   <li>Every existing entry is fixed and stays as it is (locked or not).</li>
  *   <li>Open places per day, staffing line and shift kind = minimum minus what the fixed entries already give
  *       (counted like the rule check, {@link StaffCount}; extra Fachkräfte fill Helfer places). Station lines
- *       first; a whole-home line then also counts the places of the station lines. "Better" numbers: later.</li>
+ *       first; a whole-home line then also counts the places of the station lines. "Better" numbers: extra places on top
+ *       that may stay open at the PDL's IDEAL_STAFF weight (soft), never listed as open places.</li>
  *   <li>A place may only go to someone active that day, without any entry that day, of a fitting group, allowed
  *       on the code and in the station. The solver picks among them; a place nobody can take stays open.</li>
  *   <li>The result is checked once with the full rule check, exactly like "Regeln prüfen".</li>
@@ -57,8 +59,23 @@ public final class PlanGenerator {
      * @param settings  the rule settings valid on the 1st, staffing lines included
      * @param weights   the PDL's weight of a soft violation, or null if none is set
      */
+    /**
+     * @param avoid person + day pairs earlier variants already used: each repeat costs a little, below every real
+     *              rule (only decides between otherwise equal plans), so the variants differ
+     */
     public record Input(YearMonth month, List<Building> buildings, List<Employee> employees, List<Assignment> fixed,
-                        RuleSettings settings, Function<Violation, Integer> weights, CodeChoice codes, Duration timeLimit) {
+                        RuleSettings settings, Function<Violation, Integer> weights, CodeChoice codes, Duration timeLimit,
+                        Set<Placement> avoid) {
+
+        /** The first variant: nothing to avoid. */
+        public Input(YearMonth month, List<Building> buildings, List<Employee> employees, List<Assignment> fixed,
+                     RuleSettings settings, Function<Violation, Integer> weights, CodeChoice codes, Duration timeLimit) {
+            this(month, buildings, employees, fixed, settings, weights, codes, timeLimit, Set.of());
+        }
+    }
+
+    /** A person on a day (which place does not matter for telling variants apart). */
+    public record Placement(UUID employeeId, LocalDate day) {
     }
 
     /** One filled place. */
@@ -107,13 +124,17 @@ public final class PlanGenerator {
 
         Map<UUID, List<Assignment>> fixedOf = new HashMap<>();
         in.fixed().forEach(a -> fixedOf.computeIfAbsent(a.employee().id(), id -> new ArrayList<>()).add(a));
-        PlannerContext context = new PlannerContext(from, to, in.buildings(), in.employees(), fixedOf, in.settings(), in.weights());
+        PlannerContext context = new PlannerContext(from, to, in.buildings(), in.employees(), fixedOf, in.settings(), in.weights(),
+                in.avoid(), slots.size() + 1L);
         PlannerSolution best = slots.isEmpty() ? new PlannerSolution(slots, context) : solve(new PlannerSolution(slots, context), in.timeLimit());
 
         List<Generated> generated = new ArrayList<>();
         List<OpenSlot> open = new ArrayList<>();
         for (Slot s : best.getSlots()) {
             if (s.getEmployee() == null) {
+                if (s.isIdeal()) {
+                    continue; // a "better" place left empty: the rule check reports IDEAL_STAFF
+                }
                 open.add(new OpenSlot(s.getDay(), s.getLineBuildingId(), s.getCode().code().category(), s.getGroup()));
             } else {
                 generated.add(new Generated(s.getEmployee(), s.getDay(), s.getCode(), s.buildingFor(s.getEmployee())));
@@ -126,7 +147,8 @@ public final class PlanGenerator {
         Set<Employee> people = new HashSet<>(in.employees());
         in.fixed().forEach(a -> people.add(a.employee()));
         List<Violation> violations = new RuleChecker().check(new Plan(from, to, in.buildings(), List.copyOf(people), all), in.settings());
-        long soft = best.getScore() == null ? 0 : -best.getScore().softScore();
+        // the soft level is real soft penalty × repeatFactor + repeats: report the real one only
+        long soft = best.getScore() == null ? 0 : -best.getScore().softScore() / context.repeatFactor();
         Map<UUID, Employee> byId = new HashMap<>();
         people.forEach(e -> byId.put(e.id(), e));
         int ask = (int) violations.stream()
@@ -136,6 +158,15 @@ public final class PlanGenerator {
         int hard = (int) violations.stream().filter(v -> v.strength() == de.dienstplan.rules.Strength.HARD).count() - ask;
         return new Result(generated, open, hard, ask, soft, violations);
     }
+
+    /** Where the result puts people: to be avoided by the next variant. */
+    public static Set<Placement> placements(Result result) {
+        Set<Placement> used = new HashSet<>();
+        result.generated().forEach(g -> used.add(new Placement(g.employee().id(), g.day())));
+        return used;
+    }
+
+    static final String IDEAL_STAFF = "IDEAL_STAFF";
 
     /** Unchanged best score this long after the hard rules are kept = done (soft rules only polish). */
     private static final Duration SETTLED = Duration.ofSeconds(5);
@@ -164,6 +195,8 @@ public final class PlanGenerator {
 
     private static List<Slot> slots(Input in, LocalDate from, LocalDate to) {
         boolean azubi = in.settings().azubiCountsAsHelfer();
+        boolean ideal = in.settings().isActive(IDEAL_STAFF);
+        boolean idealHard = in.settings().strengthOf(IDEAL_STAFF, Strength.SOFT) == Strength.HARD;
         List<Requirement> lines = new ArrayList<>(in.settings().requirements());
         lines.sort(Comparator.comparing(r -> r.buildingId() == null)); // station lines first
         Map<UUID, Set<LocalDate>> busy = new HashMap<>();
@@ -195,9 +228,40 @@ public final class PlanGenerator {
                     p[0] += fachkraftGap;
                     p[1] += helferGap;
                 }
+                if (ideal) {
+                    // "better" numbers on top, counted as if the minimum places were filled; the rule check decides
+                    int fkAfterMin = Math.max(fachkraft, line.minFachkraft());
+                    int idealFkGap = Math.max(0, line.idealFachkraftOrMin() - fkAfterMin);
+                    int helferAfterMin = helfer + helferGap + Math.max(0, fachkraft - line.idealFachkraftOrMin());
+                    int idealHelferGap = Math.max(0, line.idealHelferOrMin() - helferAfterMin);
+                    int weight = idealWeight(in, day, line);
+                    for (int i = 0; i < idealFkGap; i++) {
+                        idealSlot(in, slots, day, line, SlotGroup.FACHKRAFT, busy, azubi, weight, idealHard);
+                    }
+                    for (int i = 0; i < idealHelferGap; i++) {
+                        idealSlot(in, slots, day, line, SlotGroup.HELFER, busy, azubi, weight, idealHard);
+                    }
+                }
             }
         }
         return slots;
+    }
+
+    /** The PDL's weight of a missed "better" number on this day and line (null = 1, as for every soft rule). */
+    private static int idealWeight(Input in, LocalDate day, Requirement line) {
+        Integer w = in.weights().apply(new Violation(IDEAL_STAFF, Strength.SOFT, day, null, line.buildingId(), "", null));
+        return w == null ? 1 : w;
+    }
+
+    /** A "better" place; none if no code is known for it (a "better" number never stops the planner). */
+    private static void idealSlot(Input in, List<Slot> slots, LocalDate day, Requirement line, SlotGroup group,
+                                  Map<UUID, Set<LocalDate>> busy, boolean azubi, int weight, boolean hard) {
+        SlotCode code = in.codes().on(day, line.category(), group);
+        if (code == null) {
+            return;
+        }
+        Slot base = slot(in, slots.size(), day, line, group, busy, azubi);
+        slots.add(new Slot(base.getId(), day, line.buildingId(), group, code, base.getCandidates(), weight, hard));
     }
 
     private static Slot slot(Input in, int id, LocalDate day, Requirement line, SlotGroup group,

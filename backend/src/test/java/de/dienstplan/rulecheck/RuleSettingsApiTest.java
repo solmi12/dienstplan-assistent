@@ -72,10 +72,10 @@ class RuleSettingsApiTest {
     void withoutSettingsEveryRuleHasItsDefault() throws Exception {
         mvc.perform(as(PDL_A, "PDL", get("/api/rule-settings")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(14)))
+                .andExpect(jsonPath("$", hasSize(15)))
                 .andExpect(jsonPath("$[*].type", contains("REST_TIME", "MAX_HOURS_PER_DAY", "MIN_FACHKRAFT", "MIN_STAFF", "IDEAL_STAFF",
                         "ALLOWED_GROUP", "ALLOWED_BUILDING", "GROUP_MISSING", "CAN_ONLY", "FIXED_ENTRY", "AZUBI_COUNTS_AS_HELFER",
-                        "PREFERENCE_LEARNING", "WEEKENDS", "ACTIVE_DATES")))
+                        "PREFERENCE_LEARNING", "WEEKENDS", "ACTIVE_DATES", "HOURS_NEAR_SOLL")))
                 .andExpect(jsonPath("$[0].label").value("Ruhezeit zwischen zwei Diensten"))
                 .andExpect(jsonPath("$[0].kind").value("RULE"))
                 .andExpect(jsonPath("$[0].active").value(true))
@@ -103,7 +103,10 @@ class RuleSettingsApiTest {
                 .andExpect(jsonPath("$[12].strength").value("HARD"))
                 .andExpect(jsonPath("$[12].minFreeWeekends").value(1))
                 .andExpect(jsonPath("$[12].minWorkedWeekends").value(1))
-                .andExpect(jsonPath("$[0].minFreeWeekends").doesNotExist());
+                .andExpect(jsonPath("$[0].minFreeWeekends").doesNotExist())
+                .andExpect(jsonPath("$[14].kind").value("RULE"))
+                .andExpect(jsonPath("$[14].strength").value("SOFT"))
+                .andExpect(jsonPath("$[14].hours").doesNotExist());
     }
 
     @Test
