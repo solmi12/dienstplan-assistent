@@ -285,7 +285,20 @@ Full spec: docs/project-plan.pdf
   All settings by env vars (DB_URL, DB_USER/DB_PASSWORD, DB_APP_USER/DB_APP_PASSWORD, KEYCLOAK_ISSUER_URI,
   CORS_ALLOWED_ORIGINS, PLANNER_TIME_LIMIT, SERVER_PORT). Verified on a fresh empty DB: 19 migrations, health UP,
   401 without token, /api/me with a Keycloak token. Pointed at a DB with dev seeds it refuses to start (Flyway).
-  Open (needs user OK): production docker-compose (backend + frontend + Keycloak prod mode + Postgres).
+- Production setup (2026-12-10, user OK, HTTPS "both"): docker-compose.prod.yml (project "dienstplan") + .env.example
+  (.env git-ignored) + deploy/: Caddyfile, keycloak/realm-dienstplan.json (prod realm: no users, no password grant,
+  bruteForceProtected, passwordPolicy length(12) and notUsername = coordinator choice; frontend URIs = ${PUBLIC_URL}
+  filled by Keycloak at import), postgres-init/10-keycloak-db.sh (own DB + user keycloak, first start only),
+  certs/ (*.pem git-ignored). Guide: docs/installation.md (German, for the home's IT).
+  Services: postgres (no port), keycloak 26 `start --import-realm` (realm imported once, "already exists. Import
+  skipped" afterwards; KC_HOSTNAME=PUBLIC_URL/auth, relative path /auth, HTTP inside, proxy headers), backend
+  (issuer = PUBLIC_URL/auth/realms/dienstplan, JWKs fetched internally via SPRING_SECURITY_OAUTH2_RESOURCESERVER_
+  JWT_JWKSETURI), frontend (build ./frontend, port 80), caddy (only one with ports 80/443): /api -> backend,
+  /auth -> keycloak, rest -> frontend, /config.json generated from PUBLIC_URL (frontend code unchanged). CADDY_TLS =
+  e-mail (Let's Encrypt) | internal (own CA, PCs trust root.crt) | "/certs/cert.pem /certs/key.pem".
+  Verified locally (internal + own cert; Let's Encrypt needs a public domain): login, admin creates home, PDL sees
+  it, data survives Keycloak restart and down/up. Actuator not reachable from outside.
+  Frontend session to do: frontend/Dockerfile (built app on port 80, unknown paths -> index.html for Angular routes).
 - First-run setup (admin module, 2026-12-10, user OK): V20 SECURITY DEFINER functions admin_create_home,
   admin_link_user, admin_list_homes (the ADMIN has no home, RLS blocks everything else; audit rows user_id NULL,
   after.by = Admin's Keycloak id). ADMIN only: GET /api/admin/homes (id, name, address, createdAt, users; no plan
@@ -325,7 +338,8 @@ M7 Export + docs, M8 Pilot.
 
 ## Folder ownership (two Claude sessions run in parallel)
 - Backend session (IntelliJ): works only in backend/, plus the shared files
-  docker-compose.yml, keycloak/, .github/, .gitignore and this CLAUDE.md.
+  docker-compose.yml, docker-compose.prod.yml, .env.example, deploy/, docs/installation.md, keycloak/, .github/,
+  .gitignore and this CLAUDE.md.
 - Frontend session (VS Code): works only in frontend/ (see frontend/CLAUDE.md).
 - Commit only your own folder: git add backend/ or git add frontend/.
   Run git pull --rebase before git push.

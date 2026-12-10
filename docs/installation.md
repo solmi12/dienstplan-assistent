@@ -1,0 +1,91 @@
+# Dienstplan-Assistent – Installation auf einem Server
+
+Für die IT eines Hauses oder einen Dienstleister. Ein Server mit Linux und Docker reicht; alle Häuser nutzen dieselben
+Dateien, nur die Einstellungen in `.env` sind je Installation verschieden.
+
+## Was läuft
+
+| Teil       | Aufgabe                                                             | Von außen erreichbar |
+|------------|---------------------------------------------------------------------|----------------------|
+| caddy      | HTTPS, leitet weiter: `/` App, `/api` Backend, `/auth` Anmeldung    | ja (Port 80 und 443) |
+| frontend   | die App im Browser (Angular)                                        | nur über caddy       |
+| backend    | Schnittstelle und Regeln (Java)                                     | nur über caddy       |
+| keycloak   | Anmeldung und Benutzer                                              | nur über caddy       |
+| postgres   | Datenbank (App und Keycloak, je eigene Datenbank)                   | nein                 |
+
+## 1. Voraussetzungen
+
+- Linux-Server mit Docker und Docker Compose (`docker compose version`), mind. 4 GB RAM.
+- Ein Name für den Server, z. B. `dienstplan.haus-am-park.de` (im Internet) oder `dienstplan.heim.local` (nur im
+  Hausnetz), der auf den Server zeigt.
+- Ports 80 und 443 frei.
+
+## 2. Einstellungen
+
+```sh
+git clone <repository> dienstplan && cd dienstplan
+cp .env.example .env
+```
+
+In `.env` eintragen:
+
+- `PUBLIC_URL` und `DOMAIN`: die Adresse, z. B. `https://dienstplan.haus-am-park.de` und `dienstplan.haus-am-park.de`.
+- Alle Passwörter: lang und zufällig, z. B. mit `openssl rand -base64 24`. Die Datei `.env` nie weitergeben.
+- `CADDY_TLS`: wie HTTPS funktioniert, siehe 3.
+
+## 3. HTTPS – eine von drei Möglichkeiten
+
+**A. Erreichbar aus dem Internet** – `CADDY_TLS=it@haus-am-park.de` (eine E-Mail-Adresse).
+Caddy holt das Zertifikat selbst bei Let's Encrypt und erneuert es. Der Name muss im Internet auf den Server zeigen
+und die Ports 80 und 443 müssen von außen erreichbar sein.
+
+**B. Nur im Hausnetz** – `CADDY_TLS=internal`.
+Caddy stellt ein eigenes Zertifikat aus. Jeder PC muss Caddys Stammzertifikat einmal als vertrauenswürdig
+hinterlegen, sonst warnt der Browser. Das Stammzertifikat holen (nach dem ersten Start):
+
+```sh
+docker compose -f docker-compose.prod.yml cp caddy:/data/caddy/pki/authorities/local/root.crt ./dienstplan-root.crt
+```
+
+Unter Windows: Doppelklick → „Zertifikat installieren“ → „Vertrauenswürdige Stammzertifizierungsstellen“
+(oder per Gruppenrichtlinie für alle PCs).
+
+**C. Eigenes Zertifikat des Hauses** – `CADDY_TLS=/certs/cert.pem /certs/key.pem`.
+Zertifikat (mit Zwischenzertifikaten) als `deploy/certs/cert.pem`, Schlüssel als `deploy/certs/key.pem` ablegen.
+
+## 4. Starten
+
+```sh
+docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml ps      # alle "running"; der erste Start dauert 1–2 Minuten
+```
+
+Beim ersten Start legt die Datenbank die Keycloak-Datenbank an, Keycloak übernimmt die Anmelde-Einstellungen
+(`deploy/keycloak/realm-dienstplan.json`) und das Backend richtet die Tabellen ein. Bei jedem weiteren Start bleibt
+alles, wie es ist (Benutzer und Daten liegen in Docker-Volumes).
+
+## 5. Erstes Haus einrichten
+
+1. Keycloak-Konsole öffnen: `PUBLIC_URL/auth/admin`, anmelden mit `KEYCLOAK_ADMIN_USER` / `KEYCLOAK_ADMIN_PASSWORD`.
+2. Realm **dienstplan** wählen → Users → *Add user*:
+   - ein Benutzer für den Anbieter-Admin, Rolle (Role mapping) **ADMIN**,
+   - ein Benutzer für die PDL, Rolle **PDL**. Unter *Credentials* ein vorläufiges Passwort setzen
+     (mind. 12 Zeichen, „Temporary“ an: die PDL wählt beim ersten Anmelden ein eigenes).
+3. Die ID der PDL steht in Keycloak beim Benutzer (*ID*). Alternativ meldet sich die PDL einmal in der App an;
+   solange sie keinem Haus zugeordnet ist, zeigt die App ihre Benutzer-ID.
+4. Als Admin das Haus anlegen (bis es dafür eine Seite in der App gibt, per Schnittstelle):
+   `POST PUBLIC_URL/api/admin/homes` mit `{"name": "Haus Am Park", "pdlKeycloakId": "<ID der PDL>"}`.
+   Weitere Personen: `POST PUBLIC_URL/api/admin/homes/<homeId>/users` mit `{"keycloakId": "...", "role": "WBL"}`.
+   Die Rolle in Keycloak muss dieselbe sein.
+
+Danach meldet sich die PDL unter `PUBLIC_URL` an und lädt die MediFox-Datei hoch.
+
+## Betrieb
+
+- **Update:** `git pull` und `docker compose -f docker-compose.prod.yml up -d --build`. Neue Datenbank-Schritte
+  laufen beim Start des Backends von selbst.
+- **Sicherung:** täglich die Datenbank sichern, z. B.
+  `docker compose -f docker-compose.prod.yml exec -T postgres pg_dumpall -U dienstplan > sicherung-$(date +%F).sql`,
+  und die Datei an einem anderen Ort aufbewahren. Ebenso `.env` (Passwörter) sicher aufbewahren.
+- **Protokolle:** `docker compose -f docker-compose.prod.yml logs -f backend` (oder keycloak, caddy).
+- **Volumes nie löschen** (`down -v` löscht alle Daten).

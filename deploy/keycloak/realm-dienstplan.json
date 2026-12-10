@@ -1,0 +1,89 @@
+{
+  "realm": "dienstplan",
+  "enabled": true,
+  "sslRequired": "external",
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "PDL",
+        "description": "Pflegedienstleitung"
+      },
+      {
+        "name": "WBL",
+        "description": "Wohnbereichsleitung"
+      },
+      {
+        "name": "MITARBEITER",
+        "description": "Mitarbeiter/in"
+      },
+      {
+        "name": "ADMIN",
+        "description": "Technical administrator"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "dienstplan-backend",
+      "name": "Dienstplan Backend API",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "audience-dienstplan-backend",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "dienstplan-backend",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ],
+      "bearerOnly": false
+    },
+    {
+      "clientId": "dienstplan-frontend",
+      "name": "Dienstplan Web App (Angular)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "http://localhost:4200",
+      "baseUrl": "/",
+      "redirectUris": [
+        "${PUBLIC_URL}/*"
+      ],
+      "webOrigins": [
+        "${PUBLIC_URL}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${PUBLIC_URL}/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-dienstplan-backend",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "dienstplan-backend",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "bruteForceProtected": true,
+  "passwordPolicy": "length(12) and notUsername"
+}

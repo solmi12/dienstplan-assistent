@@ -1,0 +1,95 @@
+# Production: the whole app on one server (a home's own server or a hosted one), the same files for every home.
+# Settings: copy .env.example to .env and fill it in. Guide: docs/installation.md
+#   docker compose -f docker-compose.prod.yml up -d --build
+# docker-compose.yml (without .prod) stays the developer setup.
+name: dienstplan
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dienstplan
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD in .env}
+      POSTGRES_DB: dienstplan
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}  # read by postgres-init
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dienstplan -d dienstplan"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    # no ports: the database is reachable only inside this setup
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    restart: unless-stopped
+    command: start --import-realm   # production mode; the realm is imported once, later changes stay in the DB
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: ${PUBLIC_URL:?set PUBLIC_URL in .env}/auth
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HTTP_ENABLED: "true"          # plain HTTP only inside this setup; Caddy does HTTPS
+      KC_PROXY_HEADERS: xforwarded
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+      PUBLIC_URL: ${PUBLIC_URL}        # used in deploy/keycloak/realm-dienstplan.json (allowed app address)
+    volumes:
+      - ./deploy/keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    build: ./backend
+    image: dienstplan-backend
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/dienstplan
+      DB_USER: dienstplan
+      DB_PASSWORD: ${DB_OWNER_PASSWORD}
+      DB_APP_USER: dienstplan_app
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?set DB_APP_PASSWORD in .env}
+      # tokens must name the public address; the signing keys are fetched inside this setup
+      KEYCLOAK_ISSUER_URI: ${PUBLIC_URL}/auth/realms/dienstplan
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/auth/realms/dienstplan/protocol/openid-connect/certs
+      CORS_ALLOWED_ORIGINS: ${PUBLIC_URL}
+      PLANNER_TIME_LIMIT: ${PLANNER_TIME_LIMIT:-30s}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend    # frontend/Dockerfile: the built Angular app served on port 80 (frontend session)
+    image: dienstplan-frontend
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      PUBLIC_URL: ${PUBLIC_URL}
+      CADDY_TLS: ${CADDY_TLS:?set CADDY_TLS in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/certs:/certs:ro
+      - caddy_data:/data        # certificates (keep this volume)
+      - caddy_config:/config
+    depends_on:
+      - backend
+      - keycloak
+      - frontend
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

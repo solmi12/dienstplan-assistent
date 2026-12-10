@@ -1,0 +1,34 @@
+# Caddy: the only container reachable from outside. One address for everything:
+#   /api/*   -> backend        /auth/*  -> Keycloak (login)        everything else -> the Angular app
+# HTTPS (CADDY_TLS in .env):
+#   your e-mail address            certificate from Let's Encrypt (DOMAIN must be reachable from the internet)
+#   internal                       Caddy's own certificate (home network only; PCs trust it once, see docs)
+#   /certs/cert.pem /certs/key.pem the home's own certificate (files in deploy/certs/)
+
+{$DOMAIN} {
+	tls {$CADDY_TLS}
+	encode gzip
+
+	# The app's settings for this installation (overrides the developer config.json in the image)
+	handle /config.json {
+		header Content-Type application/json
+		header Cache-Control no-store
+		respond `{"keycloakUrl": "{$PUBLIC_URL}/auth", "realm": "dienstplan", "clientId": "dienstplan-frontend", "apiUrl": "{$PUBLIC_URL}/api"}`
+	}
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+	handle /auth/* {
+		reverse_proxy keycloak:8080
+	}
+	handle {
+		reverse_proxy frontend:80
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
