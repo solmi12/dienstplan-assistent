@@ -256,8 +256,9 @@ Full spec: docs/project-plan.pdf
     nothing checked until the PDL sets it): only for a whole-month check and people with Soll + Saldo VM known.
     Planner: counts each started hour outside the band × weight (so every shift towards Soll pays off); it only
     fills minimum / "better" places, it never adds extra shifts just to reach Soll.
-    Frontend still to build: Soll formula page (suggestion, confirm), HOURS_NEAR_SOLL on the settings page,
-    "berechnet" marker for calculated balances.
+    GET /api/rule-settings entries have hasHours (number field, also without default: HOURS_NEAR_SOLL) and softOnly
+    (LIKES, HOME_STATION); frontend settings form uses them (hours "nicht festgelegt", no "Hart" for soft-only; done
+    2026-12-10). Frontend still to build: Soll formula page (suggestion, confirm), "berechnet" marker.
   - planner "lieber" (backend done 2026-12-10): rule type LIKES (last in RuleType, always SOFT: HARD = 400 "„Lieber“
     ist immer weich", weight by the PDL, none = 1, off = ignored). Only CONFIRMED LIKES rows count
     (RuleCheckService.confirmedLikes; coordinator choice, user may change). Each generated place whose shift kind is
