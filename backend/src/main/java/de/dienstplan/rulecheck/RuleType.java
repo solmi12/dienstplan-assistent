@@ -33,7 +33,17 @@ enum RuleType {
      * "Lieber" (user decision 2026-11-27): always soft, never reported by the rule check; the planner avoids places
      * against a person's confirmed "lieber" with the PDL's weight (none set = 1). Off = the planner ignores "lieber".
      */
-    LIKES("„Lieber“ im Planvorschlag beachten", Kind.RULE, Strength.SOFT, null, null);
+    LIKES("„Lieber“ im Planvorschlag beachten", Kind.RULE, Strength.SOFT, null, null),
+    /**
+     * Stay in the home station (user decision 2026-11-25: soft planner rule): always soft, never reported by the rule
+     * check; the planner avoids putting people on another station with the PDL's weight (none set = 1).
+     */
+    HOME_STATION("Auf der eigenen Station bleiben (Planvorschlag)", Kind.RULE, Strength.SOFT, null, null);
+
+    /** Wishes only the planner follows: always soft, never reported by the rule check. */
+    boolean plannerOnly() {
+        return this == LIKES || this == HOME_STATION;
+    }
 
     /** Defaults of PREFERENCE_LEARNING (user decision 2026-11-27): "kann nur" from 80 % (was 90), "lieber" from 70 %. */
     static final int DEFAULT_ONLY_PERCENT = 80;

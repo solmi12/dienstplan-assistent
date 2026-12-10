@@ -72,10 +72,10 @@ class RuleSettingsApiTest {
     void withoutSettingsEveryRuleHasItsDefault() throws Exception {
         mvc.perform(as(PDL_A, "PDL", get("/api/rule-settings")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(16)))
+                .andExpect(jsonPath("$", hasSize(17)))
                 .andExpect(jsonPath("$[*].type", contains("REST_TIME", "MAX_HOURS_PER_DAY", "MIN_FACHKRAFT", "MIN_STAFF", "IDEAL_STAFF",
                         "ALLOWED_GROUP", "ALLOWED_BUILDING", "GROUP_MISSING", "CAN_ONLY", "FIXED_ENTRY", "AZUBI_COUNTS_AS_HELFER",
-                        "PREFERENCE_LEARNING", "WEEKENDS", "ACTIVE_DATES", "HOURS_NEAR_SOLL", "LIKES")))
+                        "PREFERENCE_LEARNING", "WEEKENDS", "ACTIVE_DATES", "HOURS_NEAR_SOLL", "LIKES", "HOME_STATION")))
                 .andExpect(jsonPath("$[0].label").value("Ruhezeit zwischen zwei Diensten"))
                 .andExpect(jsonPath("$[0].kind").value("RULE"))
                 .andExpect(jsonPath("$[0].active").value(true))
@@ -108,7 +108,8 @@ class RuleSettingsApiTest {
                 .andExpect(jsonPath("$[14].strength").value("SOFT"))
                 .andExpect(jsonPath("$[14].hours").doesNotExist())
                 .andExpect(jsonPath("$[15].strength").value("SOFT"))
-                .andExpect(jsonPath("$[15].weight").doesNotExist());
+                .andExpect(jsonPath("$[15].weight").doesNotExist())
+                .andExpect(jsonPath("$[16].strength").value("SOFT"));
     }
 
     @Test
@@ -214,6 +215,9 @@ class RuleSettingsApiTest {
         change("CAN_ONLY", "{\"active\":true,\"strength\":\"SOFT\",\"weight\":3,\"validFrom\":\"2026-01-01\"}")
                 .andExpect(jsonPath("$.strength").value("SOFT"))
                 .andExpect(jsonPath("$.weight").value(3));
+        change("HOME_STATION", "{\"active\":true,\"strength\":\"HARD\",\"validFrom\":\"2026-01-01\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Diese Regel ist immer weich (nur ein Wunsch für den Planvorschlag)"));
     }
 
     @Test

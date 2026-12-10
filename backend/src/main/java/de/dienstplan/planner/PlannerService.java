@@ -82,7 +82,7 @@ class PlannerService {
         List<Assignment> imported = imported(home, homeRules);
         PlanGenerator.CodeChoice codes = codeChoice(home, homeRules, imported);
 
-        PlanGenerator.Likes likes = likes(homeRules, first);
+        PlanGenerator.Wishes wishes = wishes(homeRules, first);
 
         List<PlanGenerator.Result> results = new ArrayList<>();
         Set<PlanGenerator.Placement> used = new HashSet<>();
@@ -93,7 +93,7 @@ class PlannerService {
             try {
                 result = generator.generate(new PlanGenerator.Input(month, homeRules.buildings(),
                         List.copyOf(homeRules.employees().values()), fixed, homeRules.settings(), homeRules.weights()::weightOf,
-                        codes, perVariant, Set.copyOf(used), likes));
+                        codes, perVariant, Set.copyOf(used), wishes));
             } catch (PlanGenerator.MissingCodeException e) {
                 throw new FieldProblemException("month", missingCode(e, imported));
             }
@@ -264,16 +264,26 @@ class PlannerService {
         return suggestion;
     }
 
-    /** Confirmed "lieber" with the PDL's LIKES weight (none set = 1); rule LIKES turned off = none. */
-    private PlanGenerator.Likes likes(HomeRules homeRules, LocalDate first) {
-        if (!homeRules.settings().isActive(LIKES)) {
-            return PlanGenerator.Likes.NONE;
+    /**
+     * Confirmed "lieber" with the PDL's LIKES weight and "stay in the home station" with the HOME_STATION weight
+     * (none set = 1); a rule turned off = weight 0 (ignored).
+     */
+    private PlanGenerator.Wishes wishes(HomeRules homeRules, LocalDate first) {
+        int likesWeight = wishWeight(homeRules, LIKES, first);
+        return new PlanGenerator.Wishes(likesWeight == 0 ? Map.of() : rules.confirmedLikes(), likesWeight,
+                wishWeight(homeRules, HOME_STATION, first));
+    }
+
+    private static int wishWeight(HomeRules homeRules, String rule, LocalDate first) {
+        if (!homeRules.settings().isActive(rule)) {
+            return 0;
         }
-        Integer weight = homeRules.weights().weightOf(new Violation(LIKES, Strength.SOFT, first, null, null, "", null));
-        return new PlanGenerator.Likes(rules.confirmedLikes(), weight == null ? 1 : weight);
+        Integer weight = homeRules.weights().weightOf(new Violation(rule, Strength.SOFT, first, null, null, "", null));
+        return weight == null ? 1 : weight;
     }
 
     static final String LIKES = "LIKES";
+    static final String HOME_STATION = "HOME_STATION";
 
     // ---- answer ----
 
@@ -290,7 +300,7 @@ class PlannerService {
             return new GenerateResponse.GeneratedEntry(ids.get(List.of(g.employee().id(), g.day())), g.employee().id(),
                     g.employee().name(), g.day(), g.code().versionId(), c.code(), c.label(), c.category().name(),
                     time(c, 0, true), time(c, 0, false), time(c, 1, true), time(c, 1, false),
-                    c.hours() == null ? null : c.hours().toPlainString(), stationCodes.get(g.buildingId()), false, g.againstLikes());
+                    c.hours() == null ? null : c.hours().toPlainString(), stationCodes.get(g.buildingId()), false, g.againstLikes(), g.otherStation());
         }).toList();
         List<GenerateResponse.OpenSlotDto> open = result.open().stream().map(o -> new GenerateResponse.OpenSlotDto(o.day(),
                 o.buildingId(), stationCodes.get(o.buildingId()), o.kind().name(), o.group().name())).toList();

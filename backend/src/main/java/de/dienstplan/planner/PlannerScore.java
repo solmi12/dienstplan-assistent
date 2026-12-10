@@ -22,7 +22,7 @@ import de.dienstplan.rules.Employee;
  *   <li>medium: questions for the PDL ("kann nur" not confirmed, "Gruppe fehlt"), worse than any soft rule;</li>
  *   <li>soft: soft rules × the PDL's weight (1 if none set) and every open "better" place × the IDEAL_STAFF weight
  *       (hard if the PDL made that rule hard) and every place against the person's confirmed "lieber" × the LIKES
- *       weight, times the context's repeat factor, plus 1 per place
+ *       weight or on another station than the home station × the HOME_STATION weight, times the context's repeat factor, plus 1 per place
  *       given to a person who has that day in an earlier variant (so variants differ only where it costs nothing).</li>
  * </ul>
  */
@@ -47,7 +47,7 @@ public class PlannerScore implements EasyScoreCalculator<PlannerSolution, HardMe
                 }
             } else {
                 slotsOf.computeIfAbsent(slot.getEmployee().id(), id -> new ArrayList<>()).add(slot);
-                soft += context.likesPenalty(slot.getEmployee(), slot);
+                soft += context.wishPenalty(slot.getEmployee(), slot);
                 if (context.repeats(slot.getEmployee(), slot.getDay())) {
                     repeats++;
                 }

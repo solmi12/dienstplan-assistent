@@ -64,16 +64,16 @@ public final class PlanGenerator {
      *              rule (only decides between otherwise equal plans), so the variants differ
      */
     /**
-     * @param likes confirmed "lieber" per person and the PDL's weight (planner only, never in the rule check)
+     * @param wishes confirmed "lieber" and "stay in the home station" with the PDL's weights (planner only)
      */
     public record Input(YearMonth month, List<Building> buildings, List<Employee> employees, List<Assignment> fixed,
                         RuleSettings settings, Function<Violation, Integer> weights, CodeChoice codes, Duration timeLimit,
-                        Set<Placement> avoid, Likes likes) {
+                        Set<Placement> avoid, Wishes wishes) {
 
         public Input(YearMonth month, List<Building> buildings, List<Employee> employees, List<Assignment> fixed,
                      RuleSettings settings, Function<Violation, Integer> weights, CodeChoice codes, Duration timeLimit,
                      Set<Placement> avoid) {
-            this(month, buildings, employees, fixed, settings, weights, codes, timeLimit, avoid, Likes.NONE);
+            this(month, buildings, employees, fixed, settings, weights, codes, timeLimit, avoid, Wishes.NONE);
         }
 
         /** The first variant: nothing to avoid. */
@@ -84,22 +84,43 @@ public final class PlanGenerator {
     }
 
     /**
-     * "Lieber" (user decision 2026-11-27: soft, shown on the employee page and used by the planner only): the shift
-     * kinds a person likes, confirmed by the PDL. Each new place of another kind costs {@code weight} on the soft level
-     * (the PDL's LIKES weight, 1 if none set). Fixed entries never count: the planner cannot change them.
+     * Soft wishes the planner follows and the rule check never reports:
+     * <ul>
+     *   <li>"Lieber" (user decision 2026-11-27): the shift kinds a person likes, confirmed by the PDL. Each new place of
+     *       another kind costs {@code likesWeight} (the PDL's LIKES weight, 1 if none set).</li>
+     *   <li>Stay in the home station (user decision 2026-11-25, soft planner rule): each new place on another station
+     *       than the person's home station costs {@code otherStationWeight} (HOME_STATION weight, 1 if none set).
+     *       A whole-home place takes the home station anyway; a person without home station costs nothing.</li>
+     * </ul>
+     * Weight 0 = wish off. Fixed entries never count: the planner cannot change them.
      */
-    public record Likes(Map<UUID, Set<Category>> shifts, int weight) {
+    public record Wishes(Map<UUID, Set<Category>> likes, int likesWeight, int otherStationWeight) {
 
-        public static final Likes NONE = new Likes(Map.of(), 0);
+        public static final Wishes NONE = new Wishes(Map.of(), 0, 0);
 
-        public Likes {
-            shifts = Map.copyOf(shifts);
+        public Wishes {
+            likes = Map.copyOf(likes);
         }
 
-        /** Does this place go against the person's "lieber"? No "lieber" = never. */
-        public boolean against(Employee e, Category kind) {
-            Set<Category> liked = shifts.get(e.id());
-            return liked != null && !liked.isEmpty() && !liked.contains(kind);
+        /** Only "lieber" (tests). */
+        public static Wishes likes(Map<UUID, Set<Category>> likes, int weight) {
+            return new Wishes(likes, weight, 0);
+        }
+
+        /** Does this place go against the person's "lieber"? No "lieber" or wish off = never. */
+        public boolean againstLikes(Employee e, Category kind) {
+            Set<Category> liked = likes.get(e.id());
+            return likesWeight > 0 && liked != null && !liked.isEmpty() && !liked.contains(kind);
+        }
+
+        /** Is this place on a station other than the person's home station? Wish off = never. */
+        public boolean otherStation(Employee e, UUID buildingId) {
+            return otherStationWeight > 0 && buildingId != null && e.homeBuildingId() != null
+                    && !e.homeBuildingId().equals(buildingId);
+        }
+
+        long penalty(Employee e, Category kind, UUID buildingId) {
+            return (againstLikes(e, kind) ? likesWeight : 0) + (otherStation(e, buildingId) ? otherStationWeight : 0);
         }
     }
 
@@ -107,8 +128,12 @@ public final class PlanGenerator {
     public record Placement(UUID employeeId, LocalDate day) {
     }
 
-    /** One filled place. @param againstLikes the shift kind is not one of the person's confirmed "lieber" */
-    public record Generated(Employee employee, LocalDate day, SlotCode code, UUID buildingId, boolean againstLikes) {
+    /**
+     * One filled place. @param againstLikes the shift kind is not one of the person's confirmed "lieber";
+     * otherStation the place is not on the person's home station (only when HOME_STATION is on)
+     */
+    public record Generated(Employee employee, LocalDate day, SlotCode code, UUID buildingId, boolean againstLikes,
+                            boolean otherStation) {
     }
 
     /** A place nobody could take. @param buildingId the line's station, null = whole home */
@@ -118,7 +143,7 @@ public final class PlanGenerator {
     /**
      * @param hard        hard violations of the full rule check, without the questions
      * @param ask         questions for the PDL in it ("kann nur" not confirmed, "Gruppe fehlt"; HARD in the rule check)
-     * @param softPenalty soft rules × PDL weight of the result, plus the "lieber" weight per place against it
+     * @param softPenalty soft rules × PDL weight of the result, plus the wishes' weights ("lieber", home station)
      * @param violations  the full rule check of the result
      */
     public record Result(List<Generated> generated, List<OpenSlot> open, int hard, int ask, long softPenalty,
@@ -154,7 +179,7 @@ public final class PlanGenerator {
         Map<UUID, List<Assignment>> fixedOf = new HashMap<>();
         in.fixed().forEach(a -> fixedOf.computeIfAbsent(a.employee().id(), id -> new ArrayList<>()).add(a));
         PlannerContext context = new PlannerContext(from, to, in.buildings(), in.employees(), fixedOf, in.settings(), in.weights(),
-                in.avoid(), slots.size() + 1L, in.likes());
+                in.avoid(), slots.size() + 1L, in.wishes());
         PlannerSolution best = slots.isEmpty() ? new PlannerSolution(slots, context) : solve(new PlannerSolution(slots, context), in.timeLimit());
 
         List<Generated> generated = new ArrayList<>();
@@ -166,8 +191,10 @@ public final class PlanGenerator {
                 }
                 open.add(new OpenSlot(s.getDay(), s.getLineBuildingId(), s.getCode().code().category(), s.getGroup()));
             } else {
-                generated.add(new Generated(s.getEmployee(), s.getDay(), s.getCode(), s.buildingFor(s.getEmployee()),
-                        in.likes().against(s.getEmployee(), s.getCode().code().category())));
+                UUID station = s.buildingFor(s.getEmployee());
+                generated.add(new Generated(s.getEmployee(), s.getDay(), s.getCode(), station,
+                        in.wishes().againstLikes(s.getEmployee(), s.getCode().code().category()),
+                        in.wishes().otherStation(s.getEmployee(), station)));
             }
         }
         generated.sort(Comparator.comparing(Generated::day).thenComparing(g -> g.employee().name()));

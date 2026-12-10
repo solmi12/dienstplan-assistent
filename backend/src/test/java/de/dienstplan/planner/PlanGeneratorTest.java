@@ -140,7 +140,7 @@ class PlanGeneratorTest {
     void lieberSendsTheEarlyPlacesToWhoDoesNotPreferAnotherShift() {
         Employee sina = person("Spät-lieber, Sina", QualificationGroup.FACHKRAFT);
         Employee fiona = person("Fachkraft, Fiona", QualificationGroup.FACHKRAFT);
-        PlanGenerator.Likes likes = new PlanGenerator.Likes(java.util.Map.of(sina.id(), Set.of(Category.SPAET)), 3);
+        PlanGenerator.Wishes likes = PlanGenerator.Wishes.likes(java.util.Map.of(sina.id(), Set.of(Category.SPAET)), 3);
 
         PlanGenerator.Result both = runWithLikes(List.of(sina, fiona), likes);
         assertThat(both.generated()).hasSize(28).allMatch(g -> g.employee().equals(fiona) && !g.againstLikes());
@@ -157,16 +157,47 @@ class PlanGeneratorTest {
     @Test
     void lieberIncludingTheShiftCostsNothing() {
         Employee fiona = person("Fachkraft, Fiona", QualificationGroup.FACHKRAFT);
-        PlanGenerator.Likes likes = new PlanGenerator.Likes(java.util.Map.of(fiona.id(), Set.of(Category.FRUEH, Category.SPAET)), 5);
+        PlanGenerator.Wishes likes = PlanGenerator.Wishes.likes(java.util.Map.of(fiona.id(), Set.of(Category.FRUEH, Category.SPAET)), 5);
         PlanGenerator.Result result = runWithLikes(List.of(fiona), likes);
         assertThat(result.generated()).hasSize(28).noneMatch(PlanGenerator.Generated::againstLikes);
         assertThat(result.softPenalty()).isZero();
     }
 
-    private PlanGenerator.Result runWithLikes(List<Employee> people, PlanGenerator.Likes likes) {
+    private PlanGenerator.Result runWithLikes(List<Employee> people, PlanGenerator.Wishes likes) {
         settings = settings.withRequirements(List.of(new Requirement(AB.id(), Category.FRUEH, 1, 0)));
         return generator.generate(new PlanGenerator.Input(FEBRUARY, List.of(AB), people, fixed, settings, v -> null,
                 (day, kind, group) -> kind == Category.FRUEH ? F6_CODE : null, Duration.ofSeconds(3), Set.of(), likes));
+    }
+
+    @Test
+    void homeStationWishKeepsPeopleOnTheirStation() {
+        Building nb = new Building(UUID.randomUUID(), "NB", "Neubau");
+        Employee nina = new Employee(UUID.randomUUID(), "Neubau, Nina", QualificationGroup.FACHKRAFT, nb.id(), Set.of(nb.id()));
+        Employee fiona = new Employee(UUID.randomUUID(), "Altbau, Fiona", QualificationGroup.FACHKRAFT, AB.id(),
+                Set.of(AB.id(), nb.id())); // may also work in the Neubau
+        PlanGenerator.Wishes wishes = new PlanGenerator.Wishes(java.util.Map.of(), 0, 2);
+
+        PlanGenerator.Result both = runOn(nb, List.of(fiona, nina), wishes);
+        assertThat(both.generated()).hasSize(28).allMatch(g -> g.employee().equals(nina) && !g.otherStation());
+        assertThat(both.softPenalty()).isZero();
+
+        // only Fiona: she still fills the Neubau places, each marked and weighted
+        PlanGenerator.Result onlyFiona = runOn(nb, List.of(fiona), wishes);
+        assertThat(onlyFiona.open()).isEmpty();
+        assertThat(onlyFiona.generated()).hasSize(28).allMatch(g -> g.otherStation() && g.buildingId().equals(nb.id()));
+        assertThat(onlyFiona.softPenalty()).isEqualTo(28 * 2);
+
+        // a whole-home place takes the person's home station: never another station
+        PlanGenerator.Result wholeHome = runOn(null, List.of(fiona), wishes);
+        assertThat(wholeHome.generated()).hasSize(28).noneMatch(PlanGenerator.Generated::otherStation);
+        assertThat(wholeHome.softPenalty()).isZero();
+    }
+
+    private PlanGenerator.Result runOn(Building station, List<Employee> people, PlanGenerator.Wishes wishes) {
+        List<Building> stations = station == null ? List.of(AB) : List.of(AB, station);
+        settings = settings.withRequirements(List.of(new Requirement(station == null ? null : station.id(), Category.FRUEH, 1, 0)));
+        return generator.generate(new PlanGenerator.Input(FEBRUARY, stations, people, fixed, settings, v -> null,
+                (day, kind, group) -> kind == Category.FRUEH ? F6_CODE : null, Duration.ofSeconds(3), Set.of(), wishes));
     }
 
     @Test

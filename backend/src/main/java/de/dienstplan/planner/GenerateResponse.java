@@ -38,11 +38,13 @@ public record GenerateResponse(UUID suggestionId, String month, String status, S
 
     /**
      * Like an entry of the plan, plus the person. Times "06:15" or null, hours as in the legend.
-     * againstLikes = the shift kind is not one of the person's confirmed "lieber" (only a hint for the PDL).
+     * againstLikes = the shift kind is not one of the person's confirmed "lieber"; otherStation = not on the person's
+     * home station (HOME_STATION on). Both only hints for the PDL.
      */
     public record GeneratedEntry(UUID assignmentId, UUID employeeId, String name, LocalDate date, UUID shiftCodeId,
                                  String code, String label, String category, String start, String end, String start2,
-                                 String end2, String hours, String stationCode, boolean locked, boolean againstLikes) {
+                                 String end2, String hours, String stationCode, boolean locked, boolean againstLikes,
+                                 boolean otherStation) {
     }
 
     /** @param buildingId the line's station, null = whole home; shift FRUEH/SPAET/NACHT/GETEILT; group FACHKRAFT/HELFER */

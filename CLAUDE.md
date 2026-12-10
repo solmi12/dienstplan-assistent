@@ -261,6 +261,10 @@ Full spec: docs/project-plan.pdf
     not in the person's "lieber" costs the weight on the soft level (fixed entries never count); the rule check
     never reports it. Response: generated[].againstLikes (hint for the PDL); score.soft includes it. Hard rules
     win (e.g. WEEKENDS: a free weekend forces places to people who prefer another shift).
+    Home station (done 2026-12-10): rule type HOME_STATION (after LIKES, always SOFT, PDL weight, none = 1, on by
+    default). A generated place on a station line, given to someone whose home station is another one, costs the
+    weight; whole-home places and people without home station never cost. generated[].otherStation. Both wishes are
+    PlanGenerator.Wishes (RuleType.plannerOnly(): HARD = 400 "Diese Regel ist immer weich ...").
   - Frontend Dienstplan page (M5 step 1, read-only): month picker, grid with group, station, Soll/Saldo VM/Ist/
     Saldo, locked cells marked; "Regeln prüfen" marks violations (hard red, soft amber).
   - schedules (M4 step 1, read-only): GET /api/schedules (imported months, newest first) and
