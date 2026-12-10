@@ -1,7 +1,7 @@
 import { schedule } from '../testing/test-schedule';
 import { generated, openSlot, suggestion } from '../testing/test-suggestion';
 import { scheduleRows } from '../schedule/schedule';
-import { markSuggested, openSlotText, scoreText, withSuggestion } from './suggestion';
+import { markSuggested, openSlotText, scoreText, variantsOf, withSuggestion } from './suggestion';
 
 describe('plan suggestion', () => {
   const sug = suggestion({
@@ -43,5 +43,15 @@ describe('plan suggestion', () => {
       '2 harte Verstöße · 3 zu bestätigen · 4 weiche',
     );
     expect(scoreText({ hard: 0, ask: 1, soft: 0 })).toBe('keine harten Verstöße · 1 zu bestätigen');
+  });
+
+  it('splits an answer into its variants; an answer without variants is variant 1', () => {
+    expect(variantsOf(sug).map((v) => v.variant)).toEqual([1]);
+    const v2 = { ...sug, variant: 2, suggestionId: 'sug2', generated: [] };
+    const all = variantsOf(suggestion({ variants: [{ ...sug, variant: 1 }, v2] }));
+    expect(all.map((v) => [v.variant, v.suggestionId, v.month, v.generated.length])).toEqual([
+      [1, 'sug1', '2026-12', 2],
+      [2, 'sug2', '2026-12', 0],
+    ]);
   });
 });

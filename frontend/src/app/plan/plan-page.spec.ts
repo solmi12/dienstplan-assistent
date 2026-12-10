@@ -139,7 +139,12 @@ describe('PlanPage', () => {
       hardCount: 2,
       softCount: 1,
       violations: [
-        violation({ rule: 'REST_TIME', employeeId: 'e1', date: '2026-12-01', message: 'Testtext hart' }),
+        violation({
+          rule: 'REST_TIME',
+          employeeId: 'e1',
+          date: '2026-12-01',
+          message: 'Testtext hart',
+        }),
         violation({
           employeeId: 'e2',
           date: '2026-12-01',
@@ -660,7 +665,8 @@ describe('PlanPage', () => {
     expect([...box.querySelectorAll('.open-slots li')].map((li) => li.textContent?.trim())).toEqual(
       ['Offen: Do 10.12. Früh, Fachkraft (AB)'],
     );
-    expect(button('Übernehmen')).toBeUndefined(); // comes in step 2
+    expect(button('Übernehmen')).toBeTruthy();
+    expect(el().querySelector('.variants')).toBeNull(); // only one variant
 
     expect(td(0, 2).textContent).toContain('S1');
     expect(td(0, 2).classList).toContain('suggested');
@@ -706,34 +712,30 @@ describe('PlanPage', () => {
       .expectOne(`${api}/schedules`)
       .flush([{ ...months[0], scheduleId: 's9', month: '2028-02', status: 'PLANNING' }, ...months]);
     await settle();
-    http
-      .expectOne({ method: 'POST', url: generateUrl('2028-02') })
-      .flush(
-        suggestion({
-          month: '2028-02',
-          generated: [generated({ employeeId: 'e2', date: '2028-02-03' })],
-        }),
-      );
+    http.expectOne({ method: 'POST', url: generateUrl('2028-02') }).flush(
+      suggestion({
+        month: '2028-02',
+        generated: [generated({ employeeId: 'e2', date: '2028-02-03' })],
+      }),
+    );
     await settle();
-    http
-      .expectOne(`${api}/schedules/2028-02`)
-      .flush(
-        schedule({
-          scheduleId: 's9',
-          month: '2028-02',
-          status: 'PLANNING',
-          days: FEB,
-          people: [
-            schedulePerson({
-              employeeId: 'e2',
-              name: 'Beispiel, Ben',
-              balance: null,
-              entries: urlaub(['2028-02-01']),
-            }),
-            schedulePerson({ balance: null, entries: [] }),
-          ],
-        }),
-      );
+    http.expectOne(`${api}/schedules/2028-02`).flush(
+      schedule({
+        scheduleId: 's9',
+        month: '2028-02',
+        status: 'PLANNING',
+        days: FEB,
+        people: [
+          schedulePerson({
+            employeeId: 'e2',
+            name: 'Beispiel, Ben',
+            balance: null,
+            entries: urlaub(['2028-02-01']),
+          }),
+          schedulePerson({ balance: null, entries: [] }),
+        ],
+      }),
+    );
     await settle();
     expect(el().querySelector('.suggestion h2')?.textContent).toBe('Vorschlag für Februar 2028');
     expect(td(0, 0).textContent).toContain('UR'); // the PDL's Urlaub
@@ -773,10 +775,170 @@ describe('PlanPage', () => {
     expect(button('Plan vorschlagen')).toBeUndefined();
   });
 
+  // --- variants, Übernehmen, download (M6 step 2, M7)
+
+  const acceptUrl = `${api}/schedules/2026-12/suggestion/accept`;
+  const exportUrl = `${api}/schedules/2026-12/export`;
+  function threeVariants() {
+    const v = (variant: number, code: string, hard: number) => ({
+      variant,
+      suggestionId: `sug${variant}`,
+      score: { hard, ask: 0, soft: variant },
+      generated: [generated({ code })],
+      openSlots: [],
+      ruleCheck: { hardCount: 0, softCount: 0, violations: [] },
+    });
+    return suggestion({ variants: [v(1, 'S1', 0), v(2, 'F6', 0), v(3, 'N', 1)] });
+  }
+
+  it('shows the variants as tabs; each one tinted on the plan with its own score', async () => {
+    await load();
+    button('Plan vorschlagen')!.click();
+    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(threeVariants());
+    await settle();
+    const tabs = [...el().querySelectorAll<HTMLButtonElement>('.variants button')];
+    expect(tabs.map((b) => b.textContent?.trim())).toEqual([
+      'Vorschlag 1',
+      'Vorschlag 2',
+      'Vorschlag 3',
+    ]);
+    expect(tabs[0].getAttribute('aria-pressed')).toBe('true');
+    expect(td(0, 2).textContent).toContain('S1');
+    expect(el().querySelector('.sug-score')?.textContent).toBe('keine harten Verstöße · 1 weicher');
+
+    tabs[2].click();
+    fixture.detectChanges();
+    expect(td(0, 2).textContent).toContain('N');
+    expect(el().querySelector('.sug-score')?.textContent).toBe('1 harter Verstoß · 3 weiche');
+    expect(tabs[2].getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('"Übernehmen" sends the variant shown, reloads the plan and says how many shifts were entered', async () => {
+    await load();
+    button('Plan vorschlagen')!.click();
+    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(threeVariants());
+    await settle();
+    el().querySelectorAll<HTMLButtonElement>('.variants button')[1].click();
+    fixture.detectChanges();
+    button('Übernehmen')!.click();
+    fixture.detectChanges();
+    expect(button('Übernimmt …')?.disabled).toBe(true);
+    const req = http.expectOne((r) => r.method === 'POST' && r.url === acceptUrl);
+    expect(req.request.params.get('variant')).toBe('2');
+    req.flush({ month: '2026-12', variant: 2, accepted: 5 });
+    await settle();
+    http.expectOne(`${api}/schedules`).flush(months);
+    http.expectOne(`${api}/schedules/2026-12`).flush(
+      schedule({
+        people: [
+          schedulePerson({ entries: [entry({ date: '2026-12-03', code: 'F6', locked: false })] }),
+        ],
+      }),
+    );
+    await settle();
+    expect(el().querySelector('.suggestion')).toBeNull();
+    expect(el().querySelector('.toast')?.textContent).toBe(
+      'Vorschlag 2 übernommen: 5 Schichten eingetragen',
+    );
+    expect(td(0, 2).textContent).toContain('F6');
+    expect(el().querySelector('button.sel-btn')).toBeTruthy(); // editable again
+  });
+
+  it('a plan changed after the suggestion (409) keeps the suggestion and shows why', async () => {
+    await load();
+    button('Plan vorschlagen')!.click();
+    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(suggestion());
+    await settle();
+    button('Übernehmen')!.click();
+    http
+      .expectOne((r) => r.url === acceptUrl)
+      .flush({ detail: 'Testtext geändert' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    expect(el().querySelector('.suggestion .check-error')?.textContent).toContain(
+      'Nicht übernommen: Testtext geändert',
+    );
+    expect(td(0, 2).classList).toContain('suggested');
+  });
+
+  describe('download', () => {
+    let saved: { name: string; href: string }[];
+    beforeEach(() => {
+      saved = [];
+      URL.createObjectURL = vi.fn(() => 'blob:test');
+      URL.revokeObjectURL = vi.fn();
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        saved.push({ name: this.download, href: this.href });
+      });
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('downloads the plan as Excel and PDF with the backend file name', async () => {
+      await load();
+      button('Excel')!.click();
+      fixture.detectChanges();
+      expect(button('Lädt …')?.disabled).toBe(true);
+      const req = http.expectOne((r) => r.url === exportUrl);
+      expect(req.request.params.get('format')).toBe('xlsx');
+      expect(req.request.params.has('variant')).toBe(false);
+      expect(req.request.responseType).toBe('blob');
+      req.flush(new Blob(['x']));
+      await settle();
+      button('PDF')!.click();
+      http
+        .expectOne((r) => r.url === exportUrl && r.params.get('format') === 'pdf')
+        .flush(new Blob(['x']));
+      await settle();
+      expect(saved).toEqual([
+        { name: 'Dienstplan-2026-12.xlsx', href: 'blob:test' },
+        { name: 'Dienstplan-2026-12.pdf', href: 'blob:test' },
+      ]);
+    });
+
+    it('downloads the variant shown; a refusal shows the German text from the file answer', async () => {
+      await load();
+      button('Plan vorschlagen')!.click();
+      http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(threeVariants());
+      await settle();
+      el().querySelectorAll<HTMLButtonElement>('.variants button')[2].click();
+      fixture.detectChanges();
+      button('PDF')!.click();
+      const req = http.expectOne((r) => r.url === exportUrl);
+      expect(req.request.params.get('variant')).toBe('3');
+      req.flush(new Blob(['x']));
+      await settle();
+      expect(saved.map((f) => f.name)).toEqual(['Dienstplan-2026-12-Vorschlag-3.pdf']);
+
+      button('Excel')!.click();
+      http
+        .expectOne((r) => r.url === exportUrl)
+        .flush(new Blob([JSON.stringify({ detail: 'Testtext kein Vorschlag' })]), {
+          status: 404,
+          statusText: 'Not Found',
+        });
+      await settle();
+      await settle();
+      expect(el().querySelector('.check-error')?.textContent).toContain(
+        'Kein Download: Testtext kein Vorschlag',
+      );
+    });
+
+    it('offers no download for a month without a plan', async () => {
+      await load();
+      pickMonth('2028-02');
+      http.expectOne((r) => r.url === `${api}/employees`).flush(PEOPLE);
+      await settle();
+      expect(button('Excel')).toBeUndefined();
+    });
+  });
+
   // --- station column (home station)
 
   const stationBtn = (row: number) =>
-    el().querySelectorAll('app-month-grid tbody tr')[row].querySelector<HTMLButtonElement>('button.station-btn')!;
+    el()
+      .querySelectorAll('app-month-grid tbody tr')
+      [row].querySelector<HTMLButtonElement>('button.station-btn')!;
   function pickStation(row: number, label: string) {
     stationBtn(row).click();
     fixture.detectChanges();
@@ -812,7 +974,10 @@ describe('PlanPage', () => {
     http
       .expectOne({ method: 'PUT', url: `${api}/employees/e1/home-station` })
       .flush(
-        { detail: 'Testtext Station', errors: [{ field: 'buildingId', message: 'Testtext Station' }] },
+        {
+          detail: 'Testtext Station',
+          errors: [{ field: 'buildingId', message: 'Testtext Station' }],
+        },
         { status: 400, statusText: 'Bad Request' },
       );
     await settle();
@@ -825,7 +990,9 @@ describe('PlanPage', () => {
   it('sets a home station in a month without a plan too', async () => {
     await load();
     pickMonth('2028-02');
-    http.expectOne((r) => r.url === `${api}/employees`).flush([employee({ id: 'e1', homeBuildingId: null })]);
+    http
+      .expectOne((r) => r.url === `${api}/employees`)
+      .flush([employee({ id: 'e1', homeBuildingId: null })]);
     await settle();
     expect(stationBtn(0).textContent?.trim()).toBe('–');
     pickStation(0, 'NB');
@@ -845,7 +1012,9 @@ describe('PlanPage', () => {
     isPdl.set(true);
     fixture.detectChanges();
     button('Plan vorschlagen')!.click();
-    http.expectOne({ method: 'POST', url: `${api}/schedules/2026-12/generate` }).flush(suggestion());
+    http
+      .expectOne({ method: 'POST', url: `${api}/schedules/2026-12/generate` })
+      .flush(suggestion());
     await settle();
     expect(el().querySelector('button.station-btn')).toBeNull();
   });

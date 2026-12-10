@@ -23,7 +23,15 @@ import { checkRequest, markViolations, resultText } from './plan-check';
 import { PlanEditBar } from './plan-edit-bar';
 import { MonthPicker } from './month-picker';
 import { emptyPlan, matchesName, monthMarks, replacePerson } from './plan-edit';
-import { Suggestion, markSuggested, openSlotText, scoreText, withSuggestion } from './suggestion';
+import { ExportFormat, downloadErrorMessage, exportFileName, saveFile } from './download';
+import {
+  Suggestion,
+  markSuggested,
+  openSlotText,
+  scoreText,
+  variantsOf,
+  withSuggestion,
+} from './suggestion';
 
 /**
  * "Dienstplan" (M5): any month and year from the picker (GET /api/schedules marks the months with a plan,
@@ -36,11 +44,14 @@ import { Suggestion, markSuggested, openSlotText, scoreText, withSuggestion } fr
  *   check. Its plan (status PLANNING) is created on the first "Eintragen" (see PlanEditBar).
  * - Station column: every row shows the home station next to the name ("–" when none); the PDL clicks it
  *   and picks one (PUT /api/employees/{id}/home-station). Read-only for the WBL and in a suggestion.
- * - "Plan vorschlagen" (PDL, M6 step 1): POST /api/schedules/{month}/generate (waits up to ~30 s; a month
- *   without a plan is opened first, 409 = already open). The suggestion is shown on top of the plan: the
- *   PDL's entries as always, the planner's shifts tinted ("Vom Vorschlag"), its rule check marked, places it
- *   could not fill listed as "Offen". No editing meanwhile; "Verwerfen" leaves it. Nothing in the plan
- *   changes ("Übernehmen" comes in step 2).
+ * - "Plan vorschlagen" (PDL, M6): POST /api/schedules/{month}/generate (waits up to ~30 s; a month
+ *   without a plan is opened first, 409 = already open). Up to three variants (tabs, 1 = best); the chosen
+ *   one is shown on top of the plan: the PDL's entries as always, the planner's shifts tinted ("Vom
+ *   Vorschlag"), its rule check marked, places it could not fill listed as "Offen". No editing meanwhile;
+ *   "Verwerfen" leaves it, "Übernehmen" (POST .../suggestion/accept?variant=) puts its shifts into the plan
+ *   (409 = the plan changed meanwhile: the backend's text is shown, nothing changed).
+ * - "Excel" / "PDF" (PDL + WBL): GET /api/schedules/{month}/export?format=&variant= downloads the plan, or
+ *   the variant shown.
  * The WBL sees everything read-only.
  */
 @Component({
@@ -100,6 +111,13 @@ export class PlanPage {
   protected readonly generating = signal(false);
   protected readonly seconds = signal(0);
   protected readonly generateError = signal('');
+  /** The variant shown (1-3). */
+  protected readonly variantNo = signal(1);
+  protected readonly accepting = signal(false);
+  protected readonly acceptError = signal('');
+  /** "xlsx" / "pdf" while a download runs. */
+  protected readonly downloading = signal<ExportFormat | null>(null);
+  protected readonly downloadError = signal('');
   private secondsTimer?: ReturnType<typeof setInterval>;
 
   protected readonly monthLabel = monthLabel;
@@ -123,11 +141,20 @@ export class PlanPage {
   /** A month opened in the app for planning: only days and names, no balance, no rule check yet. */
   protected readonly planning = computed(() => this.current()?.status === 'PLANNING');
   protected readonly canEdit = computed(() => this.user.isPdl());
-  /** The suggestion of the month shown (null = none, or another month's). */
-  protected readonly shownSuggestion = computed(() => {
+  /** The variants of this month's suggestion, best first (none = no suggestion, or another month's). */
+  protected readonly variants = computed(() => {
     const sug = this.suggestion();
-    return sug && sug.month === this.month() ? sug : null;
+    return sug && sug.month === this.month() ? variantsOf(sug) : [];
   });
+  /** The variant shown on top of the plan (null = none). */
+  protected readonly shownSuggestion = computed(() => {
+    const all = this.variants();
+    return all.find((v) => v.variant === this.variantNo()) ?? all[0] ?? null;
+  });
+  /** The PDL's own "Regeln prüfen" result, only while no suggestion is shown. */
+  protected readonly planCheck = computed(() => (this.shownSuggestion() ? null : this.check()));
+  /** The plan is on the server, so it can be downloaded. */
+  protected readonly canDownload = computed(() => this.schedule.hasValue());
   /** Selecting days and the edit bar: PDL, not while a suggestion is shown or computed. */
   protected readonly editing = computed(
     () => this.canEdit() && !this.shownSuggestion() && !this.generating(),
@@ -241,6 +268,8 @@ export class PlanPage {
     this.localPlan.set(null);
     this.suggestion.set(null);
     this.generateError.set('');
+    this.acceptError.set('');
+    this.downloadError.set('');
     this.station.set(null);
     this.clearSelection();
     this.resetCheck();
@@ -312,7 +341,9 @@ export class PlanPage {
       if (this.check()) this.resetCheck(); // "Nicht erlaubte Station" may have changed
       this.showNotice(`${person.name}: ${code ? `Stammstation ${code}` : 'keine Stammstation'}`);
     } catch (error) {
-      this.stationError.set(`Stammstation von ${person.name} nicht gespeichert: ${errorMessage(error)}`);
+      this.stationError.set(
+        `Stammstation von ${person.name} nicht gespeichert: ${errorMessage(error)}`,
+      );
     }
   }
 
@@ -328,6 +359,8 @@ export class PlanPage {
     this.clearSelection();
     this.resetCheck();
     this.generateError.set('');
+    this.acceptError.set('');
+    this.downloadError.set('');
     this.generating.set(true);
     this.seconds.set(0);
     clearInterval(this.secondsTimer);
@@ -344,7 +377,10 @@ export class PlanPage {
       const result = await firstValueFrom(
         this.http.post<Suggestion>(`${api}/schedules/${month}/generate`, null),
       );
-      if (this.month() === month) this.suggestion.set(result);
+      if (this.month() === month) {
+        this.variantNo.set(1);
+        this.suggestion.set(result);
+      }
     } catch (error) {
       if (this.month() === month) this.generateError.set(errorMessage(error));
     } finally {
@@ -364,6 +400,72 @@ export class PlanPage {
   /** "Verwerfen": back to the plan as it is (nothing was changed in it). */
   protected discardSuggestion(): void {
     this.suggestion.set(null);
+    this.acceptError.set('');
+  }
+
+  protected showVariant(variant: number): void {
+    this.variantNo.set(variant);
+    this.acceptError.set('');
+  }
+
+  /**
+   * "Übernehmen": the variant's shifts go into the month's plan (the backend deletes all suggestions of the
+   * month). 409 = the plan was changed after the suggestion: the text says to suggest again.
+   */
+  protected async acceptSuggestion(): Promise<void> {
+    const sug = this.shownSuggestion();
+    if (!sug || this.accepting()) return;
+    const month = sug.month;
+    const variant = sug.variant ?? 1;
+    this.accepting.set(true);
+    this.acceptError.set('');
+    try {
+      const result = await firstValueFrom(
+        this.http.post<{ month: string; variant: number; accepted: number }>(
+          `${this.settings.apiUrl}/schedules/${month}/suggestion/accept`,
+          null,
+          { params: { variant } },
+        ),
+      );
+      if (this.month() !== month) return;
+      this.suggestion.set(null);
+      this.resetCheck();
+      this.schedule.reload();
+      this.months.reload();
+      const n = result.accepted;
+      this.showNotice(
+        `Vorschlag ${variant} übernommen: ${n} ${n === 1 ? 'Schicht' : 'Schichten'} eingetragen`,
+      );
+    } catch (error) {
+      if (this.month() === month) this.acceptError.set(errorMessage(error));
+    } finally {
+      this.accepting.set(false);
+    }
+  }
+
+  // --- download (M7)
+
+  /** Downloads the plan (no variant) or a suggestion's variant as Excel or PDF. */
+  protected async download(format: ExportFormat, variant?: number): Promise<void> {
+    const month = this.month();
+    if (!month || this.downloading()) return;
+    this.downloading.set(format);
+    this.downloadError.set('');
+    try {
+      const params: Record<string, string> = { format };
+      if (variant) params['variant'] = String(variant);
+      const blob = await firstValueFrom(
+        this.http.get(`${this.settings.apiUrl}/schedules/${month}/export`, {
+          params,
+          responseType: 'blob',
+        }),
+      );
+      saveFile(blob, exportFileName(month, format, variant));
+    } catch (error) {
+      this.downloadError.set(await downloadErrorMessage(error));
+    } finally {
+      this.downloading.set(null);
+    }
   }
 
   // --- rule check (imported months)

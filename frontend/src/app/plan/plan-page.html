@@ -71,7 +71,30 @@
         {{ checking() ? 'Prüft …' : check() ? 'Erneut prüfen' : 'Regeln prüfen' }}
       </button>
     }
+    @if (canDownload() && !shownSuggestion() && !generating()) {
+      <div class="downloads" role="group" aria-label="Plan herunterladen">
+        <button
+          type="button"
+          class="btn ghost"
+          [disabled]="!!downloading()"
+          (click)="download('xlsx')"
+        >
+          {{ downloading() === 'xlsx' ? 'Lädt …' : 'Excel' }}
+        </button>
+        <button
+          type="button"
+          class="btn ghost"
+          [disabled]="!!downloading()"
+          (click)="download('pdf')"
+        >
+          {{ downloading() === 'pdf' ? 'Lädt …' : 'PDF' }}
+        </button>
+      </div>
+    }
   </div>
+  @if (downloadError(); as e) {
+    <p class="check-error" role="alert">Kein Download: {{ e }}</p>
+  }
 
   @if (generating()) {
     <div class="generating rise-in" role="status" aria-live="polite">
@@ -88,12 +111,63 @@
     <section class="suggestion rise-in" aria-labelledby="suggestion-title">
       <div class="sug-head">
         <h2 id="suggestion-title">Vorschlag für {{ monthLabel(sug.month) }}</h2>
-        <button type="button" class="btn ghost" (click)="discardSuggestion()">Verwerfen</button>
+        <div class="sug-actions">
+          <button
+            type="button"
+            class="btn ghost"
+            [disabled]="!!downloading()"
+            (click)="download('xlsx', sug.variant)"
+          >
+            {{ downloading() === 'xlsx' ? 'Lädt …' : 'Excel' }}
+          </button>
+          <button
+            type="button"
+            class="btn ghost"
+            [disabled]="!!downloading()"
+            (click)="download('pdf', sug.variant)"
+          >
+            {{ downloading() === 'pdf' ? 'Lädt …' : 'PDF' }}
+          </button>
+          <button
+            type="button"
+            class="btn ghost"
+            [disabled]="accepting()"
+            (click)="discardSuggestion()"
+          >
+            Verwerfen
+          </button>
+          <button
+            type="button"
+            class="btn primary"
+            [disabled]="accepting()"
+            (click)="acceptSuggestion()"
+          >
+            {{ accepting() ? 'Übernimmt …' : 'Übernehmen' }}
+          </button>
+        </div>
       </div>
+      @if (variants().length > 1) {
+        <div class="chips variants" role="group" aria-label="Variante">
+          @for (v of variants(); track v.variant) {
+            <button
+              type="button"
+              class="chip"
+              [class.on]="v.variant === sug.variant"
+              [attr.aria-pressed]="v.variant === sug.variant"
+              (click)="showVariant(v.variant)"
+            >
+              Vorschlag {{ v.variant }}
+            </button>
+          }
+        </div>
+      }
       <p class="sug-score" [class.clean]="sug.score.hard === 0">{{ scoreText() }}</p>
+      @if (acceptError(); as e) {
+        <p class="check-error" role="alert">Nicht übernommen: {{ e }}</p>
+      }
       <p class="hint">
-        Nur ein Vorschlag: Ihre Einträge bleiben, die Schichten des Vorschlags sind farbig. Im Plan
-        wird noch nichts gespeichert.
+        Nur ein Vorschlag: Ihre Einträge bleiben, die Schichten des Vorschlags sind farbig. Erst
+        „Übernehmen“ trägt sie in den Plan ein.
       </p>
       @if (sug.openSlots.length) {
         <div class="open-slots">
@@ -135,7 +209,7 @@
   @if (checkError(); as e) {
     <p class="check-error" role="alert">{{ e }}</p>
   }
-  @if (!shownSuggestion() && check(); as c) {
+  @if (planCheck(); as c) {
     <p class="summary rise-in" role="status" [class.clean]="c.violations.length === 0">
       {{ summary() }}
     </p>

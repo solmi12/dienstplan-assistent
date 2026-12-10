@@ -8,6 +8,10 @@ export interface GeneratedEntry extends ScheduleEntry {
   employeeId: string;
   /** always "SOLVER" */
   source: string;
+  /** the shift kind is not one of the person's confirmed "lieber" (hint only) */
+  againstLikes?: boolean;
+  /** not on the person's home station (hint only) */
+  otherStation?: boolean;
 }
 
 /** A place the planner could not fill without breaking a hard rule. */
@@ -22,9 +26,20 @@ export interface OpenSlot {
   group: StaffGroup;
 }
 
+/** One of up to three suggestions of a "generate" answer; variant 1 = the best. */
+export interface SuggestionVariant {
+  variant: number;
+  suggestionId: string;
+  score: { hard: number; ask: number; soft: number };
+  generated: GeneratedEntry[];
+  openSlots: OpenSlot[];
+  ruleCheck: RuleCheckResult;
+}
+
 /**
- * POST /api/schedules/{month}/generate (M6 step 1): one suggestion, stored as status SUGGESTION (a new
- * one replaces it). The PDL's entries are not in it: the grid shows them from the plan as they are.
+ * POST /api/schedules/{month}/generate (M6): up to three suggestions, stored as status SUGGESTION (a new
+ * run replaces them). The top-level fields are variant 1, variants = all of them, best first.
+ * The PDL's entries are not in it: the grid shows them from the plan as they are.
  */
 export interface Suggestion {
   suggestionId: string;
@@ -35,6 +50,20 @@ export interface Suggestion {
   generated: GeneratedEntry[];
   openSlots: OpenSlot[];
   ruleCheck: RuleCheckResult;
+  /** which variant this is (set by variantsOf; the answer itself means variant 1) */
+  variant?: number;
+  variants?: SuggestionVariant[];
+}
+
+/** Every variant of an answer as its own suggestion, best first (an answer without variants = just itself). */
+export function variantsOf(answer: Suggestion): (Suggestion & { variant: number })[] {
+  if (!answer.variants?.length) return [{ ...answer, variant: 1, variants: undefined }];
+  return answer.variants.map((v) => ({
+    ...v,
+    month: answer.month,
+    status: 'SUGGESTION' as const,
+    variants: undefined,
+  }));
 }
 
 /** The month with the suggestion's shifts added to the people's entries (the plan's own entries stay). */
