@@ -37,6 +37,15 @@ export interface RuleSetting {
   /** Since when this setting applies; null = default, never changed */
   validFrom: string | null;
   isDefault: boolean;
+  /** The rule takes a number in hours, also when none is set yet (HOURS_NEAR_SOLL has no default) */
+  hasHours?: boolean;
+  /** Always soft (LIKES, HOME_STATION: wishes for the plan suggestion); the backend refuses HARD */
+  softOnly?: boolean;
+}
+
+/** The rule has an hours field (older answers without hasHours: when it has a number). */
+export function takesHours(s: Pick<RuleSetting, 'hasHours' | 'hours'>): boolean {
+  return s.hasHours ?? s.hours != null;
 }
 
 /** "Hart", "Weich · Gewicht 3"; empty for a switch. */

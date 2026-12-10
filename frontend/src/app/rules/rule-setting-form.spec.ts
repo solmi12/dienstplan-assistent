@@ -76,6 +76,44 @@ describe('RuleSettingForm', () => {
     httpMock.expectNone(`${url}/REST_TIME`);
   });
 
+  it('asks the allowed deviation of a rule with hours but no number yet (HOURS_NEAR_SOLL)', async () => {
+    await open(
+      ruleSetting({
+        type: 'HOURS_NEAR_SOLL',
+        label: 'Monatsstunden nahe am Soll',
+        strength: 'SOFT',
+        hours: null,
+        lawHours: null,
+        hasHours: true,
+      }),
+    );
+    expect(control('hours')).toBeTruthy();
+    expect(el().textContent).toContain('Noch nicht festgelegt');
+    click('Speichern');
+    await settle();
+    fixture.detectChanges();
+    expect(el().textContent).toContain('Stunden fehlen');
+    httpMock.expectNone(`${url}/HOURS_NEAR_SOLL`);
+    type('weight', '2');
+    type('hours', '8');
+    click('Speichern');
+    await settle();
+    const req = httpMock.expectOne({ method: 'PUT', url: `${url}/HOURS_NEAR_SOLL` });
+    expect(req.request.body).toEqual({ active: true, strength: 'SOFT', weight: 2, hours: 8, validFrom: '2026-12-01' });
+    req.flush(ruleSetting({ type: 'HOURS_NEAR_SOLL', hours: 8 }));
+    await settle();
+  });
+
+  it('offers no "Hart" for a rule that is always soft (LIKES)', async () => {
+    await open(
+      ruleSetting({ type: 'LIKES', label: 'Lieber', strength: 'SOFT', hours: null, lawHours: null, hasHours: false, softOnly: true }),
+    );
+    expect(control('strength', 'HARD')).toBeNull();
+    expect(el().textContent).toContain('Immer weich');
+    expect(control('weight')).toBeTruthy();
+    expect(control('hours')).toBeNull();
+  });
+
   it('shows only on/off for a switch', async () => {
     await open(azubiSwitch());
     expect(control('strength')).toBeNull();

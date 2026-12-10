@@ -1,4 +1,4 @@
-import { RuleSetting, Strength, hasWeekends } from './rule-setting';
+import { RuleSetting, Strength, hasWeekends, takesHours } from './rule-setting';
 import { RuleSettingRequest } from './rule-settings-api';
 
 /** The values of the edit form, as the inputs hold them. */
@@ -45,7 +45,7 @@ export function validateForm(v: RuleSettingFormValue, setting: RuleSetting): For
   const isRule = setting.kind === 'RULE';
   if (isRule && v.strength === 'SOFT' && !v.weight)
     e.weight = 'Eine weiche Regel braucht ein Gewicht (1 bis 5)';
-  if (isRule && setting.hours != null) {
+  if (isRule && takesHours(setting)) {
     const h = v.hours.trim();
     if (!h) e.hours = 'Stunden fehlen';
     else if (!HOURS_PATTERN.test(h)) e.hours = 'Zahl, z. B. 11 oder 10,5';
@@ -117,7 +117,7 @@ export function toRequest(v: RuleSettingFormValue, setting: RuleSetting): RuleSe
     active: v.active,
     strength: isRule ? v.strength : null,
     weight: soft ? Number(v.weight) : null,
-    hours: isRule && setting.hours != null ? Number(v.hours.trim().replace(',', '.')) : null,
+    hours: isRule && takesHours(setting) ? Number(v.hours.trim().replace(',', '.')) : null,
     ...(setting.kind === 'LEARNING'
       ? {
           onlyPercent: Number(v.onlyPercent.trim()),

@@ -75,6 +75,11 @@ describe('RuleSettingsPage', () => {
     expect(azubi.textContent).toContain('an');
   });
 
+  it('says when a rule with hours has no number yet', async () => {
+    await answer([ruleSetting({ type: 'HOURS_NEAR_SOLL', label: 'Monatsstunden nahe am Soll', strength: 'SOFT', hours: null, lawHours: null, hasHours: true })]);
+    expect(rows()[0].querySelector('.tag.num')?.textContent).toContain('Stunden nicht festgelegt');
+  });
+
   it('points the staffing rules to "Besetzung"', async () => {
     await answer([ruleSetting({ type: 'MIN_STAFF', label: 'Mindestbesetzung pro Dienst', hours: null, lawHours: null })]);
     expect(rows()[0].querySelector('.sub')?.textContent).toContain('unter „Besetzung“');

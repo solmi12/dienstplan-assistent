@@ -15,12 +15,17 @@
 
       @if (isRule()) {
         <fieldset>
-          <legend>Hart oder weich?</legend>
-          <div class="checks">
-            <label class="check"><input type="radio" formControlName="strength" value="HARD" /> Hart</label>
-            <label class="check"><input type="radio" formControlName="strength" value="SOFT" /> Weich</label>
-          </div>
-          <span class="hint">Hart: ein Plan mit Verstoß wird nie vorgeschlagen. Weich: erlaubt, zählt aber nach Gewicht.</span>
+          @if (softOnly()) {
+            <legend>Gewicht</legend>
+            <span class="hint">Immer weich: nur ein Wunsch für den Planvorschlag.</span>
+          } @else {
+            <legend>Hart oder weich?</legend>
+            <div class="checks">
+              <label class="check"><input type="radio" formControlName="strength" value="HARD" /> Hart</label>
+              <label class="check"><input type="radio" formControlName="strength" value="SOFT" /> Weich</label>
+            </div>
+            <span class="hint">Hart: ein Plan mit Verstoß wird nie vorgeschlagen. Weich: erlaubt, zählt aber nach Gewicht.</span>
+          }
           @if (soft()) {
             <label class="field">
               Gewicht
@@ -67,6 +72,8 @@
             <span class="hint warn">Weicht vom Gesetz ab (ArbZG: {{ lawText() }}).</span>
           } @else if (lawText()) {
             <span class="hint">Gesetz (ArbZG): {{ lawText() }}</span>
+          } @else if (!setting().hours) {
+            <span class="hint">Noch nicht festgelegt: bis dahin wird diese Regel nicht geprüft.</span>
           }
         </label>
       }

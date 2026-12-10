@@ -5,7 +5,7 @@ import { CurrentUser } from '../auth/current-user';
 import { Icon } from '../shared/icon';
 import { APP_SETTINGS } from '../settings';
 import { todayIso } from '../shiftcodes/shift-code';
-import { RuleSetting, differsFromLaw, hasWeekends, hoursText, learningText, strengthText, usesStaffingNumbers, weekendsText } from './rule-setting';
+import { RuleSetting, differsFromLaw, hasWeekends, hoursText, learningText, strengthText, takesHours, usesStaffingNumbers, weekendsText } from './rule-setting';
 import { RuleSettingForm } from './rule-setting-form';
 import { RulesTabs } from './rules-tabs';
 import { TemplateRulesSection } from './template-rules-section';
@@ -56,7 +56,7 @@ export class RuleSettingsPage {
       (s): RuleView => ({
         setting: s,
         strength: strengthText(s),
-        hours: hoursText(s.hours),
+        hours: takesHours(s) && s.hours == null ? 'Stunden nicht festgelegt' : hoursText(s.hours),
         law: hoursText(s.lawHours),
         differs: differsFromLaw(s),
         since: s.isDefault || !s.validFrom ? 'Standard' : `geändert ab ${germanDate(s.validFrom)}`,
