@@ -24,7 +24,13 @@ describe('App', () => {
     }).compileComponents();
   });
 
-  const PAULA = { username: 'pdl.test', name: 'Paula Test', email: null, roles: ['PDL'] };
+  const PAULA = {
+    username: 'pdl.test',
+    name: 'Paula Test',
+    email: null,
+    roles: ['PDL'],
+    home: { id: 'h1', name: 'Haus Test' },
+  };
 
   /** Creates the app, answers its GET /api/me with the given user, and waits until everything is rendered. */
   async function render(me: object = PAULA) {
@@ -40,11 +46,17 @@ describe('App', () => {
     expect(el.querySelector('.env-chip')).toBeNull();
   });
 
-  it('shows the Admin the "Häuser" page in the navigation', async () => {
-    const el = (await render({ ...PAULA, roles: ['ADMIN'] })).nativeElement as HTMLElement;
+  it('shows the Admin only the overview and "Häuser" (no home, the home pages would answer 403)', async () => {
+    const admin = { ...PAULA, roles: ['ADMIN'], home: null };
+    const el = (await render(admin)).nativeElement as HTMLElement;
     const links = [...el.querySelectorAll('.side-nav a')].map((a) => a.getAttribute('href'));
-    expect(links).toContain('/admin');
-    expect(links).not.toContain('/import');
+    expect(links).toEqual(['/', '/admin']);
+  });
+
+  it('shows a login without a home only the overview', async () => {
+    const el = (await render({ ...PAULA, home: null })).nativeElement as HTMLElement;
+    const links = [...el.querySelectorAll('.side-nav a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/']);
   });
 
   it('should show the app name', async () => {

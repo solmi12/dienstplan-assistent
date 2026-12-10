@@ -30,35 +30,43 @@ export class App {
   /** The staff list only for PDL and WBL, the import only for the PDL, "Häuser" only for the Admin (others would get 403). */
   protected readonly nav = computed<NavItem[]>(() => [
     { path: '/', icon: 'home', label: 'Übersicht', shortLabel: 'Übersicht' },
-    ...FEATURES.map((f) => ({
-      path: '/' + f.path,
-      icon: f.icon,
-      label: f.title,
-      shortLabel: f.shortTitle,
-    })),
-    ...(this.user.isPdl()
-      ? [
-          {
-            path: '/import',
-            icon: 'upload' as const,
-            label: 'Plan importieren',
-            shortLabel: 'Import',
-          },
-        ]
-      : []),
-    ...(this.user.canSeeEmployees()
-      ? [
-          {
-            path: '/mitarbeitende',
-            icon: 'users' as const,
-            label: 'Mitarbeitende',
-            shortLabel: 'Team',
-          },
-        ]
-      : []),
-    { path: '/schichtcodes', icon: 'clock', label: 'Schichtcodes', shortLabel: 'Codes' },
+    ...this.homePages(),
     ...(this.user.isAdmin()
       ? [{ path: '/admin', icon: 'home' as const, label: 'Häuser', shortLabel: 'Häuser' }]
       : []),
   ]);
+
+  /** The pages of a home; none for a login without a home (the Admin, or not linked yet: they would get 403). */
+  private homePages(): NavItem[] {
+    if (this.user.withoutHome()) return [];
+    return [
+      ...FEATURES.map((f) => ({
+        path: '/' + f.path,
+        icon: f.icon,
+        label: f.title,
+        shortLabel: f.shortTitle,
+      })),
+      ...(this.user.isPdl()
+        ? [
+            {
+              path: '/import',
+              icon: 'upload' as const,
+              label: 'Plan importieren',
+              shortLabel: 'Import',
+            },
+          ]
+        : []),
+      ...(this.user.canSeeEmployees()
+        ? [
+            {
+              path: '/mitarbeitende',
+              icon: 'users' as const,
+              label: 'Mitarbeitende',
+              shortLabel: 'Team',
+            },
+          ]
+        : []),
+      { path: '/schichtcodes', icon: 'clock', label: 'Schichtcodes', shortLabel: 'Codes' },
+    ];
+  }
 }

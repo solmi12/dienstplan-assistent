@@ -8,12 +8,9 @@
         <span class="home-name">· {{ home }}</span>
       }
     </p>
-    <h1>
-      {{ greeting }}
-      @if (user.firstName(); as first) {
-        <span class="name">, {{ first }}</span>
-      }
-    </h1>
+    <!-- keep on one line, or a space shows before the comma -->
+    <!-- prettier-ignore -->
+    <h1>{{ greeting }}@if (user.firstName(); as first) {<span class="name">, {{ first }}</span>}</h1>
     <p class="lead">Ihr Assistent für faire und regelkonforme Dienstpläne.</p>
   </div>
 </section>
@@ -43,20 +40,22 @@
   </section>
 }
 
-<h2 class="section-title rise-in" style="--i: 1">Funktionen</h2>
+@if (!user.withoutHome()) {
+  <h2 class="section-title rise-in" style="--i: 1">Funktionen</h2>
 
-<div class="cards">
-  @for (f of features; track f.path; let i = $index) {
-    <a class="card rise-in" [routerLink]="'/' + f.path" [style.--i]="i + 2">
-      <span class="card-icon"><app-icon [name]="f.icon" [size]="24" /></span>
-      <span class="card-body">
-        <span class="card-head">
-          <h3>{{ f.title }}</h3>
-          <span class="badge">Geplant · {{ f.milestone }}</span>
+  <div class="cards">
+    @for (f of features; track f.path; let i = $index) {
+      <a class="card rise-in" [routerLink]="'/' + f.path" [style.--i]="i + 2">
+        <span class="card-icon"><app-icon [name]="f.icon" [size]="24" /></span>
+        <span class="card-body">
+          <span class="card-head">
+            <h3>{{ f.title }}</h3>
+            <span class="badge">Geplant · {{ f.milestone }}</span>
+          </span>
+          <p>{{ f.description }}</p>
         </span>
-        <p>{{ f.description }}</p>
-      </span>
-      <span class="card-arrow"><app-icon name="arrow-right" /></span>
-    </a>
-  }
-</div>
+        <span class="card-arrow"><app-icon name="arrow-right" /></span>
+      </a>
+    }
+  </div>
+}

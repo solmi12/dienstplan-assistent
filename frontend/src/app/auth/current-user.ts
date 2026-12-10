@@ -33,6 +33,11 @@ export class CurrentUser {
   readonly userId = computed(() => this.me.value()?.userId ?? '');
   /** The provider's Admin: creates homes and links logins (GET/POST /api/admin/homes). */
   readonly isAdmin = computed(() => this.me.value()?.roles.includes('ADMIN') ?? false);
+  /** Logged in without a home (the Admin, or a login not linked yet): the home's pages would only answer 403. */
+  readonly withoutHome = computed(() => {
+    const me = this.me.value();
+    return !!me && !me.home;
+  });
   /** Logged in, but the Admin has not linked this login to a home yet (the Admin himself never has one). */
   readonly waitsForHome = computed(() => {
     const me = this.me.value();

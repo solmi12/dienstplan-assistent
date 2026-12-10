@@ -40,6 +40,8 @@ describe('Home', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent).toContain(
       ', Paula',
     );
+    // no space before the comma (the heading must stay on one line in the template)
+    expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent).not.toMatch(/\s,/);
   });
 
   it('should show one card per feature', async () => {
@@ -88,6 +90,7 @@ describe('Home', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.user-id')).toBeNull();
     expect(el.querySelector('.setup a')?.getAttribute('href')).toBe('/admin');
+    expect(el.querySelector('.cards .card')).toBeNull(); // no home: no feature cards
   });
 });
 

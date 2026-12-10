@@ -199,7 +199,7 @@
         <p>Die PDL importiert die Pläne aus MediFox oder trägt den Monat ein.</p>
       }
     </section>
-  } @else if (planning()) {
+  } @else if (planning() && !shownSuggestion()) {
     <p class="planning-note rise-in">
       In Planung: Urlaub, Wunschfrei und feste Einträge eintragen. Die Regeln werden geprüft, wenn
       der Plan erstellt wird.
