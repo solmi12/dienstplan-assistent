@@ -101,6 +101,28 @@ describe('import layout', () => {
     expect(d.values.ist).toEqual({ column: 'F', row: '' });
   });
 
+  it('takes a separate first-name column: by click or typed, checked, sent only when set', () => {
+    let d = draftFrom(found, 'Plan');
+    expect(nextTarget(d, 'saldo')).toBeNull(); // never asked by itself
+    d = fillFromCell(d, 'firstNameColumn', 5, 0);
+    expect(d.plain.firstNameColumn).toBe('A');
+    expect(validateLayout(d)).toEqual({});
+    expect(toLayout(d).firstNameColumn).toBe('A');
+    expect(cellRoles(d, 6, 10).get('4:0')).toBe('names');
+
+    d = { ...d, plain: { ...d.plain, firstNameColumn: 'b' } };
+    expect(validateLayout(d)['layout.firstNameColumn']).toBe(
+      'Eine andere Spalte als die Namen (Nachname)',
+    );
+    d = { ...d, plain: { ...d.plain, firstNameColumn: 'D' } };
+    expect(validateLayout(d)['layout.firstNameColumn']).toBe('Eine andere Spalte als Tag 1');
+    d = { ...d, plain: { ...d.plain, firstNameColumn: '7' } };
+    expect(validateLayout(d)['layout.firstNameColumn']).toBe('Eine Spalte wie A, B oder AF');
+
+    d = { ...d, plain: { ...d.plain, firstNameColumn: '' } };
+    expect('firstNameColumn' in toLayout(d)).toBe(false);
+  });
+
   it('marks the cells the layout points at', () => {
     const roles = cellRoles(draftFrom(found, 'Plan'), 6, 8);
     expect(roles.get('2:3')).toBe('day1');

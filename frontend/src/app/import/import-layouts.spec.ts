@@ -66,6 +66,9 @@ describe('ImportLayouts', () => {
     expect(layoutSummary({ ...layout, rowsPerPerson: null, sheet: 'Plan' })).toContain(
       'Zeilen pro Person automatisch · Blatt „Plan“',
     );
+    expect(layoutSummary({ ...layout, firstNameColumn: 'C' })).toContain(
+      'Nachnamen in Spalte B, Vornamen in C ab Zeile 4',
+    );
   });
 
   it('shows nothing while there is no saved layout', async () => {

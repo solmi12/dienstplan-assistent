@@ -21,7 +21,11 @@ export interface SavedImportLayout {
 export function layoutSummary(l: Layout): string {
   const parts: string[] = [];
   if (l.nameColumn && l.firstPersonRow) {
-    parts.push(`Namen in Spalte ${l.nameColumn} ab Zeile ${l.firstPersonRow}`);
+    parts.push(
+      l.firstNameColumn
+        ? `Nachnamen in Spalte ${l.nameColumn}, Vornamen in ${l.firstNameColumn} ab Zeile ${l.firstPersonRow}`
+        : `Namen in Spalte ${l.nameColumn} ab Zeile ${l.firstPersonRow}`,
+    );
   }
   if (l.firstDayColumn && l.dayHeaderRow)
     parts.push(`Tag 1 in ${l.firstDayColumn}${l.dayHeaderRow}`);

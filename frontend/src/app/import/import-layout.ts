@@ -9,6 +9,8 @@ export interface Layout {
   dayHeaderRow: number | null;
   firstDayColumn: string | null;
   weekdayRow: number | null;
+  /** with nameColumn = last name; null = first and last name in one cell (the usual case) */
+  firstNameColumn?: string | null;
   nameColumn: string | null;
   firstPersonRow: number | null;
   /** null = until a line that is no person */
@@ -51,6 +53,7 @@ export type PlainKey =
   | 'firstDayColumn'
   | 'weekdayRow'
   | 'nameColumn'
+  | 'firstNameColumn'
   | 'firstPersonRow'
   | 'lastPersonRow'
   | 'rowsPerPerson';
@@ -77,6 +80,13 @@ export const PLAIN_FIELDS: PlainField[] = [
   { key: 'firstDayColumn', label: 'Spalte von Tag 1', kind: 'column', required: true },
   { key: 'nameColumn', label: 'Spalte mit den Namen', kind: 'column', required: true },
   { key: 'firstPersonRow', label: 'Erste Zeile der ersten Person', kind: 'row', required: true },
+  {
+    key: 'firstNameColumn',
+    label: 'Spalte mit den Vornamen',
+    kind: 'column',
+    required: false,
+    hint: 'nur wenn Vor- und Nachname getrennt stehen (dann Namen = Nachname)',
+  },
   {
     key: 'weekdayRow',
     label: 'Zeile mit den Wochentagen',
@@ -116,7 +126,13 @@ export const VALUE_FIELDS: { key: ValueKey; label: string }[] = [
  * person as part of the one above), a value = its column and row.
  */
 export type Target =
-  'day1' | 'firstName' | 'secondName' | 'weekdayRow' | 'lastPersonRow' | ValueKey;
+  | 'day1'
+  | 'firstName'
+  | 'secondName'
+  | 'weekdayRow'
+  | 'lastPersonRow'
+  | 'firstNameColumn'
+  | ValueKey;
 
 export const TARGETS: { target: Target; label: string }[] = [
   { target: 'day1', label: 'Tag 1 (die Zelle mit der 1)' },
@@ -130,7 +146,11 @@ export const TARGETS: { target: Target; label: string }[] = [
   { target: 'ist', label: 'Ist der ersten Person' },
   { target: 'saldo', label: 'Saldo der ersten Person' },
   { target: 'lastPersonRow', label: 'Letzte Zeile der letzten Person' },
+  { target: 'firstNameColumn', label: 'Vorname der ersten Person (nur bei eigener Spalte)' },
 ];
+
+/** Targets the "next" step never jumps to by itself (rarely needed). */
+const OPTIONAL_TARGETS: Target[] = ['lastPersonRow', 'firstNameColumn'];
 
 const PLAIN_KEYS = PLAIN_FIELDS.map((f) => f.key);
 const VALUE_KEYS = VALUE_FIELDS.map((f) => f.key);
@@ -197,6 +217,15 @@ export function validateLayout(d: LayoutDraft): Record<string, string> {
       e[k] = `1 bis ${MAX_ROWS_PER_PERSON}`;
     }
   }
+  const firstName = d.plain.firstNameColumn.trim();
+  if (firstName && !e['layout.firstNameColumn']) {
+    const c = columnIndex(firstName);
+    if (c === columnIndex(d.plain.nameColumn)) {
+      e['layout.firstNameColumn'] = 'Eine andere Spalte als die Namen (Nachname)';
+    } else if (c === columnIndex(d.plain.firstDayColumn)) {
+      e['layout.firstNameColumn'] = 'Eine andere Spalte als Tag 1';
+    }
+  }
   const perPerson = Number(d.plain.rowsPerPerson.trim()) || MAX_ROWS_PER_PERSON;
   for (const f of VALUE_FIELDS) {
     const { column, row } = d.values[f.key];
@@ -228,6 +257,8 @@ export function toLayout(d: LayoutDraft): Layout {
     firstDayColumn: col(d.plain.firstDayColumn),
     weekdayRow: num(d.plain.weekdayRow),
     nameColumn: col(d.plain.nameColumn),
+    // only when set: a layout without it goes back unchanged (as the backend saves it)
+    ...(col(d.plain.firstNameColumn) ? { firstNameColumn: col(d.plain.firstNameColumn) } : {}),
     firstPersonRow: num(d.plain.firstPersonRow),
     lastPersonRow: num(d.plain.lastPersonRow),
     rowsPerPerson: num(d.plain.rowsPerPerson),
@@ -251,6 +282,7 @@ function isEmpty(d: LayoutDraft, t: Target): boolean {
       return !d.plain.rowsPerPerson.trim();
     case 'weekdayRow':
     case 'lastPersonRow':
+    case 'firstNameColumn':
       return !d.plain[t].trim();
     default:
       return !d.values[t].column.trim();
@@ -277,6 +309,8 @@ export function fillFromCell(d: LayoutDraft, t: Target, row: number, column: num
     case 'weekdayRow':
     case 'lastPersonRow':
       return { ...d, plain: { ...d.plain, [t]: r } };
+    case 'firstNameColumn':
+      return { ...d, plain: { ...d.plain, firstNameColumn: c } };
     default: {
       const first = Number(d.plain.firstPersonRow) - 1;
       const perPerson = Number(d.plain.rowsPerPerson) || 0;
@@ -295,7 +329,7 @@ export function nextTarget(d: LayoutDraft, after: Target | null): Target | null 
   const order = TARGETS.map((t) => t.target);
   for (const t of ['day1', 'firstName'] as Target[]) if (isEmpty(d, t)) return t;
   const start = after ? order.indexOf(after) + 1 : 0;
-  for (const t of order.slice(start)) if (isEmpty(d, t) && t !== 'lastPersonRow') return t;
+  for (const t of order.slice(start)) if (isEmpty(d, t) && !OPTIONAL_TARGETS.includes(t)) return t;
   return null;
 }
 
@@ -310,6 +344,7 @@ export function cellRoles(d: LayoutDraft, rows: number, columns: number): Map<st
   const dayCol = columnIndex(d.plain.firstDayColumn);
   const weekdayRow = row(d.plain.weekdayRow);
   const nameCol = columnIndex(d.plain.nameColumn);
+  const firstNameCol = columnIndex(d.plain.firstNameColumn);
   const first = row(d.plain.firstPersonRow);
   const lastRow = row(d.plain.lastPersonRow);
   const last = lastRow >= 0 ? Math.min(lastRow, rows - 1) : rows - 1;
@@ -324,7 +359,10 @@ export function cellRoles(d: LayoutDraft, rows: number, columns: number): Map<st
   }
   if (first >= 0 && nameCol >= 0) {
     const step = perPerson || 1;
-    for (let r = first; r <= last; r += step) roles.set(`${r}:${nameCol}`, 'names');
+    for (let r = first; r <= last; r += step) {
+      roles.set(`${r}:${nameCol}`, 'names');
+      if (firstNameCol >= 0) roles.set(`${r}:${firstNameCol}`, 'names');
+    }
     roles.set(`${first}:${nameCol}`, 'firstName');
   }
   if (first >= 0) {
