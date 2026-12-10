@@ -288,6 +288,9 @@ Full spec: docs/project-plan.pdf
     clean + "mit-fehlern" with 4 known violations). Uses the real legend from the CSV; its staffing
     numbers are TEST VALUES, not real. Code in src/test/java/de/dienstplan/devdata.
 - Frontend (frontend/, separate session): Angular 22 PWA, design system, Keycloak login, shows current user.
+  config.json may have "environment": "dev" (developer file only) = "Entwicklungsversion" chip; the production
+  config.json from Caddy has none, so no chip (2026-12-10). Plan suggestion: cells of shifts with againstLikes /
+  otherStation get a tooltip, the box counts them ("Wünsche: 2 Schichten gegen „lieber“ · …").
 - CI: .github/workflows/backend.yml and frontend.yml (run per changed folder). Backend CI also builds the Docker image.
 - Backend image (2026-12-10): backend/Dockerfile (multi-stage, Maven build in Docker without tests, eclipse-temurin:21-jre,
   non-root user, -XX:MaxRAMPercentage=75) + .dockerignore (never copies application-dev.yml). No profile = no dev data.
