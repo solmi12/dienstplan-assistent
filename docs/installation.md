@@ -67,6 +67,9 @@ alles, wie es ist (Benutzer und Daten liegen in Docker-Volumes).
 ## 5. Erstes Haus einrichten
 
 1. Keycloak-Konsole öffnen: `PUBLIC_URL/auth/admin`, anmelden mit `KEYCLOAK_ADMIN_USER` / `KEYCLOAK_ADMIN_PASSWORD`.
+   Die Konsole ist nur aus dem Netz des Hauses erreichbar (private Adressen); von außen antwortet sie mit
+   „nur aus dem Netz des Hauses erreichbar“. Für einen Dienstleister mit fester Adresse in `.env` z. B.
+   `ADMIN_ALLOWED_IPS=private_ranges 203.0.113.7/32` setzen und `docker compose -f docker-compose.prod.yml up -d caddy`.
 2. Realm **dienstplan** wählen → Users → *Add user*:
    - ein Benutzer für den Anbieter-Admin, Rolle (Role mapping) **ADMIN**,
    - ein Benutzer für die PDL, Rolle **PDL**. Unter *Credentials* ein vorläufiges Passwort setzen

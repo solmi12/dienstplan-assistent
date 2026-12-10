@@ -18,6 +18,15 @@
 	handle /api/* {
 		reverse_proxy backend:8080
 	}
+	# The Keycloak console and its "master" login only from ADMIN_ALLOWED_IPS (default: home / office network).
+	# The app's own login (realm dienstplan) stays open.
+	@keycloakAdmin {
+		path /auth/admin /auth/admin/* /auth/realms/master /auth/realms/master/*
+		not remote_ip {$ADMIN_ALLOWED_IPS}
+	}
+	handle @keycloakAdmin {
+		respond "Die Keycloak-Verwaltung ist nur aus dem Netz des Hauses erreichbar." 403
+	}
 	handle /auth/* {
 		reverse_proxy keycloak:8080
 	}
