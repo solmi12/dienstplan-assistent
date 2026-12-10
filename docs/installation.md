@@ -76,7 +76,8 @@ alles, wie es ist (Benutzer und Daten liegen in Docker-Volumes).
 4. Als Admin unter `PUBLIC_URL` anmelden, Seite **Häuser**: „Haus anlegen“ mit Name und Benutzer-ID der PDL.
    Weitere Personen dort mit „Login hinzufügen“ (Benutzer-ID und Rolle). Die Rolle in Keycloak muss dieselbe sein.
 
-Danach meldet sich die PDL unter `PUBLIC_URL` an und lädt die MediFox-Datei hoch.
+Danach meldet sich die PDL unter `PUBLIC_URL` an und lädt die MediFox-Datei hoch. Für die PDL gibt es eine
+Kurzanleitung: `docs/anleitung-pdl.md`.
 
 ## Betrieb
 
