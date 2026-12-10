@@ -312,7 +312,10 @@ Full spec: docs/project-plan.pdf
   keycloakId/role, 404 unknown home, 409 "Dieser Login gehört schon zu einem Haus". The Keycloak realm role still
   decides the rights (app_user.role must match; the Admin creates the user in Keycloak first). GET /api/me has userId
   (Keycloak "sub") so a login without a home can tell the Admin its id. Verified with real Keycloak logins on a fresh
-  DB in the Docker image. Frontend still to build: admin page, "Ihre Benutzer-ID" when home is null.
+  DB in the Docker image. Frontend (done 2026-12-10): page /admin "Häuser" (nav only for ADMIN): list (address, since,
+  number of logins), "Haus anlegen" (name, address optional, PDL Benutzer-ID checked 8-4-4-4-12 like the backend), per
+  home "Login hinzufügen" (ID + role PDL/WBL/MITARBEITER); 400 fields at the inputs, 409/404 text under the form. Start
+  page of a login without a home (not ADMIN): "Noch keinem Haus zugeordnet" + "Ihre Benutzer-ID" with copy button.
 
 ## Next steps, in this order
 (All M0 steps done.)
