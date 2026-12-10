@@ -28,3 +28,6 @@ docs/*.xlsx
 # Production certificates (deploy/certs/README.md)
 deploy/certs/*.pem
 deploy/certs/*.key
+
+# Database backups (deploy/backup.sh): personal data, never in git
+/backups/

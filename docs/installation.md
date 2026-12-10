@@ -73,10 +73,8 @@ alles, wie es ist (Benutzer und Daten liegen in Docker-Volumes).
      (mind. 12 Zeichen, „Temporary“ an: die PDL wählt beim ersten Anmelden ein eigenes).
 3. Die ID der PDL steht in Keycloak beim Benutzer (*ID*). Alternativ meldet sich die PDL einmal in der App an;
    solange sie keinem Haus zugeordnet ist, zeigt die App ihre Benutzer-ID.
-4. Als Admin das Haus anlegen (bis es dafür eine Seite in der App gibt, per Schnittstelle):
-   `POST PUBLIC_URL/api/admin/homes` mit `{"name": "Haus Am Park", "pdlKeycloakId": "<ID der PDL>"}`.
-   Weitere Personen: `POST PUBLIC_URL/api/admin/homes/<homeId>/users` mit `{"keycloakId": "...", "role": "WBL"}`.
-   Die Rolle in Keycloak muss dieselbe sein.
+4. Als Admin unter `PUBLIC_URL` anmelden, Seite **Häuser**: „Haus anlegen“ mit Name und Benutzer-ID der PDL.
+   Weitere Personen dort mit „Login hinzufügen“ (Benutzer-ID und Rolle). Die Rolle in Keycloak muss dieselbe sein.
 
 Danach meldet sich die PDL unter `PUBLIC_URL` an und lädt die MediFox-Datei hoch.
 
@@ -84,8 +82,25 @@ Danach meldet sich die PDL unter `PUBLIC_URL` an und lädt die MediFox-Datei hoc
 
 - **Update:** `git pull` und `docker compose -f docker-compose.prod.yml up -d --build`. Neue Datenbank-Schritte
   laufen beim Start des Backends von selbst.
-- **Sicherung:** täglich die Datenbank sichern, z. B.
-  `docker compose -f docker-compose.prod.yml exec -T postgres pg_dumpall -U dienstplan > sicherung-$(date +%F).sql`,
-  und die Datei an einem anderen Ort aufbewahren. Ebenso `.env` (Passwörter) sicher aufbewahren.
+- **Sicherung:** siehe unten.
 - **Protokolle:** `docker compose -f docker-compose.prod.yml logs -f backend` (oder keycloak, caddy).
 - **Volumes nie löschen** (`down -v` löscht alle Daten).
+
+## Sicherung und Wiederherstellung
+
+Die Sicherung enthält alles: Pläne, Mitarbeitende, Einstellungen und die Logins aus Keycloak.
+
+- **Sichern:** `deploy/backup.sh` (im Ordner der Installation). Die Datei landet in `backups/`
+  (`dienstplan-JJJJ-MM-TT_HHMM.sql.gz`, nur für den Besitzer lesbar). Sicherungen älter als 14 Tage werden dabei
+  gelöscht (`KEEP_DAYS=30 deploy/backup.sh` für 30 Tage).
+- **Täglich automatisch**, z. B. um 2 Uhr (mit `crontab -e` eintragen, Pfad anpassen):
+  `0 2 * * * /opt/dienstplan-assistent/deploy/backup.sh >> /opt/dienstplan-assistent/backups/backup.log 2>&1`
+- **Außer Haus aufbewahren:** den Ordner `backups/` regelmäßig auf ein anderes Gerät kopieren (NAS, verschlüsselte
+  Festplatte). Die Dateien enthalten Personaldaten: nur verschlüsselt und nur an Orten des Hauses ablegen.
+  Ebenso `.env` (Passwörter) sicher aufbewahren: ohne sie lässt sich die Installation nicht wieder aufbauen.
+- **Wiederherstellen:** `deploy/restore.sh backups/<Datei>.sql.gz` und `JA` eingeben. Alle jetzigen Daten werden
+  durch die Sicherung ersetzt; Backend und Keycloak sind etwa eine Minute nicht erreichbar.
+- **Neuer Server:** Installation wie oben mit derselben `.env` aufsetzen, einmal starten, dann
+  `deploy/restore.sh` mit der letzten Sicherung.
+- Eine Sicherung ist nur gut, wenn sie sich zurückspielen lässt: ab und zu auf einem Testrechner ausprobieren.
+
