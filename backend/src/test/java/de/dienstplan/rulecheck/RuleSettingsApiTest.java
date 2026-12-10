@@ -85,6 +85,14 @@ class RuleSettingsApiTest {
                 .andExpect(jsonPath("$[0].lawHours").value(11))
                 .andExpect(jsonPath("$[0].validFrom").doesNotExist())
                 .andExpect(jsonPath("$[0].isDefault").value(true))
+                .andExpect(jsonPath("$[0].hasHours").value(true))
+                .andExpect(jsonPath("$[0].softOnly").value(false))
+                .andExpect(jsonPath("$[2].hasHours").value(false))
+                .andExpect(jsonPath("$[14].hours").doesNotExist()) // HOURS_NEAR_SOLL: number, but no default
+                .andExpect(jsonPath("$[14].hasHours").value(true))
+                .andExpect(jsonPath("$[14].softOnly").value(false))
+                .andExpect(jsonPath("$[15].softOnly").value(true)) // LIKES
+                .andExpect(jsonPath("$[16].softOnly").value(true)) // HOME_STATION
                 .andExpect(jsonPath("$[1].hours").value(10))
                 .andExpect(jsonPath("$[2].hours").doesNotExist())
                 .andExpect(jsonPath("$[4].type").value("IDEAL_STAFF"))

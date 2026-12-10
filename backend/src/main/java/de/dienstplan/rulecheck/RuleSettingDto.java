@@ -22,9 +22,11 @@ import java.time.LocalDate;
  * @param minWorkedWeekends WEEKENDS: at least this many worked weekends per care worker and month, else null
  * @param validFrom since when this setting applies; null = default, never changed by the PDL
  * @param isDefault true = no setting saved, the default applies
+ * @param hasHours  the rule takes a number in hours (also when none is set yet, e.g. HOURS_NEAR_SOLL)
+ * @param softOnly  the rule can only be soft (LIKES, HOME_STATION: wishes for the planner); HARD = 400
  */
 record RuleSettingDto(String type, String label, String kind, boolean active, String strength, Integer weight,
                       BigDecimal hours, BigDecimal lawHours, Integer onlyPercent, Integer likesPercent,
                       Integer minShifts, Integer minFreeWeekends, Integer minWorkedWeekends, LocalDate validFrom,
-                      boolean isDefault) {
+                      boolean isDefault, boolean hasHours, boolean softOnly) {
 }

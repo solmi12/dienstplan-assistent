@@ -128,7 +128,8 @@ class RuleSettingsService {
                     type.defaultHours, type.lawHours, type.hasPercents() ? RuleType.DEFAULT_ONLY_PERCENT : null,
                     type.hasPercents() ? RuleType.DEFAULT_LIKES_PERCENT : null, null,
                     type.hasWeekends() ? RuleType.DEFAULT_MIN_FREE_WEEKENDS : null,
-                    type.hasWeekends() ? RuleType.DEFAULT_MIN_WORKED_WEEKENDS : null, null, true);
+                    type.hasWeekends() ? RuleType.DEFAULT_MIN_WORKED_WEEKENDS : null, null, true, type.hasHours(),
+                    type.plannerOnly());
         }
         return new RuleSettingDto(type.name(), type.label, type.kind.name(), row.active(),
                 rule ? row.strength().name() : null, rule ? row.weight() : null,
@@ -139,7 +140,7 @@ class RuleSettingsService {
                 type.hasPercents() ? row.minShifts() : null,
                 type.hasWeekends() ? minFreeWeekends(row) : null,
                 type.hasWeekends() ? minWorkedWeekends(row) : null,
-                row.validFrom(), false);
+                row.validFrom(), false, type.hasHours(), type.plannerOnly());
     }
 
     static int minFreeWeekends(RuleSettingsRepository.Row row) {
