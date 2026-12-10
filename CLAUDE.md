@@ -310,6 +310,9 @@ Full spec: docs/project-plan.pdf
   e-mail (Let's Encrypt) | internal (own CA, PCs trust root.crt) | "/certs/cert.pem /certs/key.pem".
   Verified locally (internal + own cert; Let's Encrypt needs a public domain): login, admin creates home, PDL sees
   it, data survives Keycloak restart and down/up. Actuator not reachable from outside.
+  Keycloak console lock (2026-12-10, coordinator choice, user may change): Caddy answers 403 for /auth/admin/* and
+  /auth/realms/master/* unless remote_ip matches ADMIN_ALLOWED_IPS (default private_ranges); realm dienstplan open.
+  Verified both ways on the test stack.
   PDL guide (2026-12-10): docs/anleitung-pdl.md (German: first import, Regeln/Besetzung/Stationen/Soll-Stunden/
   Schichtcodes, Mitarbeitende, planning a month, Ersatz finden, roles); update it when a page changes.
   Backup (2026-12-10): deploy/backup.sh (pg_dumpall --clean --if-exists of the whole server = app + Keycloak + roles,
