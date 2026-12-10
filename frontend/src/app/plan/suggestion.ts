@@ -81,19 +81,38 @@ export function withSuggestion(schedule: Schedule, suggestion: Suggestion): Sche
   };
 }
 
-/** Cells that hold a shift of the suggestion get the "Vom Vorschlag" look. */
+/** "Vom Vorschlag · nicht bei „lieber“ · andere Station" for the tooltip of a suggested shift. */
+export function suggestedHint(g: GeneratedEntry): string {
+  const parts = ['Vom Vorschlag'];
+  if (g.againstLikes) parts.push('nicht bei „lieber“ der Person');
+  if (g.otherStation) parts.push('nicht auf der eigenen Station');
+  return parts.join(' · ');
+}
+
+/** "2 Schichten gegen „lieber“ · 1 auf einer anderen Station"; '' when every place fits the wishes. */
+export function wishesText(suggestion: Suggestion): string {
+  const likes = suggestion.generated.filter((g) => g.againstLikes).length;
+  const station = suggestion.generated.filter((g) => g.otherStation).length;
+  const shifts = (n: number) => `${n} ${n === 1 ? 'Schicht' : 'Schichten'}`;
+  const parts: string[] = [];
+  if (likes) parts.push(`${shifts(likes)} gegen „lieber“`);
+  if (station) parts.push(`${shifts(station)} auf einer anderen Station`);
+  return parts.join(' · ');
+}
+
+/** Cells that hold a shift of the suggestion get the "Vom Vorschlag" look and a tooltip. */
 export function markSuggested(rows: GridRow[], suggestion: Suggestion): GridRow[] {
-  const days = new Map<string, Set<string>>();
+  const days = new Map<string, Map<string, GeneratedEntry>>();
   for (const g of suggestion.generated) {
-    days.set(g.employeeId, (days.get(g.employeeId) ?? new Set()).add(g.date));
+    days.set(g.employeeId, (days.get(g.employeeId) ?? new Map()).set(g.date, g));
   }
   return rows.map((r) => {
     const mine = days.get(r.id);
     if (!mine) return r;
     const cells = new Map(r.cells);
-    for (const date of mine) {
+    for (const [date, g] of mine) {
       const cell = cells.get(date);
-      if (cell) cells.set(date, { ...cell, tone: 'suggested' });
+      if (cell) cells.set(date, { ...cell, tone: 'suggested', hint: suggestedHint(g) });
     }
     return { ...r, cells };
   });

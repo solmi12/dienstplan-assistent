@@ -29,6 +29,8 @@ export interface GridCell {
   marks: string[];
   /** a note on this cell (open question, problem); shown as tooltip and dashed outline */
   flag?: string;
+  /** a plain tooltip without any mark (e.g. a suggested shift against the person's wishes) */
+  hint?: string;
   /** the PDL can click it (e.g. a care shift for "Ersatz finden") */
   selectable?: boolean;
   /** extra look: the person is away (marked abwesend), filled as a replacement, or from a plan suggestion */

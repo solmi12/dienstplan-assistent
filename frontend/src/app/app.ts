@@ -2,6 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { CurrentUser } from './auth/current-user';
+import { APP_SETTINGS } from './settings';
 import { UserCard } from './auth/user-card';
 import { FEATURES } from './features';
 import { Icon, IconName } from './shared/icon';
@@ -23,6 +24,8 @@ export class App {
   protected readonly appName = 'Dienstplan-Assistent';
 
   private readonly user = inject(CurrentUser);
+  /** Only the developer config.json says "dev"; a home's installation shows no chip. */
+  protected readonly isDev = inject(APP_SETTINGS).environment === 'dev';
 
   /** The staff list only for PDL and WBL, the import only for the PDL, "Häuser" only for the Admin (others would get 403). */
   protected readonly nav = computed<NavItem[]>(() => [

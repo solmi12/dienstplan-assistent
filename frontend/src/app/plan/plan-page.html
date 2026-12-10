@@ -162,6 +162,9 @@
         </div>
       }
       <p class="sug-score" [class.clean]="sug.score.hard === 0">{{ scoreText() }}</p>
+      @if (wishesText(); as w) {
+        <p class="hint">Wünsche: {{ w }} (Zelle zeigt es beim Darüberfahren).</p>
+      }
       @if (acceptError(); as e) {
         <p class="check-error" role="alert">Nicht übernommen: {{ e }}</p>
       }

@@ -35,6 +35,18 @@ describe('App', () => {
     return fixture;
   }
 
+  it('shows no "Entwicklungsversion" chip without environment "dev" (a home\'s installation)', async () => {
+    const el = (await render()).nativeElement as HTMLElement;
+    expect(el.querySelector('.env-chip')).toBeNull();
+  });
+
+  it('shows the Admin the "Häuser" page in the navigation', async () => {
+    const el = (await render({ ...PAULA, roles: ['ADMIN'] })).nativeElement as HTMLElement;
+    const links = [...el.querySelectorAll('.side-nav a')].map((a) => a.getAttribute('href'));
+    expect(links).toContain('/admin');
+    expect(links).not.toContain('/import');
+  });
+
   it('should show the app name', async () => {
     const el = (await render()).nativeElement as HTMLElement;
     expect(el.querySelector('.brand-name')?.textContent).toContain('Dienstplan-Assistent');
@@ -43,7 +55,15 @@ describe('App', () => {
   it('should link to the overview and every feature in the sidebar', async () => {
     const el = (await render()).nativeElement as HTMLElement;
     const links = [...el.querySelectorAll('.side-nav a')].map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['/', '/ersatz', '/regeln', '/dienstplan', '/import', '/mitarbeitende', '/schichtcodes']);
+    expect(links).toEqual([
+      '/',
+      '/ersatz',
+      '/regeln',
+      '/dienstplan',
+      '/import',
+      '/mitarbeitende',
+      '/schichtcodes',
+    ]);
   });
 
   it('should show the import only to the PDL', async () => {

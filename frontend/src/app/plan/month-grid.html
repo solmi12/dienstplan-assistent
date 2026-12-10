@@ -91,6 +91,7 @@
                 cell?.problem
                   ? strengthWord(cell!.problem!) + ': ' + cell!.problem!.text
                   : (cell?.flag ??
+                    cell?.hint ??
                     (out
                       ? outsideText(r.active!, d.date)
                       : cell?.locked

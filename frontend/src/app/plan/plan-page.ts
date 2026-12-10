@@ -30,6 +30,7 @@ import {
   openSlotText,
   scoreText,
   variantsOf,
+  wishesText,
   withSuggestion,
 } from './suggestion';
 
@@ -175,6 +176,10 @@ export class PlanPage {
     if (this.shownSuggestion()) return [];
     if (this.planning() && !this.current()?.people.some((p) => p.balance)) return [];
     return this.balanceColumns;
+  });
+  protected readonly wishesText = computed(() => {
+    const s = this.shownSuggestion();
+    return s ? wishesText(s) : '';
   });
   protected readonly scoreText = computed(() => {
     const s = this.shownSuggestion();

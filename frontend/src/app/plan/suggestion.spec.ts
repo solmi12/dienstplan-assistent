@@ -1,7 +1,14 @@
 import { schedule } from '../testing/test-schedule';
 import { generated, openSlot, suggestion } from '../testing/test-suggestion';
 import { scheduleRows } from '../schedule/schedule';
-import { markSuggested, openSlotText, scoreText, variantsOf, withSuggestion } from './suggestion';
+import {
+  markSuggested,
+  openSlotText,
+  scoreText,
+  variantsOf,
+  wishesText,
+  withSuggestion,
+} from './suggestion';
 
 describe('plan suggestion', () => {
   const sug = suggestion({
@@ -53,5 +60,25 @@ describe('plan suggestion', () => {
       [1, 'sug1', '2026-12', 2],
       [2, 'sug2', '2026-12', 0],
     ]);
+  });
+
+  it('explains shifts against the wishes on hover and counts them', () => {
+    const wishes = suggestion({
+      generated: [
+        generated({ againstLikes: true }),
+        generated({ employeeId: 'e2', date: '2026-12-04', againstLikes: true, otherStation: true }),
+      ],
+    });
+    const rows = markSuggested(scheduleRows(withSuggestion(schedule(), wishes), false), wishes);
+    expect(rows[0].cells.get('2026-12-03')?.hint).toBe(
+      'Vom Vorschlag · nicht bei „lieber“ der Person',
+    );
+    expect(rows[1].cells.get('2026-12-04')?.hint).toBe(
+      'Vom Vorschlag · nicht bei „lieber“ der Person · nicht auf der eigenen Station',
+    );
+    expect(wishesText(wishes)).toBe(
+      '2 Schichten gegen „lieber“ · 1 Schicht auf einer anderen Station',
+    );
+    expect(wishesText(sug)).toBe('');
   });
 });

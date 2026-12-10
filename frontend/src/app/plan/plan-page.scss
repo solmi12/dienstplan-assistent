@@ -33,12 +33,6 @@ h1 {
 .check-btn {
   margin-left: auto;
 }
-.downloads {
-  margin-left: auto;
-}
-.check-btn + .downloads {
-  margin-left: 0;
-}
 .downloads,
 .sug-actions {
   display: flex;
@@ -252,5 +246,4 @@ h1 {
 .calc-sample {
   font-style: italic;
   color: var(--c-text-muted);
-  font-variant-numeric: tabular-nums;
 }

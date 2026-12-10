@@ -13,6 +13,8 @@ export interface AppSettings {
   clientId: string;
   /** Backend API base URL, e.g. http://localhost:8080/api */
   apiUrl: string;
+  /** "dev" shows the "Entwicklungsversion" chip; left out in production (config.json from Caddy) */
+  environment?: string;
 }
 
 export const APP_SETTINGS = new InjectionToken<AppSettings>('APP_SETTINGS');
@@ -22,7 +24,10 @@ export function provideSettings(settings: AppSettings): Provider {
 }
 
 /** Loads and checks config.json. Throws an error with a readable (German) message if something is wrong. */
-export async function loadSettings(url = 'config.json', fetchFn: typeof fetch = fetch): Promise<AppSettings> {
+export async function loadSettings(
+  url = 'config.json',
+  fetchFn: typeof fetch = fetch,
+): Promise<AppSettings> {
   let response: Response;
   try {
     response = await fetchFn(url, { cache: 'no-store' }); // always ask the server, never an old browser copy
@@ -78,6 +83,9 @@ export function parseSettings(raw: unknown): AppSettings {
     clientId: text('clientId'),
     apiUrl: httpUrl('apiUrl'),
   };
+  if (typeof obj['environment'] === 'string' && obj['environment'].trim()) {
+    settings.environment = obj['environment'].trim();
+  }
 
   if (problems.length > 0) {
     throw new Error(`config.json ist fehlerhaft: ${problems.join(', ')}.`);
