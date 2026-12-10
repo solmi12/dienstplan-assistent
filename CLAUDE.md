@@ -310,6 +310,11 @@ Full spec: docs/project-plan.pdf
   e-mail (Let's Encrypt) | internal (own CA, PCs trust root.crt) | "/certs/cert.pem /certs/key.pem".
   Verified locally (internal + own cert; Let's Encrypt needs a public domain): login, admin creates home, PDL sees
   it, data survives Keycloak restart and down/up. Actuator not reachable from outside.
+  Backup (2026-12-10): deploy/backup.sh (pg_dumpall --clean --if-exists of the whole server = app + Keycloak + roles,
+  gzip into backups/ (git-ignored, mode 600), KEEP_DAYS default 14, BACKUP_DIR; failed dump = no file, exit 1) and
+  deploy/restore.sh <file> (asks JA or RESTORE_CONFIRM=JA; stops backend+keycloak, loads into db postgres, starts
+  them). Verified: restore over changed data and onto a fresh empty stack; old files deleted, others kept. Guide
+  section "Sicherung und Wiederherstellung" (cron example). Admin setup in the guide now via the "Häuser" page.
   Frontend image (done 2026-12-10): frontend/Dockerfile (Node 24 build, nginx:1.29-alpine on port 80, frontend/nginx.conf:
   unknown paths -> index.html, hashed js/css cached 1 year, index.html/config.json/ngsw files no-cache). Verified the
   whole prod stack on spare ports (internal TLS): app, deep routes, config.json from Caddy, /api 401, Keycloak realm.
