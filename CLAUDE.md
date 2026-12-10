@@ -215,14 +215,15 @@ Full spec: docs/project-plan.pdf
     the suggestion's SOLVER entries go into the month's plan (not locked, source SOLVER), the suggestion is deleted,
     audit ACCEPT. Never overwrites: a person with an entry on a day the suggestion fills, or not active that day =
     409 "Der Plan wurde nach dem Vorschlag geändert – bitte „Plan vorschlagen“ neu starten" (nothing changed).
-    No plan or no suggestion = 404. Frontend button "Übernehmen" still to build (frontend session).
+    No plan or no suggestion = 404.
     3 variants (backend done 2026-12-09): generate runs the solver 3 times (each 1/3 of the time limit); later runs
     get the earlier runs' person+day pairs as "avoid" (+1 soft each, real soft penalty × (places+1) so a repeat never
     beats a real rule); a run equal to an earlier one is dropped; sorted hard, ask, soft, open; saved as SUGGESTION
     variant 1-3 (1 = best). Response: top-level fields = variant 1 (unchanged), plus variants[] {variant,
     suggestionId, score, generated, openSlots, ruleCheck}. Accept takes ?variant=1-3 (default 1, else 400 field
-    variant), response {month, variant, accepted}, deletes all the month's suggestions. Frontend: variant tabs +
-    Übernehmen per variant still to build.
+    variant), response {month, variant, accepted}, deletes all the month's suggestions. Frontend (done 2026-12-10):
+    variant tabs "Vorschlag 1-3", "Übernehmen" for the variant shown (then plan reloaded, toast "Vorschlag N
+    übernommen: X Schichten eingetragen"; 409 text shown in the suggestion box, suggestion kept).
   - export (M7, backend done 2026-12-09): GET /api/schedules/{month}/export?format=xlsx|pdf&variant= (PDL + WBL) ->
     file built in memory, Content-Disposition attachment "Dienstplan-2027-03[-Vorschlag-N].xlsx|pdf", Cache-Control
     no-store, never stored; audit EXPORT. No variant = the month's plan (ScheduleService.month), variant 1-3 = that
@@ -232,8 +233,10 @@ Full spec: docs/project-plan.pdf
     VM / Ist / Saldo; legend of the codes used (label, times, paid hours as in the legend). Excel: sheets Dienstplan +
     Legende, frozen panes, A4 landscape fit to width. PDF (OpenPDF 2.2.2): A4 landscape, header repeats per page,
     legend kept together. Suggestion: Ist = hours of its entries, Saldo = Saldo VM + Ist - Soll (coordinator choice;
-    the stored balance belongs to the plan). Pure PlanSheet / ExcelWriter / PdfWriter. Frontend download buttons
-    (plan + each variant) still to build.
+    the stored balance belongs to the plan). Pure PlanSheet / ExcelWriter / PdfWriter. Frontend (done 2026-12-10):
+    "Excel" / "PDF" buttons for the plan (month with a plan on the server) and for the variant shown; file name built
+    in the frontend like the backend's (Content-Disposition is not exposed by CORS); error detail read from the Blob.
+    Verified live: 3 variants, xlsx/pdf for plan and variants, accept ?variant=2.
   - planner "better" staffing (done 2026-12-09): with IDEAL_STAFF on, extra "better" places on top of the minimum
     (gap counted as if the minimum places were filled; no code known = no place); an empty one costs the IDEAL_STAFF
     weight (null = 1) on the soft level, hard if the PDL made the rule hard; never listed in openSlots; the final rule
