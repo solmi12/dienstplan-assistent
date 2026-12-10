@@ -258,7 +258,11 @@ Full spec: docs/project-plan.pdf
     fills minimum / "better" places, it never adds extra shifts just to reach Soll.
     GET /api/rule-settings entries have hasHours (number field, also without default: HOURS_NEAR_SOLL) and softOnly
     (LIKES, HOME_STATION); frontend settings form uses them (hours "nicht festgelegt", no "Hart" for soft-only; done
-    2026-12-10). Frontend still to build: Soll formula page (suggestion, confirm), "berechnet" marker.
+    2026-12-10). Frontend (done 2026-12-10): tab "Soll-Stunden" (/regeln/soll): per period the confirmed formula,
+    every formula with "passt bei X von Y", "Empfohlen", misses table; PDL picks + "Gültig ab" (default: oldest
+    imported month without a confirmed one, else 1st of next month) -> PUT; WBL reads. Plan grid: balance columns
+    also in a PLANNING month when someone has a balance (coordinator choice, user may change); calculated values in
+    italics, title "berechnet", legend "Soll / Saldo berechnet".
   - planner "lieber" (backend done 2026-12-10): rule type LIKES (last in RuleType, always SOFT: HARD = 400 "„Lieber“
     ist immer weich", weight by the PDL, none = 1, off = ignored). Only CONFIRMED LIKES rows count
     (RuleCheckService.confirmedLikes; coordinator choice, user may change). Each generated place whose shift kind is
