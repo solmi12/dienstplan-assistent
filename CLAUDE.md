@@ -298,7 +298,9 @@ Full spec: docs/project-plan.pdf
   e-mail (Let's Encrypt) | internal (own CA, PCs trust root.crt) | "/certs/cert.pem /certs/key.pem".
   Verified locally (internal + own cert; Let's Encrypt needs a public domain): login, admin creates home, PDL sees
   it, data survives Keycloak restart and down/up. Actuator not reachable from outside.
-  Frontend session to do: frontend/Dockerfile (built app on port 80, unknown paths -> index.html for Angular routes).
+  Frontend image (done 2026-12-10): frontend/Dockerfile (Node 24 build, nginx:1.29-alpine on port 80, frontend/nginx.conf:
+  unknown paths -> index.html, hashed js/css cached 1 year, index.html/config.json/ngsw files no-cache). Verified the
+  whole prod stack on spare ports (internal TLS): app, deep routes, config.json from Caddy, /api 401, Keycloak realm.
 - First-run setup (admin module, 2026-12-10, user OK): V20 SECURITY DEFINER functions admin_create_home,
   admin_link_user, admin_list_homes (the ADMIN has no home, RLS blocks everything else; audit rows user_id NULL,
   after.by = Admin's Keycloak id). ADMIN only: GET /api/admin/homes (id, name, address, createdAt, users; no plan

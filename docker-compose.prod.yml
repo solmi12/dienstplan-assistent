@@ -65,7 +65,7 @@ services:
         condition: service_healthy
 
   frontend:
-    build: ./frontend    # frontend/Dockerfile: the built Angular app served on port 80 (frontend session)
+    build: ./frontend    # frontend/Dockerfile: the built Angular app, served by nginx on port 80
     image: dienstplan-frontend
     restart: unless-stopped
 
