@@ -279,7 +279,14 @@ Full spec: docs/project-plan.pdf
     clean + "mit-fehlern" with 4 known violations). Uses the real legend from the CSV; its staffing
     numbers are TEST VALUES, not real. Code in src/test/java/de/dienstplan/devdata.
 - Frontend (frontend/, separate session): Angular 22 PWA, design system, Keycloak login, shows current user.
-- CI: .github/workflows/backend.yml and frontend.yml (run per changed folder).
+- CI: .github/workflows/backend.yml and frontend.yml (run per changed folder). Backend CI also builds the Docker image.
+- Backend image (2026-12-10): backend/Dockerfile (multi-stage, Maven build in Docker without tests, eclipse-temurin:21-jre,
+  non-root user, -XX:MaxRAMPercentage=75) + .dockerignore (never copies application-dev.yml). No profile = no dev data.
+  All settings by env vars (DB_URL, DB_USER/DB_PASSWORD, DB_APP_USER/DB_APP_PASSWORD, KEYCLOAK_ISSUER_URI,
+  CORS_ALLOWED_ORIGINS, PLANNER_TIME_LIMIT, SERVER_PORT). Verified on a fresh empty DB: 19 migrations, health UP,
+  401 without token, /api/me with a Keycloak token. Pointed at a DB with dev seeds it refuses to start (Flyway).
+  Open (needs user OK): production docker-compose (backend + frontend + Keycloak prod mode + Postgres), and
+  first-run setup: a fresh installation has no way to create its home and link the first PDL (only the dev seed does).
 
 ## Next steps, in this order
 (All M0 steps done.)

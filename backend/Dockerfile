@@ -1,0 +1,33 @@
+# Backend image: build with Maven inside Docker, run on a small Java 21 runtime.
+# Same image for every home (also on a home's own server); everything installation-specific comes from env vars:
+#   DB_URL                       jdbc:postgresql://<host>:5432/<db>
+#   DB_USER / DB_PASSWORD        table owner, used only by Flyway (migrations)
+#   DB_APP_USER / DB_APP_PASSWORD the app itself (row-level security applies; created by Flyway V2)
+#   KEYCLOAK_ISSUER_URI          e.g. https://login.example.org/realms/dienstplan
+#   CORS_ALLOWED_ORIGINS         browser origin(s) of the Angular app
+#   PLANNER_TIME_LIMIT           optional, default 30s
+# No profile is active: the dev data (db/devdata) is never loaded in this image.
+#
+# Build:  docker build -t dienstplan-backend backend/
+# Run:    docker run --env-file <file> -p 8080:8080 dienstplan-backend
+
+# ---- build stage ----
+FROM eclipse-temurin:21-jdk AS build
+WORKDIR /src
+# Maven wrapper and pom first: dependencies are cached as a layer until pom.xml changes
+COPY .mvn/ .mvn/
+COPY mvnw pom.xml ./
+RUN ./mvnw -q -B dependency:go-offline
+COPY src/ src/
+# Tests run in CI (they need Docker for Testcontainers), not in the image build
+RUN ./mvnw -q -B package -DskipTests && cp target/dienstplan-backend-*.jar /app.jar
+
+# ---- run stage ----
+FROM eclipse-temurin:21-jre
+RUN groupadd --system app && useradd --system --gid app --no-create-home app
+WORKDIR /app
+COPY --from=build /app.jar app.jar
+USER app
+EXPOSE 8080
+# Use up to 75 % of the container's memory limit for the heap
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
