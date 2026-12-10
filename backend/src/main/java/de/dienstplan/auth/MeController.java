@@ -14,8 +14,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class MeController {
 
-    /** home is null for users without a home (the provider's Admin, or a login not linked yet). */
-    public record MeResponse(String username, String name, String email, List<String> roles, HomeInfo home) {}
+    /**
+     * home is null for users without a home (the provider's Admin, or a login not linked yet). userId = the Keycloak
+     * user id ("sub"): a login without a home gives it to the Admin, who links it (/api/admin/homes).
+     */
+    public record MeResponse(String userId, String username, String name, String email, List<String> roles, HomeInfo home) {}
 
     private final CurrentHome currentHome;
 
@@ -31,7 +34,7 @@ public class MeController {
                 .filter(a -> a.startsWith("ROLE_"))
                 .map(a -> a.substring("ROLE_".length()))
                 .toList();
-        return new MeResponse(auth.getName(), jwt.getClaimAsString("name"), jwt.getClaimAsString("email"), roles,
+        return new MeResponse(jwt.getSubject(), auth.getName(), jwt.getClaimAsString("name"), jwt.getClaimAsString("email"), roles,
                 currentHome.get().orElse(null));
     }
 }

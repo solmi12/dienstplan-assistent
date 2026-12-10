@@ -285,8 +285,16 @@ Full spec: docs/project-plan.pdf
   All settings by env vars (DB_URL, DB_USER/DB_PASSWORD, DB_APP_USER/DB_APP_PASSWORD, KEYCLOAK_ISSUER_URI,
   CORS_ALLOWED_ORIGINS, PLANNER_TIME_LIMIT, SERVER_PORT). Verified on a fresh empty DB: 19 migrations, health UP,
   401 without token, /api/me with a Keycloak token. Pointed at a DB with dev seeds it refuses to start (Flyway).
-  Open (needs user OK): production docker-compose (backend + frontend + Keycloak prod mode + Postgres), and
-  first-run setup: a fresh installation has no way to create its home and link the first PDL (only the dev seed does).
+  Open (needs user OK): production docker-compose (backend + frontend + Keycloak prod mode + Postgres).
+- First-run setup (admin module, 2026-12-10, user OK): V20 SECURITY DEFINER functions admin_create_home,
+  admin_link_user, admin_list_homes (the ADMIN has no home, RLS blocks everything else; audit rows user_id NULL,
+  after.by = Admin's Keycloak id). ADMIN only: GET /api/admin/homes (id, name, address, createdAt, users; no plan
+  data), POST /api/admin/homes {name, address?, pdlKeycloakId} -> 201 {homeId, userId, keycloakId, role},
+  POST /api/admin/homes/{id}/users {keycloakId, role PDL|WBL|MITARBEITER} -> 201; 400 fields name/pdlKeycloakId/
+  keycloakId/role, 404 unknown home, 409 "Dieser Login gehört schon zu einem Haus". The Keycloak realm role still
+  decides the rights (app_user.role must match; the Admin creates the user in Keycloak first). GET /api/me has userId
+  (Keycloak "sub") so a login without a home can tell the Admin its id. Verified with real Keycloak logins on a fresh
+  DB in the Docker image. Frontend still to build: admin page, "Ihre Benutzer-ID" when home is null.
 
 ## Next steps, in this order
 (All M0 steps done.)
