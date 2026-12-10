@@ -169,7 +169,8 @@ Full spec: docs/project-plan.pdf
     First and last name in two columns (backend done 2026-12-09): optional layout field firstNameColumn ("C";
     nameColumn = last name), read as "Nachname, Vorname" like MediFox (only one filled = that one); 400 field
     layout.firstNameColumn when not a column or same as name/Tag 1; left out of the saved JSON when null (old saved
-    layouts unchanged). Frontend field in the "Aufbau der Datei" dialog still to build (frontend session).
+    layouts unchanged). Frontend (done 2026-12-10): optional field "Spalte mit den Vornamen" + click step "Vorname der
+    ersten Person" (never jumped to by itself), checked like the backend, left out of the sent layout when empty.
   - replacement (M4): POST /api/replacements {absentEmployeeId, dates} (PDL) -> per day the absent person's shift
     (or note), ranked candidates (rank, penalty, newSaldo, fillsStaffing, lastResort, reasons OK/MINUS/ASK) and
     excluded people with reasons. Pure ReplacementFinder runs the real RuleChecker on the saved month (latest
