@@ -1,0 +1,155 @@
+<app-rules-tabs />
+
+<header class="head rise-in">
+  <h1>Soll-Stunden</h1>
+  <p class="intro">
+    Wie die App das Soll der Monate berechnet, die sie selbst plant. Importierte Monate behalten das
+    Soll aus der Datei. Die Formel wird aus den importierten Monaten gelernt; die PDL bestätigt sie.
+  </p>
+</header>
+
+@if (loading()) {
+  <p class="state" aria-busy="true">Wird geladen …</p>
+} @else if (forbidden()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Keine Berechtigung</p>
+    <p>Die Soll-Stunden sehen nur PDL und Wohnbereichsleitung.</p>
+  </section>
+} @else if (failed()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Die Soll-Formel konnte nicht geladen werden.</p>
+    <button type="button" class="btn primary" (click)="current.reload(); suggestion.reload()">
+      Erneut versuchen
+    </button>
+  </section>
+} @else {
+  @if (monthsText(); as m) {
+    <p class="source rise-in">Gelernt aus den importierten Monaten {{ m }}.</p>
+  } @else {
+    <p class="source rise-in">Noch keine Monate importiert: es gibt keinen Vorschlag.</p>
+  }
+
+  @for (p of periods; track p.period) {
+    @let conf = confirmed(p.period);
+    @let sug = periodSuggestion(p.period);
+    @let err = errorsOf(p.period);
+    <section class="card rise-in" [attr.aria-labelledby]="'soll-' + p.period">
+      <h2 [id]="'soll-' + p.period">{{ p.title }}</h2>
+      @if (conf) {
+        <p class="confirmed">
+          Bestätigt: <strong>{{ conf.label }}</strong> · gilt ab
+          {{ germanDate(conf.validFrom) }}
+        </p>
+      } @else {
+        <p class="confirmed none">
+          Noch keine Formel bestätigt: Soll und Saldo neuer Monate bleiben leer.
+        </p>
+      }
+
+      @if (sug) {
+        @if (sug.observations === 0) {
+          <p class="hint">In den importierten Monaten gibt es dazu keine passenden Verträge.</p>
+        } @else if (!sug.recommended) {
+          <p class="hint warn">
+            Keine Formel ergibt das Soll aus der Datei ({{ sug.observations }} Personen-Monate).
+            Bitte selbst eine wählen oder mit der Lohnabrechnung klären.
+          </p>
+        } @else {
+          <p class="hint">Verglichen mit {{ sug.observations }} Personen-Monaten aus der Datei.</p>
+        }
+
+        <fieldset class="formulas" [attr.aria-invalid]="!!err.formula">
+          <legend class="sr-only">Formel für {{ p.title }}</legend>
+          @for (c of sug.candidates; track c.formula) {
+            <label class="formula" [class.picked]="choice()[p.period] === c.formula">
+              @if (user.isPdl()) {
+                <input
+                  type="radio"
+                  [name]="'formula-' + p.period"
+                  [value]="c.formula"
+                  [checked]="choice()[p.period] === c.formula"
+                  (change)="pick(p.period, c.formula)"
+                />
+              }
+              <span class="f-label">{{ c.label }}</span>
+              <span class="f-tags">
+                @if (c.formula === sug.recommended) {
+                  <span class="tag on">Empfohlen</span>
+                }
+                @if (conf?.formula === c.formula) {
+                  <span class="tag">Bestätigt</span>
+                }
+                @if (matchText(c); as t) {
+                  <span class="tag num" [class.full]="c.matched === c.total">{{ t }}</span>
+                }
+              </span>
+            </label>
+          }
+        </fieldset>
+        @if (err.formula; as e) {
+          <p class="error">{{ e }}</p>
+        }
+
+        @if (user.isPdl()) {
+          <div class="save-row">
+            <label class="valid-from">
+              Gültig ab
+              <input
+                type="date"
+                [value]="validFrom()[p.period]"
+                (change)="setValidFrom(p.period, $event)"
+                [attr.aria-invalid]="!!err.validFrom"
+              />
+              @if (err.validFrom; as e) {
+                <span class="error">{{ e }}</span>
+              }
+            </label>
+            <button
+              type="button"
+              class="btn primary"
+              [disabled]="busy() === p.period"
+              (click)="save(p.period)"
+            >
+              {{ busy() === p.period ? 'Speichert …' : conf ? 'Speichern' : 'Bestätigen' }}
+            </button>
+          </div>
+          @if (err.server; as e) {
+            <p class="error" role="alert">{{ e }}</p>
+          }
+        }
+
+        @if (sug.mismatches.length) {
+          <details class="mismatches">
+            <summary>
+              {{ sug.mismatches.length }} Personen-Monate passen nicht zur empfohlenen Formel
+            </summary>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Person</th>
+                  <th scope="col">Monat</th>
+                  <th scope="col">Vertrag</th>
+                  <th scope="col" class="num">Soll laut Datei</th>
+                  <th scope="col" class="num">Soll nach Formel</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (m of sug.mismatches; track m.name + m.month) {
+                  <tr>
+                    <td>{{ m.name }}</td>
+                    <td>{{ monthLabel(m.month) }}</td>
+                    <td>{{ m.contract }}</td>
+                    <td class="num">{{ hoursText(m.soll) }}</td>
+                    <td class="num">{{ hoursText(m.computed) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </details>
+        }
+      }
+    </section>
+  }
+}
+
+<p class="toast" role="status" aria-live="polite" [class.show]="!!notice()">{{ notice() }}</p>

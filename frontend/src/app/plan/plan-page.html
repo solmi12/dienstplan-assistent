@@ -238,6 +238,9 @@
       @if (shownSuggestion()) {
         <li><span class="swatch suggested" aria-hidden="true"></span> Vom Vorschlag</li>
       }
+      @if (extra().length && hasCalculated()) {
+        <li><span class="calc-sample" aria-hidden="true">0,00</span> Soll / Saldo berechnet</li>
+      }
       @if (activeCheck()) {
         <li><span class="swatch hard" aria-hidden="true"></span> Harter Verstoß</li>
         <li><span class="swatch soft" aria-hidden="true"></span> Weicher Verstoß</li>

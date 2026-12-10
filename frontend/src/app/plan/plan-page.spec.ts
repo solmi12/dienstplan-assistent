@@ -405,6 +405,41 @@ describe('PlanPage', () => {
     expect(el().querySelector('.state')?.textContent).toContain('Niemand mit diesem Namen');
   });
 
+  it('shows balances the app calculated in a month in planning: italic, "berechnet", legend', async () => {
+    http.expectOne(`${api}/schedules`).flush([{ ...months[0], status: 'PLANNING' }]);
+    http.expectOne((r) => r.url === `${api}/buildings`).flush(TEST_BUILDINGS);
+    await settle();
+    http.expectOne(`${api}/schedules/2026-12`).flush(
+      schedule({
+        status: 'PLANNING',
+        people: [
+          schedulePerson({
+            balance: { soll: 160, saldoVm: -6.5, ist: 150, saldo: -16.5, calculated: true },
+          }),
+          schedulePerson({ employeeId: 'e2', name: 'Beispiel, Ben', entries: [], balance: null }),
+        ],
+      }),
+    );
+    await settle();
+    expect(el().querySelectorAll('app-month-grid thead th.num')).toHaveLength(4);
+    const cells = el().querySelectorAll('app-month-grid tbody tr')[0].querySelectorAll('td.num');
+    expect([...cells].map((c) => c.textContent?.trim())).toEqual([
+      '160,00',
+      '-6,50',
+      '150,00',
+      '-16,50',
+    ]);
+    expect(cells[0].classList).toContain('calc');
+    expect(cells[0].getAttribute('title')).toBe('berechnet');
+    expect(el().querySelector('.legend')?.textContent).toContain('Soll / Saldo berechnet');
+  });
+
+  it('marks nothing as calculated in an imported month', async () => {
+    await load();
+    expect(el().querySelector('td.num.calc')).toBeNull();
+    expect(el().querySelector('.legend')?.textContent).not.toContain('berechnet');
+  });
+
   it('shows a month in planning with names and days only, without "Regeln prüfen"', async () => {
     http.expectOne(`${api}/schedules`).flush([{ ...months[0], status: 'PLANNING' }]);
     http.expectOne((r) => r.url === `${api}/buildings`).flush(TEST_BUILDINGS);
@@ -971,15 +1006,13 @@ describe('PlanPage', () => {
   it('shows a refusal and keeps the station', async () => {
     await load();
     pickStation(0, 'NB');
-    http
-      .expectOne({ method: 'PUT', url: `${api}/employees/e1/home-station` })
-      .flush(
-        {
-          detail: 'Testtext Station',
-          errors: [{ field: 'buildingId', message: 'Testtext Station' }],
-        },
-        { status: 400, statusText: 'Bad Request' },
-      );
+    http.expectOne({ method: 'PUT', url: `${api}/employees/e1/home-station` }).flush(
+      {
+        detail: 'Testtext Station',
+        errors: [{ field: 'buildingId', message: 'Testtext Station' }],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
     await settle();
     expect(el().querySelector('.check-error')?.textContent).toContain(
       'Stammstation von Muster, Anna nicht gespeichert',

@@ -29,6 +29,11 @@ export const routes: Routes = [
     title: `Stationen · ${APP}`,
   },
   {
+    path: 'regeln/soll',
+    loadComponent: () => import('./rules/soll-page').then((m) => m.SollPage),
+    title: `Soll-Stunden · ${APP}`,
+  },
+  {
     path: 'ersatz',
     loadComponent: () => import('./replacement/replacement-page').then((m) => m.ReplacementPage),
     title: `Ersatz finden · ${APP}`,

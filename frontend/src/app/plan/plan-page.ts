@@ -163,10 +163,19 @@ export class PlanPage {
   protected readonly activeCheck = computed(
     () => this.shownSuggestion()?.ruleCheck ?? this.check(),
   );
-  /** Soll / Ist of the plan do not fit a suggestion (its Ist / Saldo come later): no balance columns. */
-  protected readonly extra = computed(() =>
-    this.planning() || this.shownSuggestion() ? [] : this.balanceColumns,
+  /** Someone's Soll / Saldo was calculated by the app (no import for the month). */
+  protected readonly hasCalculated = computed(
+    () => !!this.current()?.people.some((p) => p.balance?.calculated),
   );
+  /**
+   * Balance columns: not for a suggestion (its Ist / Saldo are in the download), nor for a month in planning
+   * unless the app could calculate a balance there (confirmed Soll formula).
+   */
+  protected readonly extra = computed(() => {
+    if (this.shownSuggestion()) return [];
+    if (this.planning() && !this.current()?.people.some((p) => p.balance)) return [];
+    return this.balanceColumns;
+  });
   protected readonly scoreText = computed(() => {
     const s = this.shownSuggestion();
     return s ? scoreText(s.score) : '';

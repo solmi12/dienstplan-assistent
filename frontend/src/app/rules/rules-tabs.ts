@@ -1,15 +1,28 @@
 import { Component } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
-/** Switches between the rule catalogue, the staffing numbers and the stations. */
+/** Switches between the rule catalogue, the staffing numbers, the stations and the Soll formula. */
 @Component({
   selector: 'app-rules-tabs',
   imports: [RouterLink, RouterLinkActive],
   template: `
     <nav class="tabs" aria-label="Regeln">
-      <a routerLink="/regeln" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page">Regeln</a>
-      <a routerLink="/regeln/besetzung" routerLinkActive="active" ariaCurrentWhenActive="page">Besetzung</a>
-      <a routerLink="/regeln/stationen" routerLinkActive="active" ariaCurrentWhenActive="page">Stationen</a>
+      <a
+        routerLink="/regeln"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+        ariaCurrentWhenActive="page"
+        >Regeln</a
+      >
+      <a routerLink="/regeln/besetzung" routerLinkActive="active" ariaCurrentWhenActive="page"
+        >Besetzung</a
+      >
+      <a routerLink="/regeln/stationen" routerLinkActive="active" ariaCurrentWhenActive="page"
+        >Stationen</a
+      >
+      <a routerLink="/regeln/soll" routerLinkActive="active" ariaCurrentWhenActive="page"
+        >Soll-Stunden</a
+      >
     </nav>
   `,
   styles: `

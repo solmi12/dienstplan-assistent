@@ -39,12 +39,14 @@ export interface SchedulePerson {
   activeFrom: string;
   /** "Aktiv bis", null = open; days after cannot be planned */
   activeUntil: string | null;
-  /** numbers as read from the export; null = not in the file */
+  /** numbers as read from the export, or calculated by the app (calculated = true); null = unknown */
   balance: {
     soll: number | null;
     saldoVm: number | null;
     ist: number | null;
     saldo: number | null;
+    /** true = worked out by the app (confirmed Soll formula, Saldo of the month before), not read from a file */
+    calculated?: boolean;
   } | null;
   /** days without an entry have none */
   entries: ScheduleEntry[];
@@ -129,6 +131,7 @@ export function scheduleRows(
           .join(' · '),
         cells: new Map([...byDate.entries()].map(([date, es]) => [date, cellOf(es, canPick)])),
         extra: [num(b?.soll), num(b?.saldoVm), num(b?.ist), num(b?.saldo)],
+        extraCalculated: !!b?.calculated,
         station: p.homeStationCode,
         active: p.activeFrom ? { from: p.activeFrom, until: p.activeUntil ?? null } : undefined,
       };

@@ -193,7 +193,13 @@
             </td>
           }
           @for (v of r.extra ?? []; track $index) {
-            <td class="num">{{ v }}</td>
+            <td
+              class="num"
+              [class.calc]="r.extraCalculated"
+              [attr.title]="r.extraCalculated && v ? 'berechnet' : null"
+            >
+              {{ v }}
+            </td>
           }
         </tr>
       }

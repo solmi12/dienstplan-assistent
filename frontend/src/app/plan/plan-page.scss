@@ -248,3 +248,9 @@ h1 {
   background: var(--c-accent-soft);
   font-size: 0.875rem;
 }
+
+.calc-sample {
+  font-style: italic;
+  color: var(--c-text-muted);
+  font-variant-numeric: tabular-nums;
+}

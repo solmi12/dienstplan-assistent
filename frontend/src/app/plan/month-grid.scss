@@ -100,7 +100,11 @@
     }
     /* outside "Aktiv ab / bis": no entry possible */
     &.outside {
-      background: repeating-linear-gradient(45deg, var(--c-surface-2) 0 3px, var(--c-border) 3px 6px);
+      background: repeating-linear-gradient(
+        45deg,
+        var(--c-surface-2) 0 3px,
+        var(--c-border) 3px 6px
+      );
       color: var(--c-text-muted);
     }
     /* selection mode: the chosen days of one person */
@@ -234,4 +238,10 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Soll / Saldo worked out by the app (not read from an import) */
+td.num.calc {
+  font-style: italic;
+  color: var(--c-text-muted);
 }

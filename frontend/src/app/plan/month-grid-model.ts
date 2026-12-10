@@ -53,6 +53,8 @@ export interface GridRow {
   cells: Map<string, GridCell>;
   /** values for the extra columns at the end, in their order */
   extra?: string[];
+  /** the extra values were calculated by the app (shown in italics, "berechnet" on hover) */
+  extraCalculated?: boolean;
   /** Home station code for the station column ("AB"); null = none. Only shown with `stationColumn`. */
   station?: string | null;
   /** "Aktiv ab / bis": days outside are greyed out and cannot be selected. Missing = every day. */
