@@ -1,0 +1,142 @@
+<header class="head rise-in">
+  <h1>Häuser</h1>
+  <p class="intro">
+    Einrichtung: ein Haus mit seiner ersten PDL anlegen und weitere Logins verknüpfen. Die Person
+    zuerst in Keycloak mit derselben Rolle anlegen, dann ihre Benutzer-ID hier eintragen.
+  </p>
+</header>
+
+@if (!user.isAdmin() || forbidden()) {
+  <section class="state rise-in" role="alert">
+    <p class="state-title">Keine Berechtigung</p>
+    <p>Häuser verwaltet nur die Administration.</p>
+  </section>
+} @else {
+  <section class="panel rise-in" aria-labelledby="new-home-title">
+    <h2 id="new-home-title">Haus anlegen</h2>
+    <form class="grid-form" (submit)="$event.preventDefault(); createHome()" novalidate>
+      <label class="field">
+        Name des Hauses
+        <input
+          name="name"
+          [value]="newHome().name"
+          (input)="setHome('name', $event)"
+          [attr.aria-invalid]="!!homeErrors().name"
+        />
+        @if (homeErrors().name; as e) {
+          <span class="field-error">{{ e }}</span>
+        }
+      </label>
+      <label class="field">
+        Adresse (freiwillig)
+        <input name="address" [value]="newHome().address" (input)="setHome('address', $event)" />
+        @if (homeErrors().address; as e) {
+          <span class="field-error">{{ e }}</span>
+        }
+      </label>
+      <label class="field">
+        Benutzer-ID der PDL (aus Keycloak)
+        <input
+          name="pdlKeycloakId"
+          class="mono"
+          placeholder="8-4-4-4-12 Zeichen"
+          [value]="newHome().pdlKeycloakId"
+          (input)="setHome('pdlKeycloakId', $event)"
+          [attr.aria-invalid]="!!homeErrors().pdlKeycloakId"
+        />
+        @if (homeErrors().pdlKeycloakId; as e) {
+          <span class="field-error">{{ e }}</span>
+        }
+      </label>
+      <div class="form-actions">
+        <button type="submit" class="btn primary" [disabled]="creating()">
+          {{ creating() ? 'Legt an …' : 'Haus anlegen' }}
+        </button>
+      </div>
+    </form>
+    @if (homeError(); as e) {
+      <p class="error" role="alert">{{ e }}</p>
+    }
+  </section>
+
+  @if (homes.isLoading() && !homes.hasValue()) {
+    <p class="state" aria-busy="true">Häuser werden geladen …</p>
+  } @else if (homes.error()) {
+    <section class="state rise-in" role="alert">
+      <p class="state-title">Die Häuser konnten nicht geladen werden.</p>
+      <button type="button" class="btn primary" (click)="homes.reload()">Erneut versuchen</button>
+    </section>
+  } @else if (homes.hasValue() && homes.value().length === 0) {
+    <p class="state rise-in">Noch kein Haus angelegt.</p>
+  } @else if (homes.hasValue()) {
+    <ul class="homes rise-in" aria-label="Häuser">
+      @for (h of homes.value(); track h.id) {
+        <li class="home">
+          <div class="home-head">
+            <div>
+              <p class="home-name">{{ h.name }}</p>
+              <p class="home-sub">
+                @if (h.address) {
+                  {{ h.address }} ·
+                }
+                seit {{ since(h.createdAt) }} · {{ h.users }}
+                {{ h.users === 1 ? 'Login' : 'Logins' }}
+              </p>
+            </div>
+            @if (linkFor() !== h.id) {
+              <button type="button" class="btn ghost" (click)="openLink(h.id)">
+                Login hinzufügen
+              </button>
+            }
+          </div>
+          @if (linkFor() === h.id) {
+            <form
+              class="grid-form link"
+              (submit)="$event.preventDefault(); linkLogin(h)"
+              novalidate
+            >
+              <label class="field">
+                Benutzer-ID (aus Keycloak)
+                <input
+                  name="keycloakId"
+                  class="mono"
+                  placeholder="8-4-4-4-12 Zeichen"
+                  [value]="login().keycloakId"
+                  (input)="setLoginId($event)"
+                  [attr.aria-invalid]="!!loginErrors().keycloakId"
+                />
+                @if (loginErrors().keycloakId; as e) {
+                  <span class="field-error">{{ e }}</span>
+                }
+              </label>
+              <label class="field">
+                Rolle (wie in Keycloak)
+                <select name="role" [value]="login().role" (change)="setLoginRole($event)">
+                  @for (r of roles; track r.value) {
+                    <option [value]="r.value" [selected]="r.value === login().role">
+                      {{ r.label }}
+                    </option>
+                  }
+                </select>
+                @if (loginErrors().role; as e) {
+                  <span class="field-error">{{ e }}</span>
+                }
+              </label>
+              <div class="form-actions">
+                <button type="button" class="btn ghost" (click)="closeLink()">Abbrechen</button>
+                <button type="submit" class="btn primary" [disabled]="linking()">
+                  {{ linking() ? 'Verknüpft …' : 'Hinzufügen' }}
+                </button>
+              </div>
+            </form>
+            @if (loginError(); as e) {
+              <p class="error" role="alert">{{ e }}</p>
+            }
+          }
+        </li>
+      }
+    </ul>
+  }
+}
+
+<p class="toast" role="status" aria-live="polite" [class.show]="!!notice()">{{ notice() }}</p>

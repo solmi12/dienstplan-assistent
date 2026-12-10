@@ -192,3 +192,35 @@ h3 {
     display: none;
   }
 }
+
+/* Login without a home / Admin: short box above the features */
+.setup {
+  margin-top: var(--s-5);
+  padding: var(--s-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  h2 {
+    margin: 0 0 var(--s-2);
+    font-size: 1.0625rem;
+  }
+  p {
+    margin: 0;
+  }
+}
+.user-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
+  .label {
+    font-weight: 600;
+  }
+  code {
+    padding: var(--s-1) var(--s-2);
+    border-radius: var(--r-sm, 6px);
+    background: var(--c-surface-2);
+    user-select: all;
+  }
+}

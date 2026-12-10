@@ -4,6 +4,8 @@ import { APP_SETTINGS } from '../settings';
 
 /** Response of GET /api/me (backend MeController.MeResponse). */
 export interface Me {
+  /** Keycloak user id ("sub"); the Admin links this id to a home. */
+  userId?: string;
   username: string;
   name: string | null;
   email: string | null;
@@ -28,6 +30,14 @@ export class CurrentUser {
   readonly initials = computed(() => initials(this.name()));
   readonly role = computed(() => roleLabel(this.me.value()?.roles ?? []));
   readonly homeName = computed(() => this.me.value()?.home?.name ?? '');
+  readonly userId = computed(() => this.me.value()?.userId ?? '');
+  /** The provider's Admin: creates homes and links logins (GET/POST /api/admin/homes). */
+  readonly isAdmin = computed(() => this.me.value()?.roles.includes('ADMIN') ?? false);
+  /** Logged in, but the Admin has not linked this login to a home yet (the Admin himself never has one). */
+  readonly waitsForHome = computed(() => {
+    const me = this.me.value();
+    return !!me && !me.home && !me.roles.includes('ADMIN');
+  });
   /** PDL may change master data such as the shift-code legend (the backend checks this again). */
   readonly isPdl = computed(() => this.me.value()?.roles.includes('PDL') ?? false);
   /** PDL and WBL may see the staff list (contract hours are personal data; the backend checks this again). */

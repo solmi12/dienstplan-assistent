@@ -8,10 +8,40 @@
         <span class="home-name">· {{ home }}</span>
       }
     </p>
-    <h1>{{ greeting }}@if (user.firstName(); as first) {<span class="name">, {{ first }}</span>}</h1>
+    <h1>
+      {{ greeting }}
+      @if (user.firstName(); as first) {
+        <span class="name">, {{ first }}</span>
+      }
+    </h1>
     <p class="lead">Ihr Assistent für faire und regelkonforme Dienstpläne.</p>
   </div>
 </section>
+
+@if (user.waitsForHome()) {
+  <section class="setup rise-in" style="--i: 1" aria-labelledby="setup-title">
+    <h2 id="setup-title">Noch keinem Haus zugeordnet</h2>
+    <p>
+      Ihr Login ist noch mit keinem Pflegeheim verknüpft. Bitte senden Sie diese Benutzer-ID an die
+      Administration. Sobald sie verknüpft ist, laden Sie die Seite neu.
+    </p>
+    @if (user.userId(); as id) {
+      <div class="user-id">
+        <span class="label">Ihre Benutzer-ID</span>
+        <code>{{ id }}</code>
+        <button type="button" class="btn ghost" (click)="copyId(id)">
+          {{ copied() ? 'Kopiert' : 'Kopieren' }}
+        </button>
+      </div>
+    }
+  </section>
+}
+@if (user.isAdmin()) {
+  <section class="setup rise-in" style="--i: 1">
+    <h2>Administration</h2>
+    <p>Häuser anlegen und Logins verknüpfen: <a routerLink="/admin">Häuser</a>.</p>
+  </section>
+}
 
 <h2 class="section-title rise-in" style="--i: 1">Funktionen</h2>
 

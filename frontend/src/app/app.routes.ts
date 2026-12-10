@@ -53,6 +53,11 @@ export const routes: Routes = [
     loadComponent: () => import('./shiftcodes/shift-codes-page').then((m) => m.ShiftCodesPage),
     title: `Schichtcodes · ${APP}`,
   },
+  {
+    path: 'admin',
+    loadComponent: () => import('./admin/admin-page').then((m) => m.AdminPage),
+    title: `Häuser · ${APP}`,
+  },
   // One placeholder route per planned feature that has no page yet (built ones are matched above).
   ...FEATURES.filter((f) => !BUILT.includes(f.path)).map((f) => ({
     path: f.path,
