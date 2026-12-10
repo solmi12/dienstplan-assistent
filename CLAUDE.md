@@ -255,6 +255,12 @@ Full spec: docs/project-plan.pdf
     fills minimum / "better" places, it never adds extra shifts just to reach Soll.
     Frontend still to build: Soll formula page (suggestion, confirm), HOURS_NEAR_SOLL on the settings page,
     "berechnet" marker for calculated balances.
+  - planner "lieber" (backend done 2026-12-10): rule type LIKES (last in RuleType, always SOFT: HARD = 400 "„Lieber“
+    ist immer weich", weight by the PDL, none = 1, off = ignored). Only CONFIRMED LIKES rows count
+    (RuleCheckService.confirmedLikes; coordinator choice, user may change). Each generated place whose shift kind is
+    not in the person's "lieber" costs the weight on the soft level (fixed entries never count); the rule check
+    never reports it. Response: generated[].againstLikes (hint for the PDL); score.soft includes it. Hard rules
+    win (e.g. WEEKENDS: a free weekend forces places to people who prefer another shift).
   - Frontend Dienstplan page (M5 step 1, read-only): month picker, grid with group, station, Soll/Saldo VM/Ist/
     Saldo, locked cells marked; "Regeln prüfen" marks violations (hard red, soft amber).
   - schedules (M4 step 1, read-only): GET /api/schedules (imported months, newest first) and

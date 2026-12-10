@@ -28,7 +28,12 @@ enum RuleType {
     WEEKENDS("Wochenenden: frei und gearbeitet", Kind.RULE, Strength.HARD, null, null),
     ACTIVE_DATES("Arbeit nur zwischen Aktiv ab und Aktiv bis", Kind.RULE, Strength.HARD, null, null),
     /** hours = allowed deviation of the new Saldo from 0; no default number (set by the PDL), unset = nothing checked. */
-    HOURS_NEAR_SOLL("Monatsstunden nahe am Soll (erlaubte Abweichung vom Saldo 0)", Kind.RULE, Strength.SOFT, null, null);
+    HOURS_NEAR_SOLL("Monatsstunden nahe am Soll (erlaubte Abweichung vom Saldo 0)", Kind.RULE, Strength.SOFT, null, null),
+    /**
+     * "Lieber" (user decision 2026-11-27): always soft, never reported by the rule check; the planner avoids places
+     * against a person's confirmed "lieber" with the PDL's weight (none set = 1). Off = the planner ignores "lieber".
+     */
+    LIKES("„Lieber“ im Planvorschlag beachten", Kind.RULE, Strength.SOFT, null, null);
 
     /** Defaults of PREFERENCE_LEARNING (user decision 2026-11-27): "kann nur" from 80 % (was 90), "lieber" from 70 %. */
     static final int DEFAULT_ONLY_PERCENT = 80;

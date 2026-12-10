@@ -144,6 +144,22 @@ public class RuleCheckService {
         return targets;
     }
 
+    /**
+     * The shift kinds each person likes ("lieber", type LIKES), only rows the PDL confirmed (unconfirmed ones are
+     * suggestions). For the planner; the rule check never reports "lieber".
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, Set<Category>> confirmedLikes() {
+        UUID home = TenantContext.currentHome()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
+        Map<UUID, Set<Category>> likes = new HashMap<>();
+        jdbc.query("SELECT employee_id, value FROM preference WHERE home_id = ? AND type = 'LIKES' AND confirmed", rs -> {
+            likes.put(rs.getObject("employee_id", UUID.class), Arrays.stream(rs.getString("value").split(","))
+                    .map(Category::valueOf).collect(Collectors.toCollection(() -> EnumSet.noneOf(Category.class))));
+        }, home);
+        return likes;
+    }
+
     private static boolean wholeMonth(LocalDate from, LocalDate to) {
         return from.getDayOfMonth() == 1 && to.equals(YearMonth.from(from).atEndOfMonth());
     }

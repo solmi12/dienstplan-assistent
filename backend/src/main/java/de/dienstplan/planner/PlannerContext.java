@@ -47,6 +47,7 @@ final class PlannerContext {
     private final Function<Violation, Integer> weights;
     private final java.util.Set<PlanGenerator.Placement> avoid;
     private final long repeatFactor;
+    private final PlanGenerator.Likes likes;
     private final RuleChecker checker = new RuleChecker();
     private final Map<List<Object>, PersonScore> cache = Collections.synchronizedMap(
             new LinkedHashMap<>(16, 0.75f, true) {
@@ -58,7 +59,8 @@ final class PlannerContext {
 
     PlannerContext(LocalDate from, LocalDate to, List<Building> buildings, List<Employee> employees,
                    Map<UUID, List<Assignment>> fixedOf, RuleSettings settings, Function<Violation, Integer> weights,
-                   java.util.Set<PlanGenerator.Placement> avoid, long repeatFactor) {
+                   java.util.Set<PlanGenerator.Placement> avoid, long repeatFactor,
+                   PlanGenerator.Likes likes) {
         this.from = from;
         this.to = to;
         this.buildings = List.copyOf(buildings);
@@ -69,6 +71,12 @@ final class PlannerContext {
         this.weights = weights;
         this.avoid = java.util.Set.copyOf(avoid);
         this.repeatFactor = repeatFactor;
+        this.likes = likes;
+    }
+
+    /** Soft penalty of giving this place to this person: the "lieber" weight if it goes against their "lieber". */
+    long likesPenalty(Employee e, Slot slot) {
+        return likes.against(e, slot.getCode().code().category()) ? likes.weight() : 0;
     }
 
     /**

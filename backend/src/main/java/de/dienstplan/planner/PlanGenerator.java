@@ -63,9 +63,18 @@ public final class PlanGenerator {
      * @param avoid person + day pairs earlier variants already used: each repeat costs a little, below every real
      *              rule (only decides between otherwise equal plans), so the variants differ
      */
+    /**
+     * @param likes confirmed "lieber" per person and the PDL's weight (planner only, never in the rule check)
+     */
     public record Input(YearMonth month, List<Building> buildings, List<Employee> employees, List<Assignment> fixed,
                         RuleSettings settings, Function<Violation, Integer> weights, CodeChoice codes, Duration timeLimit,
-                        Set<Placement> avoid) {
+                        Set<Placement> avoid, Likes likes) {
+
+        public Input(YearMonth month, List<Building> buildings, List<Employee> employees, List<Assignment> fixed,
+                     RuleSettings settings, Function<Violation, Integer> weights, CodeChoice codes, Duration timeLimit,
+                     Set<Placement> avoid) {
+            this(month, buildings, employees, fixed, settings, weights, codes, timeLimit, avoid, Likes.NONE);
+        }
 
         /** The first variant: nothing to avoid. */
         public Input(YearMonth month, List<Building> buildings, List<Employee> employees, List<Assignment> fixed,
@@ -74,12 +83,32 @@ public final class PlanGenerator {
         }
     }
 
+    /**
+     * "Lieber" (user decision 2026-11-27: soft, shown on the employee page and used by the planner only): the shift
+     * kinds a person likes, confirmed by the PDL. Each new place of another kind costs {@code weight} on the soft level
+     * (the PDL's LIKES weight, 1 if none set). Fixed entries never count: the planner cannot change them.
+     */
+    public record Likes(Map<UUID, Set<Category>> shifts, int weight) {
+
+        public static final Likes NONE = new Likes(Map.of(), 0);
+
+        public Likes {
+            shifts = Map.copyOf(shifts);
+        }
+
+        /** Does this place go against the person's "lieber"? No "lieber" = never. */
+        public boolean against(Employee e, Category kind) {
+            Set<Category> liked = shifts.get(e.id());
+            return liked != null && !liked.isEmpty() && !liked.contains(kind);
+        }
+    }
+
     /** A person on a day (which place does not matter for telling variants apart). */
     public record Placement(UUID employeeId, LocalDate day) {
     }
 
-    /** One filled place. */
-    public record Generated(Employee employee, LocalDate day, SlotCode code, UUID buildingId) {
+    /** One filled place. @param againstLikes the shift kind is not one of the person's confirmed "lieber" */
+    public record Generated(Employee employee, LocalDate day, SlotCode code, UUID buildingId, boolean againstLikes) {
     }
 
     /** A place nobody could take. @param buildingId the line's station, null = whole home */
@@ -89,7 +118,7 @@ public final class PlanGenerator {
     /**
      * @param hard        hard violations of the full rule check, without the questions
      * @param ask         questions for the PDL in it ("kann nur" not confirmed, "Gruppe fehlt"; HARD in the rule check)
-     * @param softPenalty soft rules × PDL weight of the result
+     * @param softPenalty soft rules × PDL weight of the result, plus the "lieber" weight per place against it
      * @param violations  the full rule check of the result
      */
     public record Result(List<Generated> generated, List<OpenSlot> open, int hard, int ask, long softPenalty,
@@ -125,7 +154,7 @@ public final class PlanGenerator {
         Map<UUID, List<Assignment>> fixedOf = new HashMap<>();
         in.fixed().forEach(a -> fixedOf.computeIfAbsent(a.employee().id(), id -> new ArrayList<>()).add(a));
         PlannerContext context = new PlannerContext(from, to, in.buildings(), in.employees(), fixedOf, in.settings(), in.weights(),
-                in.avoid(), slots.size() + 1L);
+                in.avoid(), slots.size() + 1L, in.likes());
         PlannerSolution best = slots.isEmpty() ? new PlannerSolution(slots, context) : solve(new PlannerSolution(slots, context), in.timeLimit());
 
         List<Generated> generated = new ArrayList<>();
@@ -137,7 +166,8 @@ public final class PlanGenerator {
                 }
                 open.add(new OpenSlot(s.getDay(), s.getLineBuildingId(), s.getCode().code().category(), s.getGroup()));
             } else {
-                generated.add(new Generated(s.getEmployee(), s.getDay(), s.getCode(), s.buildingFor(s.getEmployee())));
+                generated.add(new Generated(s.getEmployee(), s.getDay(), s.getCode(), s.buildingFor(s.getEmployee()),
+                        in.likes().against(s.getEmployee(), s.getCode().code().category())));
             }
         }
         generated.sort(Comparator.comparing(Generated::day).thenComparing(g -> g.employee().name()));

@@ -86,7 +86,7 @@ class PlannerApiTest {
 
     @AfterEach
     void cleanUp() {
-        for (String table : new String[] {"audit_log", "assignment", "schedule", "requirement", "employee", "shift_code", "building", "app_user"}) {
+        for (String table : new String[] {"audit_log", "rule", "preference", "assignment", "schedule", "requirement", "employee", "shift_code", "building", "app_user"}) {
             db.update("DELETE FROM " + table + " WHERE home_id = ?", homeA);
         }
         db.update("DELETE FROM home WHERE id = ?", homeA);
@@ -143,6 +143,36 @@ class PlannerApiTest {
         generate("2027-03").andExpect(status().isOk());
         assertThat(db.queryForObject("SELECT count(*) FROM schedule WHERE home_id = ? AND status = 'SUGGESTION'", Integer.class, homeA))
                 .isEqualTo(3);
+    }
+
+    @Test
+    void confirmedLieberKeepsPeopleOffOtherShifts() throws Exception {
+        String likes = "INSERT INTO preference (home_id, employee_id, type, value, strength, confirmed) "
+                + "SELECT home_id, id, 'LIKES', 'SPAET', 'SOFT', ? FROM employee WHERE home_id = ? AND name = ?";
+        db.update(likes, true, homeA, "Test, Anna");
+        db.update(likes, true, homeA, "Test, Berta");
+        db.update(likes, false, homeA, "Test, Carla"); // only a suggestion: does not count
+
+        // Anna and Berta prefer Spät: the Früh places go to Carla, except one weekend she must have free (WEEKENDS is
+        // hard, a wish is soft): those 2 days go to Anna or Berta, marked, weight 1 each (no weight set)
+        generate("2027-03")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.score.hard").value(0))
+                .andExpect(jsonPath("$.score.soft").value(2))
+                .andExpect(jsonPath("$.generated", hasSize(31)))
+                .andExpect(jsonPath("$.generated[?(@.name == 'Test, Carla')]", hasSize(29)))
+                .andExpect(jsonPath("$.generated[?(@.againstLikes == true)]", hasSize(2)))
+                .andExpect(jsonPath("$.generated[?(@.againstLikes == true)].name",
+                        org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.not("Test, Carla"))))
+                .andExpect(jsonPath("$.ruleCheck.violations[?(@.rule == 'LIKES')]", hasSize(0)));
+
+        // the PDL turns LIKES off: "lieber" is ignored, entries are no longer marked
+        db.update("INSERT INTO rule (home_id, type, strength, weight, valid_from, active) VALUES (?, 'LIKES', 'SOFT', 1, DATE '2027-01-01', false)",
+                homeA);
+        generate("2027-03")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.generated[*].againstLikes", org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(false))))
+                .andExpect(jsonPath("$.variants[*].generated[*].name", org.hamcrest.Matchers.hasItem("Test, Anna")));
     }
 
     @Test

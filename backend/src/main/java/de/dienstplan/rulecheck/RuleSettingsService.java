@@ -56,6 +56,9 @@ class RuleSettingsService {
         if (strength == null) {
             throw badRequest("Hart oder weich fehlt");
         }
+        if (type == RuleType.LIKES && strength == Strength.HARD) {
+            throw badRequest("„Lieber“ ist immer weich (hart wäre „Kann nur“)");
+        }
         Integer weight = strength == Strength.SOFT ? request.weight() : null;
         if (strength == Strength.SOFT && weight == null) {
             throw badRequest("Eine weiche Regel braucht ein Gewicht (1 bis 5)");

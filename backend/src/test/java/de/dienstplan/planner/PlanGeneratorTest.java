@@ -137,6 +137,39 @@ class PlanGeneratorTest {
     }
 
     @Test
+    void lieberSendsTheEarlyPlacesToWhoDoesNotPreferAnotherShift() {
+        Employee sina = person("Spät-lieber, Sina", QualificationGroup.FACHKRAFT);
+        Employee fiona = person("Fachkraft, Fiona", QualificationGroup.FACHKRAFT);
+        PlanGenerator.Likes likes = new PlanGenerator.Likes(java.util.Map.of(sina.id(), Set.of(Category.SPAET)), 3);
+
+        PlanGenerator.Result both = runWithLikes(List.of(sina, fiona), likes);
+        assertThat(both.generated()).hasSize(28).allMatch(g -> g.employee().equals(fiona) && !g.againstLikes());
+        assertThat(both.softPenalty()).isZero();
+
+        // only Sina: she still fills every place (a wish never leaves a place open), each one marked and weighted
+        PlanGenerator.Result onlySina = runWithLikes(List.of(sina), likes);
+        assertThat(onlySina.open()).isEmpty();
+        assertThat(onlySina.generated()).hasSize(28).allMatch(PlanGenerator.Generated::againstLikes);
+        assertThat(onlySina.softPenalty()).isEqualTo(28 * 3);
+        assertThat(onlySina.violations()).isEmpty(); // the rule check never reports "lieber"
+    }
+
+    @Test
+    void lieberIncludingTheShiftCostsNothing() {
+        Employee fiona = person("Fachkraft, Fiona", QualificationGroup.FACHKRAFT);
+        PlanGenerator.Likes likes = new PlanGenerator.Likes(java.util.Map.of(fiona.id(), Set.of(Category.FRUEH, Category.SPAET)), 5);
+        PlanGenerator.Result result = runWithLikes(List.of(fiona), likes);
+        assertThat(result.generated()).hasSize(28).noneMatch(PlanGenerator.Generated::againstLikes);
+        assertThat(result.softPenalty()).isZero();
+    }
+
+    private PlanGenerator.Result runWithLikes(List<Employee> people, PlanGenerator.Likes likes) {
+        settings = settings.withRequirements(List.of(new Requirement(AB.id(), Category.FRUEH, 1, 0)));
+        return generator.generate(new PlanGenerator.Input(FEBRUARY, List.of(AB), people, fixed, settings, v -> null,
+                (day, kind, group) -> kind == Category.FRUEH ? F6_CODE : null, Duration.ofSeconds(3), Set.of(), likes));
+    }
+
+    @Test
     void openPlaceWithoutCodeIsNamed() {
         settings = settings.withRequirements(List.of(new Requirement(AB.id(), Category.NACHT, 1, 0)));
         assertThatThrownBy(() -> generator.generate(new PlanGenerator.Input(FEBRUARY, List.of(AB),
