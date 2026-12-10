@@ -310,6 +310,8 @@ Full spec: docs/project-plan.pdf
   e-mail (Let's Encrypt) | internal (own CA, PCs trust root.crt) | "/certs/cert.pem /certs/key.pem".
   Verified locally (internal + own cert; Let's Encrypt needs a public domain): login, admin creates home, PDL sees
   it, data survives Keycloak restart and down/up. Actuator not reachable from outside.
+  PDL guide (2026-12-10): docs/anleitung-pdl.md (German: first import, Regeln/Besetzung/Stationen/Soll-Stunden/
+  Schichtcodes, Mitarbeitende, planning a month, Ersatz finden, roles); update it when a page changes.
   Backup (2026-12-10): deploy/backup.sh (pg_dumpall --clean --if-exists of the whole server = app + Keycloak + roles,
   gzip into backups/ (git-ignored, mode 600), KEEP_DAYS default 14, BACKUP_DIR; failed dump = no file, exit 1) and
   deploy/restore.sh <file> (asks JA or RESTORE_CONFIRM=JA; stops backend+keycloak, loads into db postgres, starts
