@@ -12,7 +12,7 @@
 # Run:    docker run --env-file <file> -p 8080:8080 dienstplan-backend
 
 # ---- build stage ----
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:24-jdk AS build
 WORKDIR /src
 # Maven wrapper and pom first: dependencies are cached as a layer until pom.xml changes
 COPY .mvn/ .mvn/
@@ -23,7 +23,7 @@ COPY src/ src/
 RUN ./mvnw -q -B package -DskipTests && cp target/dienstplan-backend-*.jar /app.jar
 
 # ---- run stage ----
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:24-jre
 # The base image lags behind Ubuntu's security fixes (openssl, libc, ...): install them at build time
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
