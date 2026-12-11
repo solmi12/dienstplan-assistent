@@ -382,6 +382,9 @@ Full spec: docs/project-plan.pdf
   PUT /api/logins/{id}/plan-permission {canEditPlan} (PDL; only WBL logins, else 400 field canEditPlan; audit
   app_user). POST /api/schedules and PUT /{month}/entries: PDL or WBL with the permission (@planEditors.allowed()).
   Suggestions, Übernehmen, Ersatz finden stay PDL. /api/me has canEditPlan (PDL always true).
+  Frontend (done 2026-12-11): CurrentUser.canEditPlan (from /api/me); plan page edits with it, "Plan vorschlagen"
+  only for the PDL; Mitarbeitende page (PDL) section "Logins und Rechte" (logins/logins-panel: name or "noch nie
+  angemeldet", role, checkbox "Plan bearbeiten" for WBL).
 
 ## Next steps, in this order
 (All M0 steps done.)

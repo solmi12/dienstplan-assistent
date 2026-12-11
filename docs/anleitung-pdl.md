@@ -97,5 +97,8 @@ importierte Monate zeigen die Werte aus der Datei.
 - **Anmelden als PDL:** Passwort und danach ein Einmal-Code aus einer Authenticator-App auf dem Handy. Beim ersten
   Anmelden den QR-Code mit der App scannen und den angezeigten Code eingeben. Handy verloren: die Administration
   setzt den Code zurück.
+- **Plan bearbeiten für die WBL:** Seite **Mitarbeitende**, unten „Logins und Rechte“: bei einer Wohnbereichsleitung
+  „Plan bearbeiten“ anhaken. Sie kann dann Monate anlegen und Einträge setzen (z. B. Urlaub); Planvorschläge bleiben
+  bei der PDL. Namen erscheinen dort, sobald sich jemand einmal angemeldet hat.
 - Neue Kolleginnen und Kollegen legt die Administration an (Seite **Häuser**). Wer sich anmeldet und noch keinem Haus
   zugeordnet ist, sieht auf der Startseite seine Benutzer-ID und schickt sie der Administration.
