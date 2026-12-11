@@ -8,6 +8,11 @@
     </header>
 
     <div class="body">
+      @if (employee()?.anonymized) {
+        <p class="note" role="note">
+          Diese Person ist anonymisiert. Ihre Dienste und Stunden bleiben in den alten Plänen; ändern lässt sich nichts mehr.
+        </p>
+      }
       <label class="field">
         Name
         <input formControlName="name" maxlength="200" autocomplete="off" placeholder="Nachname, Vorname" [attr.aria-invalid]="!!errorOf('name')" />
@@ -200,11 +205,13 @@
     </div>
 
     <footer class="bottom">
-      <button type="submit" class="btn primary" [disabled]="busy()">
-        {{ busy() ? 'Speichert …' : 'Speichern' }}
-      </button>
+      @if (!employee()?.anonymized) {
+        <button type="submit" class="btn primary" [disabled]="busy()">
+          {{ busy() ? 'Speichert …' : 'Speichern' }}
+        </button>
+      }
       @if (employee(); as e) {
-        @if (e.active || hasLeft()) {
+        @if (!e.anonymized && (e.active || hasLeft())) {
           <button
             type="button"
             class="btn"
@@ -215,6 +222,20 @@
             [title]="e.active ? 'Aktiv bis heute: ab morgen nicht mehr in der Planung, bleibt in alten Plänen' : 'Aktiv bis wird gelöscht'"
           >
             {{ e.active ? (confirmDeactivate() ? 'Wirklich deaktivieren?' : 'Deaktivieren') : 'Wieder aktivieren' }}
+          </button>
+        }
+      }
+      @if (employee(); as e) {
+        @if (hasLeft() && !e.anonymized) {
+          <button
+            type="button"
+            class="btn danger"
+            [class.armed]="confirmAnonymize()"
+            [disabled]="busy()"
+            (click)="anonymize()"
+            title="Name und Wünsche löschen (Art. 17 DSGVO); Dienste und Stunden bleiben in den alten Plänen. Nicht umkehrbar."
+          >
+            {{ confirmAnonymize() ? 'Wirklich anonymisieren? Nicht umkehrbar' : 'Anonymisieren' }}
           </button>
         }
       }

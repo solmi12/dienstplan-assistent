@@ -73,6 +73,14 @@ export class EmployeeApi {
     return firstValueFrom(this.http.get(`${this.url}/${id}/data-export`, { responseType: 'blob' }));
   }
 
+  /**
+   * "Anonymisieren" (GDPR Art. 17), only for someone who has left: name becomes "Anonym N", wishes and personal
+   * rules are deleted; plan entries and hours stay. Cannot be undone.
+   */
+  anonymize(id: string): Promise<Employee> {
+    return firstValueFrom(this.http.post<Employee>(`${this.url}/${id}/anonymize`, null));
+  }
+
   /** Clears "Aktiv bis". */
   activate(id: string): Promise<Employee> {
     return firstValueFrom(this.http.post<Employee>(`${this.url}/${id}/activate`, null));

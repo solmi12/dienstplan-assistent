@@ -84,6 +84,8 @@ export class EmployeeForm implements OnInit {
   protected readonly serverError = signal('');
   protected readonly busy = signal(false);
   protected readonly confirmDeactivate = signal(false);
+  /** "Anonymisieren" asks once more ("Wirklich anonymisieren?"): it cannot be undone. */
+  protected readonly confirmAnonymize = signal(false);
 
   private readonly value = toSignal(this.form.valueChanges.pipe(map(() => this.current())), {
     initialValue: formValueFrom(null, todayIso()),
@@ -150,6 +152,7 @@ export class EmployeeForm implements OnInit {
 
   /** New person (with the first contract if entered), or name, title, group and building. */
   protected async save(): Promise<void> {
+    if (this.employee()?.anonymized) return;
     const value = this.current();
     const original = this.employee();
     if (original && value.withContract) {
@@ -226,6 +229,17 @@ export class EmployeeForm implements OnInit {
     }
   }
 
+  /** GDPR Art. 17 for someone who has left; second click does it. */
+  protected async anonymize(): Promise<void> {
+    const e = this.employee();
+    if (!e) return;
+    if (!this.confirmAnonymize()) {
+      this.confirmAnonymize.set(true);
+      return;
+    }
+    await this.run({}, () => this.api.anonymize(e.id), `${e.name} anonymisiert`);
+  }
+
   protected async toggleActive(): Promise<void> {
     const e = this.employee();
     if (!e) return;
@@ -286,6 +300,7 @@ export class EmployeeForm implements OnInit {
             : errorMessage(error),
       );
       this.confirmDeactivate.set(false);
+      this.confirmAnonymize.set(false);
     } finally {
       this.busy.set(false);
     }

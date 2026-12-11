@@ -291,6 +291,32 @@ describe('EmployeeForm', () => {
     });
   });
 
+  describe('Anonymisieren', () => {
+    it('is offered only to someone who has left, and asks once more', async () => {
+      await open(employee({ id: 'e2', name: 'Beispiel, Bert', active: false, activeUntil: '2020-12-31' }));
+      click('Anonymisieren');
+      await settle();
+      httpMock.expectNone(`${url}/e2/anonymize`);
+      click('Wirklich anonymisieren? Nicht umkehrbar');
+      await settle();
+      httpMock.expectOne({ method: 'POST', url: `${url}/e2/anonymize` }).flush(employee({ name: 'Anonym 1', anonymized: true }));
+      await settle();
+      expect(saved).toEqual(['Beispiel, Bert anonymisiert']);
+    });
+
+    it('is not offered to an active person', async () => {
+      await open(employee({ id: 'e1', name: 'Muster, Anna' }));
+      expect(el().textContent).not.toContain('Anonymisieren');
+    });
+
+    it('shows an anonymous person read-only', async () => {
+      await open(employee({ id: 'e3', name: 'Anonym 1', active: false, activeUntil: '2020-12-31', anonymized: true }));
+      expect(el().textContent).toContain('Diese Person ist anonymisiert');
+      const labels = [...el().querySelectorAll('footer button')].map((b) => b.textContent?.trim());
+      expect(labels).toEqual(['Datenauskunft', 'Abbrechen']);
+    });
+  });
+
   describe('Datenauskunft', () => {
     let files: string[];
     beforeEach(() => {

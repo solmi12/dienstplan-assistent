@@ -38,6 +38,8 @@ export interface Employee {
   /** What the PDL still has to set: GROUP and/or CONTRACT */
   missingSetup: string[];
   needsSetup: boolean;
+  /** Name and wishes removed on request (GDPR Art. 17); nothing can be changed any more */
+  anonymized?: boolean;
 }
 
 /** A station (technical name "building", always shown as "Station"). GET /api/buildings (backend StationDto). */
