@@ -22,6 +22,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import de.dienstplan.logins.LoginService;
 import de.dienstplan.tenant.CurrentHome;
 import de.dienstplan.tenant.HomeLookup;
 
@@ -42,6 +43,9 @@ class MeControllerTest {
 
     @MockitoBean
     CurrentHome currentHome;
+
+    @MockitoBean
+    LoginService logins;
 
     @Test
     void withoutTokenReturns401() throws Exception {
@@ -64,7 +68,8 @@ class MeControllerTest {
                 .andExpect(jsonPath("$.name").value("Test PDL"))
                 .andExpect(jsonPath("$.email").value("pdl.test@example.com"))
                 .andExpect(jsonPath("$.roles", contains("PDL")))
-                .andExpect(jsonPath("$.home.name").value("Testhaus"));
+                .andExpect(jsonPath("$.home.name").value("Testhaus"))
+                .andExpect(jsonPath("$.canEditPlan").value(true));
     }
 
     @Test

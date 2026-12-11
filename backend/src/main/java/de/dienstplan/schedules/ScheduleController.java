@@ -27,6 +27,9 @@ import de.dienstplan.web.FieldProblemException;
 @RequestMapping("/api/schedules")
 class ScheduleController {
 
+    /** The PDL, and WBL logins the PDL gave "Plan bearbeiten" (logins module, V22). */
+    static final String PLAN_EDITORS = "hasRole('PDL') or (hasRole('WBL') and @planEditors.allowed())";
+
     private final ScheduleService service;
 
     ScheduleController(ScheduleService service) {
@@ -49,14 +52,14 @@ class ScheduleController {
     /** An empty plan (PLANNING) for a month without one; 409 if the month has a plan. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('PDL')")
+    @PreAuthorize(PLAN_EDITORS)
     MonthPlan create(@Valid @RequestBody CreateScheduleRequest request) {
         return service.create(parse(request.month()));
     }
 
     /** Sets one code on some days of one person (null code = clear). Returns that person's row. */
     @PutMapping("/{month}/entries")
-    @PreAuthorize("hasRole('PDL')")
+    @PreAuthorize(PLAN_EDITORS)
     PersonPlan setEntries(@PathVariable String month, @Valid @RequestBody EntriesRequest request) {
         return service.setEntries(parse(month), request);
     }

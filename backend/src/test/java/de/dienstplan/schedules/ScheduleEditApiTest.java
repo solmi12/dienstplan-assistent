@@ -334,6 +334,20 @@ class ScheduleEditApiTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void aWblWithPlanEditingFromThePdlMayOpenMonthsAndSetEntries() throws Exception {
+        db.update("UPDATE app_user SET can_edit_plan = true WHERE keycloak_id = ?", WBL_A);
+        mvc.perform(as(WBL_A, "WBL", post("/api/schedules").contentType(MediaType.APPLICATION_JSON).content("{\"month\":\"2027-03\"}")))
+                .andExpect(status().isCreated());
+        mvc.perform(as(WBL_A, "WBL", put("/api/schedules/2027-02/entries").contentType(MediaType.APPLICATION_JSON)
+                        .content(body(anna, ur, null, "2027-02-05"))))
+                .andExpect(status().isOk());
+        // the permission belongs to the login, not to the role
+        mvc.perform(as(UUID.randomUUID(), "WBL", put("/api/schedules/2027-02/entries").contentType(MediaType.APPLICATION_JSON)
+                        .content(body(anna, ur, null, "2027-02-06"))))
+                .andExpect(status().isForbidden());
+    }
+
     // ---- helpers ----
 
     private ResultActions open(String month) throws Exception {

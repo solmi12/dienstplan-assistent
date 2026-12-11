@@ -376,6 +376,13 @@ Full spec: docs/project-plan.pdf
   docs/datenschutz/loeschkonzept.md ([Haus] periods to fill; open: deletion after retention). Privacy notice and AVV
   are still missing: legal texts need the operator's details and legal review (user).
 
+- logins ("Plan bearbeiten", backend 2026-12-11, COORDINATOR CHOICES, user may change): V22 app_user.display_name
+  (name/preferred_username from the token, stored by GET /api/me) + can_edit_plan. GET /api/logins (PDL; PDL, WBL,
+  Mitarbeiter, by name; own) -> {id, displayName (null = never logged in), role, canEditPlan, own};
+  PUT /api/logins/{id}/plan-permission {canEditPlan} (PDL; only WBL logins, else 400 field canEditPlan; audit
+  app_user). POST /api/schedules and PUT /{month}/entries: PDL or WBL with the permission (@planEditors.allowed()).
+  Suggestions, Übernehmen, Ersatz finden stay PDL. /api/me has canEditPlan (PDL always true).
+
 ## Next steps, in this order
 (All M0 steps done.)
 1. Generate the Spring Boot project directly into backend/ (Maven, Java 21,
