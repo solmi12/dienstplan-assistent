@@ -59,7 +59,12 @@ describe('PlanPage', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => http.verify());
+  /** The counter rows' request (own test below); answered with "no staffing set" where a test does not care. */
+  const countUrl = `${api}/rule-check/staffing-count`;
+  afterEach(() => {
+    for (const r of http.match(countUrl)) if (!r.cancelled) r.flush({ lines: [], days: [] });
+    http.verify();
+  });
 
   /** Lets the answer arrive and the effects run, then renders. */
   async function settle() {
@@ -1041,7 +1046,31 @@ describe('PlanPage', () => {
     http.expectNone({ method: 'POST', url: `${api}/schedules` }); // no plan needed for it
   });
 
-  it('lets a WBL with "Plan bearbeiten" edit entries, but not ask for suggestions', async () => {
+  it('shows the counter rows under the people: Fachkräfte + Helfer per day, red under the minimum', async () => {
+    await load();
+    const req = http.match(countUrl).at(-1)!;
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.from).toBe('2026-12-01');
+    expect(req.request.body.assignments.length).toBeGreaterThan(0);
+    req.flush({
+      lines: [
+        { buildingId: null, stationCode: null, shift: 'FRUEH', minFachkraft: 1, minHelfer: 1, idealFachkraft: null, idealHelfer: null },
+      ],
+      days: [
+        { date: '2026-12-01', counts: [{ fachkraft: 1, helfer: 1, status: 'OK' }] },
+        { date: '2026-12-02', counts: [{ fachkraft: 0, helfer: 2, status: 'BELOW_MIN' }] },
+      ],
+    });
+    await settle();
+    const row = el().querySelector('tfoot tr.counter')!;
+    expect(row.querySelector('th')?.textContent).toContain('Früh alle');
+    const cells = [...row.querySelectorAll('td.count')];
+    expect(cells[0].textContent?.trim()).toBe('1+1');
+    expect(cells[1].classList).toContain('below-min');
+    expect(cells[1].getAttribute('title')).toContain('unter dem Minimum');
+  });
+
+    it('lets a WBL with "Plan bearbeiten" edit entries, but not ask for suggestions', async () => {
     isPdl.set(false);
     wblMayEdit.set(true);
     await load();

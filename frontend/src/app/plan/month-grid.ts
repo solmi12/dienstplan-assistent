@@ -13,6 +13,7 @@ import {
   toggleDay,
 } from './month-grid-model';
 import { StationCell } from './station-cell';
+import { CounterRow } from './staffing-count';
 
 /**
  * Read-only month grid: one row per person, one column per day, optional extra columns at the end
@@ -35,7 +36,7 @@ import { StationCell } from './station-cell';
   selector: 'app-month-grid',
   imports: [StationCell],
   templateUrl: './month-grid.html',
-  styleUrl: './month-grid.scss',
+  styleUrls: ['./month-grid.scss', './month-grid-counter.scss'],
 })
 export class MonthGrid {
   readonly days = input.required<GridDay[]>();
@@ -51,6 +52,8 @@ export class MonthGrid {
   /** Stations the PDL can pick; null = the station column is read-only. */
   readonly stationOptions = input<StationChoice[] | null>(null);
   readonly stationChange = output<StationPick>();
+  /** Counter rows under the people ("Früh AB 1+2" per day); none = no footer. */
+  readonly counters = input<CounterRow[]>([]);
 
 
 

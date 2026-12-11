@@ -24,6 +24,7 @@ import { PlanEditBar } from './plan-edit-bar';
 import { MonthPicker } from './month-picker';
 import { emptyPlan, matchesName, monthMarks, replacePerson } from './plan-edit';
 import { ExportFormat, downloadErrorMessage, exportFileName, saveFile } from './download';
+import { StaffingCountAnswer, counterRows } from './staffing-count';
 import {
   Suggestion,
   markSuggested,
@@ -204,11 +205,29 @@ export class PlanPage {
     // holidays are not part of this answer yet, so none are shaded
     return s.days.length ? s.days.map((d) => gridDay(d, [])) : monthDays(s.month, []);
   });
-  /** Grid rows and days: station and name filter, rule-check marks, problems of the last save. */
-  private readonly grid = computed(() => {
+  /** What the grid shows: the plan, with the suggestion's shifts on top while one is shown. */
+  private readonly shownSchedule = computed(() => {
     const plan = this.current();
     const sug = this.shownSuggestion();
-    const s = plan && sug ? withSuggestion(plan, sug) : plan;
+    return plan && sug ? withSuggestion(plan, sug) : plan;
+  });
+  /** Counter rows (staffing per day) for what the grid shows; counted by the backend like the rules. */
+  protected readonly staffingCount = httpResource<StaffingCountAnswer>(() => {
+    const s = this.shownSchedule();
+    if (!s || !this.buildings.hasValue() || this.generating()) return undefined;
+    return {
+      url: `${this.settings.apiUrl}/rule-check/staffing-count`,
+      method: 'POST',
+      body: checkRequest(s, this.buildings.value()),
+    };
+  });
+  protected readonly counters = computed(() =>
+    this.staffingCount.hasValue() ? counterRows(this.staffingCount.value(), this.station()) : [],
+  );
+  /** Grid rows and days: station and name filter, rule-check marks, problems of the last save. */
+  private readonly grid = computed(() => {
+    const sug = this.shownSuggestion();
+    const s = this.shownSchedule();
     const query = this.nameQuery().trim();
     let rows = s ? scheduleRows(s, false, this.station(), true) : [];
     if (query) rows = rows.filter((r) => matchesName(r.name, query));

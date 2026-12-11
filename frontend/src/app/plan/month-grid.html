@@ -203,6 +203,31 @@
         </tr>
       }
     </tbody>
+    @if (counters().length) {
+      <tfoot>
+        @for (c of counters(); track c.label) {
+          <tr class="counter">
+            <th scope="row" class="person" [attr.title]="c.title">
+              <span class="p-name">{{ c.label }}</span>
+              <span class="p-sub">Fachkräfte + Helfer</span>
+            </th>
+            @for (d of days(); track d.date) {
+              @let n = c.cells.get(d.date);
+              <td
+                class="day count"
+                [class.weekend]="d.weekend"
+                [class.below-min]="n?.status === 'BELOW_MIN'"
+                [class.below-ideal]="n?.status === 'BELOW_IDEAL'"
+                [attr.title]="n ? n.title + ' (' + c.title + ')' : null"
+              >{{ n?.text ?? '' }}</td>
+            }
+            @for (x of extraColumns(); track x) {
+              <td class="num"></td>
+            }
+          </tr>
+        }
+      </tfoot>
+    }
   </table>
 </div>
 <p class="cell-note" aria-live="polite" [class.show]="!!note()">{{ note() }}</p>

@@ -1,0 +1,19 @@
+/* Counter rows under the plan (Fachkräfte + Helfer per day): red = under the minimum, amber = not "better". */
+.plan {
+  tfoot {
+    font-size: 0.8em;
+    .count {
+      color: var(--c-text-muted);
+      &.below-min {
+        color: var(--c-danger);
+        font-weight: 600;
+      }
+      &.below-ideal {
+        background: color-mix(in srgb, var(--c-accent) 14%, var(--c-surface));
+      }
+    }
+    tr:first-child > * {
+      border-top: 2px solid var(--c-border);
+    }
+  }
+}
