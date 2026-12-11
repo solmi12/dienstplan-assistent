@@ -352,7 +352,15 @@ Full spec: docs/project-plan.pdf
   stations, contracts, "kann nur"/"lieber", personal template rules, every plan entry (plan and suggestions,
   "Vorschlag N"), monthly balances, linked logins, change log rows with entity_id = person or before/after.employeeId.
   Plain SQL across tables in module privacy. Frontend (done 2026-12-11): button "Datenauskunft" in the person's edit
-  panel (PDL), file "Datenauskunft-<Name>-<date>.json" named in the frontend. Delete/anonymize (Art. 17) = next step.
+  panel (PDL), file "Datenauskunft-<Name>-<date>.json" named in the frontend.
+  Anonymisieren (Art. 17, backend 2026-12-11, COORDINATOR CHOICE, user may change): POST /api/employees/{id}/anonymize
+  (PDL) only for a person who has left (Aktiv bis before today, else 409). No hard delete (ArbZG: working-time records
+  >= 2 years; old plans need hours): name -> "Anonym N" (per home), title null, preferences + personal template rules
+  deleted, app_user.employee_id unlinked; assignments, contracts, balances, station kept. V21 employee.anonymized_at +
+  SECURITY DEFINER anonymize_employee(id, name) (own home, left, not yet anonymous) = the only write to the
+  append-only audit_log: replaces the name where it is a whole JSON string, drops title in the person's rows.
+  Audit ANONYMIZE {name}. EmployeeDto.anonymized; any change to an anonymous person = 409. Final, cannot be undone.
+  Later: real deletion after the retention period.
 
 ## Next steps, in this order
 (All M0 steps done.)

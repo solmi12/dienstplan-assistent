@@ -39,7 +39,7 @@ public class EmployeeService {
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
-    private static final String EMPLOYEE_COLUMNS = "id, name, title, staff_group, home_building_id, active_from, active_until";
+    private static final String EMPLOYEE_COLUMNS = "id, name, title, staff_group, home_building_id, active_from, active_until, anonymized_at";
 
 
     private final JdbcTemplate jdbc;
@@ -110,7 +110,7 @@ public class EmployeeService {
     @Transactional
     public EmployeeDto update(UUID id, EmployeeRequest request) {
         UUID home = home();
-        EmployeeDto before = find(id);
+        EmployeeDto before = changeable(id);
         if (request.contract() != null) {
             throw badRequest("Vertrag bitte über \"Neuer Vertrag\" ändern (ab einem Datum)");
         }
@@ -133,7 +133,7 @@ public class EmployeeService {
     @Transactional
     public EmployeeDto addContract(UUID id, ContractRequest request) {
         UUID home = home();
-        EmployeeDto before = find(id);
+        EmployeeDto before = changeable(id);
         checkHours(request);
         List<LatestContract> latest = jdbc.query("""
                         SELECT id, valid_from, valid_to FROM contract WHERE employee_id = ?
@@ -164,7 +164,7 @@ public class EmployeeService {
     @Transactional
     public EmployeeDto setHomeStation(UUID id, HomeStationRequest request) {
         UUID home = home();
-        EmployeeDto before = find(id);
+        EmployeeDto before = changeable(id);
         UUID station = request.buildingId();
         if (station != null) {
             Boolean active = jdbc.query("SELECT active FROM building WHERE home_id = ? AND id = ?", (rs, n) -> rs.getBoolean("active"),
@@ -224,7 +224,44 @@ public class EmployeeService {
         return writeDates(id, find(id).activeFrom(), null, "ACTIVATE");
     }
 
+    /**
+     * "Anonymisieren" (GDPR Art. 17, coordinator choice 2026-12-11, see V21): only for a person who has left
+     * (Aktiv bis before today). Name becomes "Anonym N", title, "kann nur"/"lieber" and personal rules are deleted,
+     * logins are unlinked, the name is replaced in the change log. Plan entries, contracts and balances stay
+     * (working-time records, old plans). Cannot be undone.
+     */
+    @Transactional
+    public EmployeeDto anonymize(UUID id) {
+        UUID home = home();
+        EmployeeDto before = changeable(id);
+        if (before.activeUntil() == null || !before.activeUntil().isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Nur für ausgeschiedene Personen: bitte zuerst „Aktiv bis“ auf einen vergangenen Tag setzen");
+        }
+        Integer done = jdbc.queryForObject("SELECT count(*) FROM employee WHERE home_id = ? AND anonymized_at IS NOT NULL",
+                Integer.class, home);
+        String name = "Anonym " + (done + 1);
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT anonymize_employee(?, ?)", Boolean.class, id, name))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Diese Person kann nicht anonymisiert werden");
+        }
+        jdbc.update("DELETE FROM preference WHERE home_id = ? AND employee_id = ?", home, id);
+        jdbc.update("DELETE FROM template_rule WHERE home_id = ? AND employee_id = ?", home, id);
+        jdbc.update("UPDATE app_user SET employee_id = NULL WHERE home_id = ? AND employee_id = ?", home, id);
+        EmployeeDto after = find(id);
+        audit.record("ANONYMIZE", AUDIT_ENTITY, id, null, Map.of("name", name));
+        return after;
+    }
+
     // ---- helpers ----
+
+    /** The person, unless anonymized: then nothing about them can be changed any more (409). */
+    private EmployeeDto changeable(UUID id) {
+        EmployeeDto e = find(id);
+        if (e.anonymized()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Diese Person ist anonymisiert und kann nicht mehr geändert werden");
+        }
+        return e;
+    }
 
     private record LatestContract(UUID id, LocalDate validFrom, LocalDate validTo) {
     }
@@ -233,7 +270,7 @@ public class EmployeeService {
     }
 
     private EmployeeDto writeDates(UUID id, LocalDate from, LocalDate until, String action) {
-        EmployeeDto before = find(id);
+        EmployeeDto before = changeable(id);
         jdbc.update("UPDATE employee SET active_from = ?, active_until = ? WHERE id = ?", from, until, id);
         EmployeeDto after = find(id);
         audit.record(action, AUDIT_ENTITY, id, before, after);
@@ -289,7 +326,7 @@ public class EmployeeService {
                 group == null ? null : QualificationGroup.valueOf(group),
                 rs.getObject("home_building_id", UUID.class), otherBuildings.getOrDefault(id, List.of()),
                 rs.getObject("active_from", LocalDate.class), rs.getObject("active_until", LocalDate.class),
-                contractOf.apply(id));
+                contractOf.apply(id), rs.getObject("anonymized_at") != null);
     }
 
     /**

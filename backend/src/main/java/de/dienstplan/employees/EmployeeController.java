@@ -80,6 +80,13 @@ class EmployeeController {
         return service.deactivate(id);
     }
 
+    /** GDPR Art. 17 for a person who has left: name and personal wishes removed, plan entries kept. Final. */
+    @PostMapping("/{id}/anonymize")
+    @PreAuthorize("hasRole('PDL')")
+    EmployeeDto anonymize(@PathVariable UUID id) {
+        return service.anonymize(id);
+    }
+
     @PostMapping("/{id}/activate")
     @PreAuthorize("hasRole('PDL')")
     EmployeeDto activate(@PathVariable UUID id) {

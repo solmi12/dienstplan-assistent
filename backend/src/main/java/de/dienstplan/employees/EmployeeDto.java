@@ -19,10 +19,11 @@ import de.dienstplan.rules.QualificationGroup;
  * @param active       worked out from the dates: active today ("Aktiv ab" <= today <= "Aktiv bis")
  * @param activeFrom   "Aktiv ab", always set
  * @param activeUntil  "Aktiv bis", or null = open-ended
+ * @param anonymized   name and title removed on request (GDPR Art. 17); the person can no longer be changed
  */
 public record EmployeeDto(UUID id, String name, String title, QualificationGroup group, UUID homeBuildingId,
                           List<UUID> otherBuildingIds, boolean active, LocalDate activeFrom, LocalDate activeUntil,
-                          ContractDto contract, List<String> missingSetup, boolean needsSetup) {
+                          ContractDto contract, List<String> missingSetup, boolean needsSetup, boolean anonymized) {
 
     /** @param hours exactly as stored, e.g. "40.00" */
     public record ContractDto(UUID id, String name, String hours, Period period, LocalDate validFrom,
@@ -30,7 +31,8 @@ public record EmployeeDto(UUID id, String name, String title, QualificationGroup
     }
 
     static EmployeeDto of(UUID id, String name, String title, QualificationGroup group, UUID homeBuildingId,
-                          List<UUID> otherBuildingIds, LocalDate activeFrom, LocalDate activeUntil, ContractDto contract) {
+                          List<UUID> otherBuildingIds, LocalDate activeFrom, LocalDate activeUntil, ContractDto contract,
+                          boolean anonymized) {
         List<String> missing = new ArrayList<>();
         if (group == null) {
             missing.add("GROUP");
@@ -40,7 +42,7 @@ public record EmployeeDto(UUID id, String name, String title, QualificationGroup
         }
         return new EmployeeDto(id, name, title, group, homeBuildingId, List.copyOf(otherBuildingIds),
                 isActiveOn(activeFrom, activeUntil, LocalDate.now()), activeFrom, activeUntil, contract,
-                List.copyOf(missing), !missing.isEmpty());
+                List.copyOf(missing), !missing.isEmpty(), anonymized);
     }
 
     /** True if a person with these dates belongs to the home on that day. */
