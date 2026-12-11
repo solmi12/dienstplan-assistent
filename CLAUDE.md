@@ -300,7 +300,8 @@ Full spec: docs/project-plan.pdf
   Security alerts must be switched on in the repo settings (Settings > Code security) by the user.
   Security scan (.github/workflows/security.yml, 2026-12-11): Trivy on the built backend image + npm audit --omit=dev;
   fails only on HIGH/CRITICAL with a fix; on push to main, Mondays 05:00 UTC, by hand. NOT run locally (Docker-socket
-  scan was blocked in the session). First run failed (backend-image): eclipse-temurin:21-jre lagged 22 Ubuntu security
+  scan was blocked in the session). Action pinned to v0.36.0 by commit SHA (my first tag "0.33.1" lacked the "v"
+  and did not exist = the CI failures). Also: eclipse-temurin:21-jre lagged 22 Ubuntu security
   fixes; backend/Dockerfile run stage now runs apt-get upgrade at build time (0 pending afterwards, checked locally;
   libraries checked against OSV: 0 known vulnerabilities).
 - Backend image (2026-12-10): backend/Dockerfile (multi-stage, Maven build in Docker without tests, eclipse-temurin:21-jre,
