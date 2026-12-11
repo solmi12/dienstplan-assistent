@@ -323,6 +323,27 @@ class ScheduleEditApiTest {
     }
 
     @Test
+    void aMarkStaysWhenTheDaysEntryChangesAndGoesWhenTheDayIsCleared() throws Exception {
+        // QB as a mark next to Anna's imported F6 on 1 February (V23)
+        db.update("INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, source, mark) VALUES (?, ?, ?, DATE '2027-02-01', ?, 'IMPORT', true)",
+                homeA, february, anna, qb);
+
+        entries("2027-02", anna, ur, null, "2027-02-01").andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries[*].code", contains("UR", "QB")))
+                .andExpect(jsonPath("$.entries[*].mark", contains(false, true)));
+
+        // a mark's own code as the day's entry: it is no longer listed twice
+        db.update("INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, source, mark) VALUES (?, ?, ?, DATE '2027-02-01', ?, 'IMPORT', true)",
+                homeA, february, anna, f6);
+        entries("2027-02", anna, f6, null, "2027-02-01").andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries[*].code", contains("F6", "QB")))
+                .andExpect(jsonPath("$.entries[*].mark", contains(false, true)));
+
+        entries("2027-02", anna, null, null, "2027-02-01").andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries", hasSize(0)));
+    }
+
+    @Test
     void onlyThePdlEditsAndOnlyInTheOwnHome() throws Exception {
         mvc.perform(as(WBL_A, "WBL", post("/api/schedules").contentType(MediaType.APPLICATION_JSON).content("{\"month\":\"2027-03\"}")))
                 .andExpect(status().isForbidden());

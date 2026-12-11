@@ -10,6 +10,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -169,6 +170,40 @@ class ImportApiTest {
                 .containsEntry("soll", "160.00").containsEntry("vm", "0.00").containsEntry("saldo", "-160.00");
         assertThat(db.queryForObject("SELECT count(*) FROM audit_log WHERE home_id = ? AND action = 'IMPORT'",
                 Integer.class, homeA)).isEqualTo(1);
+    }
+
+    @Test
+    void marksThatAreCodesAreSavedNextToTheDaysEntry() throws Exception {
+        byte[] file = ImportPreviewApiTest.plan("Gesamtplanung Pflege Februar 2027", sheet -> {
+            ImportPreviewApiTest.person(sheet, 5, "Müller, Anna", "38,50 Std./Woche", "Pflegefachkraft");
+            sheet.getRow(5).createCell(2).setCellValue("F6 AB");   // 1.: shift, station AB, mark X below
+            sheet.getRow(6).createCell(2).setCellValue("X");
+            sheet.getRow(6).createCell(3).setCellValue("X");       // 2.: only the mark = the day's entry
+            sheet.getRow(5).createCell(4).setCellValue("F6 X");    // 3.: shift and mark in one cell
+        });
+        importMonth(file, "{\"answers\": []}").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.skipped.cells", hasSize(0)));
+
+        List<Map<String, Object>> cells = db.queryForList("""
+                SELECT a.date::text AS date, s.code, b.code AS station, a.mark
+                FROM assignment a JOIN shift_code s ON s.id = a.shift_code_id LEFT JOIN building b ON b.id = a.building_id
+                WHERE a.home_id = ? ORDER BY a.date, a.mark""", homeA);
+        assertThat(cells).extracting(c -> c.get("date") + " " + c.get("code") + " " + c.get("station") + " " + c.get("mark"))
+                .containsExactly("2027-02-01 F6 AB false", "2027-02-01 X null true",
+                        "2027-02-02 X null false",
+                        "2027-02-03 F6 null false", "2027-02-03 X null true");
+
+        // the plan shows the day's entry first, the mark flagged
+        mvc.perform(get("/api/schedules/2027-02").with(pdl()))
+                .andExpect(jsonPath("$.people[0].entries[0].code").value("F6"))
+                .andExpect(jsonPath("$.people[0].entries[0].mark").value(false))
+                .andExpect(jsonPath("$.people[0].entries[1].code").value("X"))
+                .andExpect(jsonPath("$.people[0].entries[1].mark").value(true));
+
+        // importing the same file again ("Ersetzen") gives the same entries, marks included
+        importMonth(file, "{\"answers\": [{\"questionId\": \"month-exists\", \"action\": \"REPLACE\"}]}")
+                .andExpect(status().isCreated());
+        assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE home_id = ?", Integer.class, homeA)).isEqualTo(5);
     }
 
     @Test

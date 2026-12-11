@@ -97,14 +97,16 @@ class ReplacementService {
         Map<List<Object>, Saved> saved = new HashMap<>();
         List<Assignment> entries = new ArrayList<>();
         jdbc.query("""
-                SELECT a.id, a.employee_id, a.date, a.shift_code_id, a.building_id, b.code AS station
+                SELECT a.id, a.employee_id, a.date, a.shift_code_id, a.building_id, a.mark, b.code AS station
                 FROM assignment a LEFT JOIN building b ON b.id = a.building_id
                 WHERE a.schedule_id = ?""", rs -> {
             Employee e = employees.get(rs.getObject("employee_id", UUID.class));
             ShiftCode code = homeRules.codes().get(rs.getObject("shift_code_id", UUID.class));
             LocalDate date = rs.getObject("date", LocalDate.class);
             entries.add(new Assignment(e, date, code, rs.getObject("building_id", UUID.class)));
-            saved.put(List.of(e.id(), date), new Saved(rs.getObject("id", UUID.class), rs.getString("station")));
+            if (!rs.getBoolean("mark")) {   // the day's entry, not a mark next to it (V23)
+                saved.put(List.of(e.id(), date), new Saved(rs.getObject("id", UUID.class), rs.getString("station")));
+            }
         }, schedule);
 
         // per day the finder keeps only those active that day ("Aktiv ab"/"Aktiv bis")

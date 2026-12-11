@@ -186,16 +186,19 @@ public class ScheduleService {
         List<Map<String, Object>> before = entriesOn(schedule, request.employeeId(), days);
         for (EntryChanges.Change change : result.changes()) {
             if (change.version() == null) {
+                // clearing a day removes its marks too (V23, coordinator choice)
                 jdbc.update("DELETE FROM assignment WHERE schedule_id = ? AND employee_id = ? AND date = ?",
                         schedule, request.employeeId(), change.date());
                 continue;
             }
             CodeRow code = versions.get(change.version().id());
+            jdbc.update("DELETE FROM assignment WHERE schedule_id = ? AND employee_id = ? AND date = ? AND mark AND shift_code_id = ?",
+                    schedule, request.employeeId(), change.date(), change.version().id());
             UUID station = request.buildingId() != null ? request.buildingId() : code.care() ? person.homeBuilding() : null;
             jdbc.update("""
                     INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source)
                     VALUES (?, ?, ?, ?, ?, ?, ?, 'MANUAL')
-                    ON CONFLICT (schedule_id, employee_id, date) DO UPDATE
+                    ON CONFLICT (schedule_id, employee_id, date) WHERE NOT mark DO UPDATE
                     SET shift_code_id = EXCLUDED.shift_code_id, building_id = EXCLUDED.building_id,
                         locked = EXCLUDED.locked, source = 'MANUAL'""",
                     home, schedule, request.employeeId(), change.date(), change.version().id(), station, code.locked());
@@ -223,15 +226,18 @@ public class ScheduleService {
             return List.of();
         }
         return jdbc.query("""
-                SELECT a.date, c.code, b.code AS station, a.locked, a.source
+                SELECT a.date, c.code, b.code AS station, a.locked, a.source, a.mark
                 FROM assignment a JOIN shift_code c ON c.id = a.shift_code_id LEFT JOIN building b ON b.id = a.building_id
-                WHERE a.schedule_id = ? AND a.employee_id = ? AND a.date = ANY (?) ORDER BY a.date""", (rs, n) -> {
+                WHERE a.schedule_id = ? AND a.employee_id = ? AND a.date = ANY (?) ORDER BY a.date, a.mark, c.code""", (rs, n) -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("date", rs.getObject("date", LocalDate.class).toString());
             m.put("code", rs.getString("code"));
             m.put("station", rs.getString("station"));
             m.put("locked", rs.getBoolean("locked"));
             m.put("source", rs.getString("source"));
+            if (rs.getBoolean("mark")) {
+                m.put("mark", true);
+            }
             return m;
         }, schedule, employee, days.stream().map(java.sql.Date::valueOf).toArray(java.sql.Date[]::new));
     }
@@ -273,17 +279,17 @@ public class ScheduleService {
         LocalDate first = month.atDay(1);
         Map<UUID, List<Entry>> entries = new LinkedHashMap<>();
         jdbc.query("""
-                SELECT a.id, a.employee_id, a.date, a.shift_code_id, a.locked, c.code, c.label, c.category,
+                SELECT a.id, a.employee_id, a.date, a.shift_code_id, a.locked, a.mark, c.code, c.label, c.category,
                        c.start_time, c.end_time, c.start_time_2, c.end_time_2, c.hours::text AS hours, b.code AS station
                 FROM assignment a JOIN shift_code c ON c.id = a.shift_code_id LEFT JOIN building b ON b.id = a.building_id
-                WHERE a.schedule_id = ? ORDER BY a.date, c.code""", rs -> {
+                WHERE a.schedule_id = ? ORDER BY a.date, a.mark, c.code""", rs -> {
             entries.computeIfAbsent(rs.getObject("employee_id", UUID.class), id -> new ArrayList<>()).add(new Entry(
                     rs.getObject("id", UUID.class), rs.getObject("date", LocalDate.class),
                     rs.getObject("shift_code_id", UUID.class), rs.getString("code"), rs.getString("label"),
                     rs.getString("category"), time(rs.getObject("start_time", LocalTime.class)),
                     time(rs.getObject("end_time", LocalTime.class)), time(rs.getObject("start_time_2", LocalTime.class)),
                     time(rs.getObject("end_time_2", LocalTime.class)), rs.getString("hours"), rs.getString("station"),
-                    rs.getBoolean("locked")));
+                    rs.getBoolean("locked"), rs.getBoolean("mark")));
         }, schedule);
 
         return jdbc.query("""

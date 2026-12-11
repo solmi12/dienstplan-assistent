@@ -253,8 +253,8 @@ class PlannerService {
                 "INSERT INTO schedule (home_id, month, variant, status) VALUES (?, ?, ?, 'SUGGESTION') RETURNING id",
                 UUID.class, home, first, variant);
         jdbc.update("""
-                INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source)
-                SELECT home_id, ?, employee_id, date, shift_code_id, building_id, locked, source
+                INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source, mark)
+                SELECT home_id, ?, employee_id, date, shift_code_id, building_id, locked, source, mark
                 FROM assignment WHERE schedule_id = ?""", suggestion, plan);
         jdbc.batchUpdate("""
                 INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source)

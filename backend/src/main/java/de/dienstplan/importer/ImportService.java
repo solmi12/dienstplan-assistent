@@ -395,20 +395,30 @@ class ImportService {
                     rs.getObject("active_until", LocalDate.class)});
         }, home);
         List<Object[]> rows = new ArrayList<>();
+        List<Object[]> markRows = new ArrayList<>();
         for (PersonPlan plan : people) {
             UUID employeeId = employeeOfRow.get(plan.person().row());
             for (DayDto day : plan.person().days()) {
-                String fileText = day.code() != null ? day.code() : day.colour() == null ? null : "#" + day.colour();
+                // marks that are legend codes (not stations), e.g. "PA" under the shift: saved next to the day's entry
+                // (V23); a cell with only such a mark makes the first one the day's entry (coordinator choice)
+                List<String> markCodes = day.marks().stream()
+                        .filter(m -> !stationIds.containsKey(lower(m)) && versions.containsKey(lower(m))).toList();
+                boolean markOnly = day.code() == null && day.colour() == null && !markCodes.isEmpty();
+                String fileText = day.code() != null ? day.code() : day.colour() != null ? "#" + day.colour()
+                        : markOnly ? markCodes.getFirst() : null;
                 if (fileText == null) {
                     continue;
                 }
                 // the code to save: as written, the one the PDL chose for unknown text or a colour, or none (frei)
                 String code = day.code() != null ? codeForText.getOrDefault(lower(day.code()), day.code())
-                        : codeForColour.get(lower(day.colour()));
-                boolean skippedAnswer = skippedCodes.contains(lower(day.code() != null ? day.code() : day.colour()));
+                        : markOnly ? fileText : codeForColour.get(lower(day.colour()));
+                if (markOnly) {
+                    markCodes = markCodes.subList(1, markCodes.size());
+                }
+                boolean skippedAnswer = !markOnly && skippedCodes.contains(lower(day.code() != null ? day.code() : day.colour()));
                 CodeVersion version = code == null ? null : versionOn(versions.get(lower(code)), day.date());
                 // a colour was not part of the preview's date questions: outside the dates it is never saved
-                boolean colourOutside = day.code() == null && !isActive(activeDates.get(employeeId), day.date());
+                boolean colourOutside = day.code() == null && !markOnly && !isActive(activeDates.get(employeeId), day.date());
                 if (version == null || skippedAnswer || colourOutside
                         || isSkippedOutsideDates(outsideOf.get(employeeId), outsideAnswers.get(employeeId), day.date())) {
                     skippedCells.add(new SkippedCell(day.cell(), fileText, plan.person().name()));
@@ -428,6 +438,14 @@ class ImportService {
                 UUID station = day.marks().stream().map(m -> stationIds.get(lower(m)))
                         .filter(java.util.Objects::nonNull).findFirst().orElse(null);
                 rows.add(new Object[] {home, schedule, employeeId, day.date(), version.id(), station, version.locked()});
+                for (String mark : markCodes) {
+                    CodeVersion markVersion = versionOn(versions.get(lower(mark)), day.date());
+                    if (markVersion == null) {
+                        skippedCells.add(new SkippedCell(day.cell(), mark, plan.person().name()));
+                    } else if (!markVersion.id().equals(version.id())) {
+                        markRows.add(new Object[] {home, schedule, employeeId, day.date(), markVersion.id(), markVersion.locked()});
+                    }
+                }
             }
             saveBalance(home, employeeId, first, plan.person());
         }
@@ -435,14 +453,19 @@ class ImportService {
         jdbc.batchUpdate("""
                 INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, building_id, locked, source)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'IMPORT')
-                ON CONFLICT (schedule_id, employee_id, date) DO UPDATE
+                ON CONFLICT (schedule_id, employee_id, date) WHERE NOT mark DO UPDATE
                 SET shift_code_id = EXCLUDED.shift_code_id, building_id = EXCLUDED.building_id,
                     locked = EXCLUDED.locked, source = 'IMPORT'""", rows);
+        jdbc.batchUpdate("""
+                INSERT INTO assignment (home_id, schedule_id, employee_id, date, shift_code_id, locked, source, mark)
+                VALUES (?, ?, ?, ?, ?, ?, 'IMPORT', true)
+                ON CONFLICT (schedule_id, employee_id, date, shift_code_id) WHERE mark DO UPDATE
+                SET locked = EXCLUDED.locked, source = 'IMPORT'""", markRows);
 
         ImportResult.Created created = new ImportResult.Created(createdEmployees, createdStations, createdCodes);
         ImportResult.Skipped skipped = new ImportResult.Skipped(skippedPeople, skippedCells);
         audit.record("IMPORT", "schedule", schedule, null, Map.of("month", month.toString(),
-                "assignments", rows.size(), "keptAppEntries", kept.size(), "created", created, "skipped", skipped));
+                "assignments", rows.size(), "marks", markRows.size(), "keptAppEntries", kept.size(), "created", created, "skipped", skipped));
 
         List<ImportResult.PreferenceSuggestion> suggestions = learnPreferences(home);
         // the whole month, the kept app entries included

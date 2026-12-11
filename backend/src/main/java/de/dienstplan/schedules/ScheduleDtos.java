@@ -48,9 +48,14 @@ public final class ScheduleDtos {
         }
     }
 
-    /** One entry; times "06:15" or null, hours as in the legend ("7.00") or null. */
+    /**
+     * One entry; times "06:15" or null, hours as in the legend ("7.00") or null.
+     *
+     * @param mark false = the day's entry (at most one per day, listed first); true = a mark next to it, e.g.
+     *             "PA" Praxisanleitung read from the plan file (V23)
+     */
     public record Entry(UUID assignmentId, LocalDate date, UUID shiftCodeId, String code, String label, String category,
                         String start, String end, String start2, String end2, String hours, String stationCode,
-                        boolean locked) {
+                        boolean locked, boolean mark) {
     }
 }

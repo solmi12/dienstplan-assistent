@@ -33,12 +33,12 @@ class PlanExportTest {
 
     private static Entry f6(LocalDate day) {
         return new Entry(UUID.randomUUID(), day, UUID.randomUUID(), "F6", "Frühdienst", "FRUEH", "06:15", "13:45",
-                null, null, "7.00", "AB", false);
+                null, null, "7.00", "AB", false, false);
     }
 
     private static Entry ur(LocalDate day) {
         return new Entry(UUID.randomUUID(), day, UUID.randomUUID(), "UR", "Urlaub (GW)", "ABWESEND", "08:00", "08:00",
-                null, null, null, null, true);
+                null, null, null, null, true, false);
     }
 
     private static MonthPlan plan() {

@@ -117,8 +117,13 @@ Full spec: docs/project-plan.pdf
     their refusals are shown at the question), then schedule (status CHOSEN), assignments (source IMPORT,
     station = first mark that is an active station, locked from the code), month_balance (Soll/Ist/Saldo as
     read), audit IMPORT, then RuleCheckService on the month. MATCH with activate=false = person skipped.
-    Known gap: marks that are codes (FW next to a shift) and cells with only a mark are not stored
-    (one assignment per day). V11 month_balance.saldo_vm: Saldo VM stored as read.
+    Marks (V23, user OK 2026-12-11; was a known gap): assignment.mark; a day has at most one main entry (partial
+    unique index WHERE NOT mark) plus marks (each code once per day). Import: marks that are legend codes (not stations,
+    e.g. PA under F6) are saved as marks (no station, locked from the code, source IMPORT; kept-app days skip them);
+    a cell with only such a mark = the first one is the day's entry (coordinator choice). Plan: Entry.mark, main entry
+    listed first; PUT entries sets the main entry (a mark with the same code is dropped), clearing a day removes its
+    marks (coordinator choice). Export joins "F6/PA". Rule check, planner, Ersatz finden see marks as entries (no
+    paid hours in the legend; WF next to a shift = FIXED_ENTRY violation as intended). V11 month_balance.saldo_vm: Saldo VM stored as read.
     After each import: "kann nur"/"lieber" learned for every employee from all imported months
     (importer.PreferenceLearner, pure; kinds with equal counts are taken together, a tie is never split),
     applied via employees.ShiftPreferenceService.applyLearned; response field preferenceSuggestions.
