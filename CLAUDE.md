@@ -351,7 +351,8 @@ Full spec: docs/project-plan.pdf
   "Datenauskunft-<date>.json" (no-store, never stored, audit EXPORT employee): person (incl. home station), other
   stations, contracts, "kann nur"/"lieber", personal template rules, every plan entry (plan and suggestions,
   "Vorschlag N"), monthly balances, linked logins, change log rows with entity_id = person or before/after.employeeId.
-  Plain SQL across tables in module privacy. Delete/anonymize (Art. 17) = next step.
+  Plain SQL across tables in module privacy. Frontend (done 2026-12-11): button "Datenauskunft" in the person's edit
+  panel (PDL), file "Datenauskunft-<Name>-<date>.json" named in the frontend. Delete/anonymize (Art. 17) = next step.
 
 ## Next steps, in this order
 (All M0 steps done.)

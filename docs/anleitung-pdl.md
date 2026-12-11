@@ -57,6 +57,9 @@ Die App erfindet keine Zahlen. Was fehlt, zeigt sie als „fehlt“ oder „nich
 - **Kann nur / Lieber:** Vorschläge aus dem Import („Vorschlag aus dem Import“) bestätigen oder ändern. Bestätigtes
   „kann nur“ ist eine harte Regel; „lieber“ ist nur ein Wunsch für den Planvorschlag.
 
+- **Datenauskunft:** Fragt jemand nach seinen gespeicherten Daten (Art. 15 DSGVO), im Bearbeiten-Fenster der Person
+  auf **Datenauskunft** klicken. Die Datei enthält alles, was die App zu dieser Person speichert.
+
 ## 4. Einen Monat planen (Seite **Dienstplan**)
 
 1. Monat wählen. Ein Monat ohne Plan zeigt alle Mitarbeitenden, die in diesem Monat aktiv sind.
