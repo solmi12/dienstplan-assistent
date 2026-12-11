@@ -1,0 +1,77 @@
+# Technische und organisatorische Maßnahmen (TOMs) – Dienstplan-Assistent
+
+Art. 32 DSGVO. Stand: 11.12.2026. Diese Liste beschreibt, was die Software selbst mitbringt. Was der Betreiber
+(das Haus oder sein Dienstleister) selbst regeln muss, ist mit **[Betreiber]** markiert und vor dem Einsatz
+auszufüllen. Sie ist Anlage zum Vertrag über die Auftragsverarbeitung (AVV).
+
+## Welche Daten
+
+Nur Personaldaten für die Dienstplanung: Name, Berufsbezeichnung, Gruppe (Fachkraft/Helfer/…), Station,
+Vertragsstunden, „Aktiv ab/bis“, Dienste laut Legende, Stundensaldo, Wünsche („kann nur“/„lieber“). **Keine
+Gesundheitsdaten** und keine Bewohnerdaten: Abwesenheiten stehen nur als Code der Legende im Plan, nie mit Grund.
+Keine Gehälter, keine Bankdaten.
+
+## 1. Zutrittskontrolle (Server)
+
+- **[Betreiber]** Standort des Servers, Zutritt nur für Berechtigte (abgeschlossener Raum / Rechenzentrum in
+  Deutschland mit Nachweis).
+
+## 2. Zugangskontrolle (Anmeldung)
+
+- Persönlicher Login für jede Person, keine Sammelkonten (Keycloak).
+- Passwörter mindestens 12 Zeichen, nicht gleich dem Benutzernamen; Schutz gegen Passwort-Raten
+  (Sperre nach Fehlversuchen).
+- Zwei-Faktor-Anmeldung (Einmal-Code aus einer Authenticator-App) Pflicht für PDL und Administration.
+- Anmelde-Token sind 5 Minuten gültig und werden laufend erneuert.
+- Die Verwaltungskonsole von Keycloak ist nur aus dem Netz des Hauses erreichbar (oder aus fest eingetragenen
+  Adressen).
+- **[Betreiber]** Zugang zum Server (SSH) nur mit Schlüssel, nur für benannte Personen.
+
+## 3. Zugriffskontrolle (Rechte)
+
+- Rollen: PDL (alles), WBL (lesen), Mitarbeiter, Administration (nur Häuser anlegen, keine Plandaten).
+- Jedes Haus sieht nur seine eigenen Daten: Kennung des Hauses in jeder Tabelle und zusätzlich Zeilensicherheit
+  der Datenbank (Row-Level Security) als zweites Schloss. Die App arbeitet mit einem eigenen Datenbank-Benutzer
+  ohne Rechte zum Ändern der Tabellenstruktur.
+- Die Datenbank ist von außen nicht erreichbar; nur der Webserver (HTTPS) hat offene Ports.
+- Die Programme laufen in Containern ohne Administratorrechte.
+
+## 4. Weitergabekontrolle
+
+- HTTPS für alle Verbindungen (HSTS), auch im Hausnetz.
+- Exporte (Excel, PDF, Datenauskunft) werden nur beim Herunterladen erzeugt und nicht auf dem Server gespeichert;
+  jeder Export steht im Änderungsprotokoll.
+- Die hochgeladene Excel-Datei wird nur gelesen und nicht gespeichert.
+- Keine Weitergabe an Dritte, keine Analyse- oder Werbedienste, keine Dienste in den USA.
+- **[Betreiber]** Unterauftragnehmer (z. B. Hosting) mit Sitz und Vertrag hier eintragen.
+
+## 5. Eingabekontrolle
+
+- Änderungsprotokoll: jede Änderung an Plänen, Regeln, Mitarbeitenden, Stationen und Codes mit Benutzer, Zeit und
+  Zustand vorher/nachher. Die App kann Einträge nur anlegen, nicht ändern oder löschen (einzige Ausnahme: beim
+  Anonymisieren wird der Name der Person im Protokoll ersetzt).
+
+## 6. Verfügbarkeitskontrolle
+
+- Sicherung des ganzen Datenbestands mit `deploy/backup.sh`, verschlüsselt (AES-256) mit eigenem Passwort, nach dem
+  Schreiben geprüft; Wiederherstellung mit `deploy/restore.sh`.
+- **[Betreiber]** tägliche Sicherung per Zeitplan, Kopie an einem zweiten Ort in Deutschland, Wiederherstellung
+  regelmäßig testen (Vorschlag: monatlich), Festplattenverschlüsselung des Servers.
+
+## 7. Trennungskontrolle
+
+- Mehrere Häuser auf einem Server sind durch die Zeilensicherheit der Datenbank getrennt (siehe 3).
+- Entwicklung und Tests nur mit erfundenen Daten.
+
+## 8. Datenschutz durch Technik und Voreinstellungen (Art. 25)
+
+- Nur Daten, die die Planung braucht (siehe oben); die App rät nichts selbst: was fehlt, fragt sie bei der PDL nach.
+- Vorschläge der App (Ersatz, Planvorschläge, „kann nur“) werden immer erklärt; die PDL entscheidet.
+- Rechte der Betroffenen: **Datenauskunft** (Art. 15) und **Anonymisieren** (Art. 17) direkt in der App, siehe
+  Löschkonzept.
+
+## 9. Pflege der Software
+
+- Automatische Hinweise auf veraltete oder unsichere Bibliotheken (Dependabot), Tests bei jeder Änderung.
+- **[Betreiber]** Updates einspielen (`git pull`, Neustart, siehe Installationsanleitung), Ansprechpartner für
+  Sicherheitsmeldungen benennen.

@@ -88,6 +88,11 @@ freiwillig einrichten, dann wird er abgefragt). Handy verloren: in der Keycloak-
 Danach meldet sich die PDL unter `PUBLIC_URL` an und lädt die MediFox-Datei hoch. Für die PDL gibt es eine
 Kurzanleitung: `docs/anleitung-pdl.md`.
 
+## Datenschutz
+
+Vor dem Einsatz: `docs/datenschutz/toms.md` (technische und organisatorische Maßnahmen, Anlage zum AVV) und
+`docs/datenschutz/loeschkonzept.md`. Die mit **[Betreiber]** / **[Haus]** markierten Stellen sind auszufüllen.
+
 ## Betrieb
 
 - **Update:** `git pull` und `docker compose -f docker-compose.prod.yml up -d --build`. Neue Datenbank-Schritte

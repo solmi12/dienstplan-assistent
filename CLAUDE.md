@@ -367,6 +367,9 @@ Full spec: docs/project-plan.pdf
   Frontend (done 2026-12-11): "Anonymisieren" in the edit panel only for someone who has left (asks once more,
   "Nicht umkehrbar"); an anonymous person is read-only (note, only Datenauskunft + Abbrechen).
   Later: real deletion after the retention period.
+  Documents (2026-12-11): docs/datenschutz/toms.md (Art. 32, only what is built; [Betreiber] items to fill) and
+  docs/datenschutz/loeschkonzept.md ([Haus] periods to fill; open: deletion after retention). Privacy notice and AVV
+  are still missing: legal texts need the operator's details and legal review (user).
 
 ## Next steps, in this order
 (All M0 steps done.)
