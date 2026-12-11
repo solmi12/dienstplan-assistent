@@ -59,6 +59,10 @@ Die App erfindet keine Zahlen. Was fehlt, zeigt sie als „fehlt“ oder „nich
 
 - **Datenauskunft:** Fragt jemand nach seinen gespeicherten Daten (Art. 15 DSGVO), im Bearbeiten-Fenster der Person
   auf **Datenauskunft** klicken. Die Datei enthält alles, was die App zu dieser Person speichert.
+- **Anonymisieren:** Verlangt jemand nach dem Ausscheiden die Löschung (Art. 17 DSGVO), im Bearbeiten-Fenster
+  **Anonymisieren** klicken (nur wenn „Aktiv bis“ vorbei ist; es wird noch einmal gefragt). Name und Wünsche werden
+  gelöscht, die Person heißt dann „Anonym 1“, „Anonym 2“ … Dienste und Stunden bleiben in den alten Plänen
+  (Arbeitszeitnachweise). Das lässt sich nicht rückgängig machen.
 
 ## 4. Einen Monat planen (Seite **Dienstplan**)
 

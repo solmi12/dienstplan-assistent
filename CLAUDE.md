@@ -360,6 +360,8 @@ Full spec: docs/project-plan.pdf
   SECURITY DEFINER anonymize_employee(id, name) (own home, left, not yet anonymous) = the only write to the
   append-only audit_log: replaces the name where it is a whole JSON string, drops title in the person's rows.
   Audit ANONYMIZE {name}. EmployeeDto.anonymized; any change to an anonymous person = 409. Final, cannot be undone.
+  Frontend (done 2026-12-11): "Anonymisieren" in the edit panel only for someone who has left (asks once more,
+  "Nicht umkehrbar"); an anonymous person is read-only (note, only Datenauskunft + Abbrechen).
   Later: real deletion after the retention period.
 
 ## Next steps, in this order
