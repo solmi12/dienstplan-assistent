@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { CurrentUser } from '../auth/current-user';
@@ -19,6 +19,9 @@ describe('PlanPage', () => {
   const api = TEST_SETTINGS.apiUrl;
   const el = () => fixture.nativeElement as HTMLElement;
   const isPdl = signal(true);
+  /** A WBL to whom the PDL gave "Plan bearbeiten". */
+  const wblMayEdit = signal(false);
+  const canEditPlan = computed(() => isPdl() || wblMayEdit());
   const months = [
     {
       scheduleId: 's1',
@@ -40,6 +43,7 @@ describe('PlanPage', () => {
 
   beforeEach(() => {
     isPdl.set(true);
+    wblMayEdit.set(false);
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
@@ -47,7 +51,7 @@ describe('PlanPage', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideTestSettings(),
-        { provide: CurrentUser, useValue: { isPdl } },
+        { provide: CurrentUser, useValue: { isPdl, canEditPlan } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -1037,7 +1041,15 @@ describe('PlanPage', () => {
     http.expectNone({ method: 'POST', url: `${api}/schedules` }); // no plan needed for it
   });
 
-  it('shows the station read-only to the WBL and in a suggestion', async () => {
+  it('lets a WBL with "Plan bearbeiten" edit entries, but not ask for suggestions', async () => {
+    isPdl.set(false);
+    wblMayEdit.set(true);
+    await load();
+    expect(el().querySelector('button.station-btn')).not.toBeNull();
+    expect(button('Plan vorschlagen')).toBeUndefined();
+  });
+
+    it('shows the station read-only to the WBL and in a suggestion', async () => {
     isPdl.set(false);
     await load();
     expect(el().querySelector('button.station-btn')).toBeNull();

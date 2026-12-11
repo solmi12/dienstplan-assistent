@@ -48,7 +48,7 @@
         }
       </div>
     }
-    @if (canEdit() && current()) {
+    @if (user.isPdl() && current()) {
       <button
         type="button"
         class="btn primary generate-btn"

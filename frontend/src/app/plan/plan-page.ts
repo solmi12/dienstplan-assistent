@@ -81,9 +81,9 @@ export class PlanPage {
       ? `${this.settings.apiUrl}/schedules/${this.month()}`
       : undefined,
   );
-  /** Everyone active on at least one day of the month, only for the PDL's view of a month without a plan. */
+  /** Everyone active on at least one day of the month, only for an editor's view of a month without a plan. */
   protected readonly employees = httpResource<Employee[]>(() =>
-    this.month() && this.months.hasValue() && !this.hasPlan() && this.user.isPdl()
+    this.month() && this.months.hasValue() && !this.hasPlan() && this.user.canEditPlan()
       ? { url: `${this.settings.apiUrl}/employees`, params: { month: this.month() } }
       : undefined,
   );
@@ -141,7 +141,8 @@ export class PlanPage {
   protected readonly noPlanYet = computed(() => !this.hasPlan() && !this.localPlan());
   /** A month opened in the app for planning: only days and names, no balance, no rule check yet. */
   protected readonly planning = computed(() => this.current()?.status === 'PLANNING');
-  protected readonly canEdit = computed(() => this.user.isPdl());
+  /** Entries and opening months: PDL, or a WBL with "Plan bearbeiten". Plan suggestions stay with the PDL. */
+  protected readonly canEdit = computed(() => this.user.canEditPlan());
   /** The variants of this month's suggestion, best first (none = no suggestion, or another month's). */
   protected readonly variants = computed(() => {
     const sug = this.suggestion();

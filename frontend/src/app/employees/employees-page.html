@@ -155,6 +155,9 @@
       </li>
     }
   </ul>
+  @if (user.isPdl()) {
+    <app-logins-panel />
+  }
 }
 
 @if (editing(); as e) {

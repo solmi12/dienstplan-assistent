@@ -1,0 +1,28 @@
+.logins {
+  margin-top: var(--s-7);
+}
+.intro,
+.muted {
+  color: var(--c-text-muted);
+}
+.list {
+  list-style: none;
+  margin: var(--s-3) 0 0;
+  padding: 0;
+}
+.login-row {
+  display: grid;
+  grid-template-columns: 2fr 1.5fr 1.5fr;
+  gap: var(--s-3);
+  align-items: center;
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--c-border);
+}
+.perm {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+.server-error {
+  color: var(--c-danger);
+}

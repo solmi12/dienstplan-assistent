@@ -1,11 +1,16 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CurrentUser } from '../auth/current-user';
 import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
 import { TEST_BUILDINGS, employee } from '../testing/test-employees';
 import { EmployeesPage } from './employees-page';
+import { LoginsPanel } from '../logins/logins-panel';
+
+/** "Logins und Rechte" has its own tests (logins-panel.spec); here it only has to be there for the PDL. */
+@Component({ selector: 'app-logins-panel', template: '<p class="logins-stub">Logins</p>' })
+class LoginsPanelStub {}
 
 describe('EmployeesPage', () => {
   let fixture: ComponentFixture<EmployeesPage>;
@@ -28,7 +33,12 @@ describe('EmployeesPage', () => {
         provideTestSettings(),
         { provide: CurrentUser, useValue: { isPdl } },
       ],
-    }).compileComponents();
+    })
+      .overrideComponent(EmployeesPage, {
+        remove: { imports: [LoginsPanel] },
+        add: { imports: [LoginsPanelStub] },
+      })
+      .compileComponents();
     httpMock = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(EmployeesPage);
     fixture.detectChanges(); // starts both requests
@@ -197,6 +207,12 @@ describe('EmployeesPage', () => {
     await answer([employee({})]);
     expect(el().querySelector('.row .edit')).toBeNull();
     expect(el().textContent).not.toContain('Neue Person');
+    expect(el().querySelector('.logins-stub')).toBeNull();
+  });
+
+  it('shows the PDL the logins and their rights below the list', async () => {
+    await answer([employee({})]);
+    expect(el().querySelector('.logins-stub')).not.toBeNull();
   });
 
   it('shows the stations a person also works in', async () => {

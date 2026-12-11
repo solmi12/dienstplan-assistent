@@ -1,0 +1,43 @@
+<section class="logins" aria-labelledby="logins-title">
+  <h2 id="logins-title">Logins und Rechte</h2>
+  <p class="intro">
+    „Plan bearbeiten“ erlaubt einer Wohnbereichsleitung, Monate anzulegen und Einträge zu setzen (z.
+    B. Urlaub). Planvorschläge bleiben bei der PDL. Neue Logins legt die Administration an.
+  </p>
+  @if (logins.hasValue()) {
+    <ul class="list">
+      @for (l of logins.value(); track l.id) {
+        <li class="login-row">
+          <span class="name">
+            @if (l.displayName) {
+              {{ l.displayName }}{{ l.own ? ' (Sie)' : '' }}
+            } @else {
+              <span class="muted">noch nie angemeldet</span>
+            }
+          </span>
+          <span class="role">{{ roleLabel(l) }}</span>
+          @if (l.role === 'WBL') {
+            <label class="perm">
+              <input
+                type="checkbox"
+                [checked]="l.canEditPlan"
+                [disabled]="saving() === l.id"
+                (change)="toggle(l, $event)"
+              />
+              Plan bearbeiten
+            </label>
+          } @else if (l.role === 'PDL') {
+            <span class="perm muted">bearbeitet immer</span>
+          } @else {
+            <span class="perm muted">sieht keine Pläne</span>
+          }
+        </li>
+      }
+    </ul>
+  } @else if (logins.error()) {
+    <p class="server-error" role="alert">Die Logins konnten nicht geladen werden.</p>
+  }
+  @if (error(); as e) {
+    <p class="server-error" role="alert">{{ e }}</p>
+  }
+</section>

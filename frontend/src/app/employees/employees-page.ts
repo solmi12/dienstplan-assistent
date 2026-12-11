@@ -17,6 +17,7 @@ import {
 import { CanOnly, Preference, canOnlyLabel, preferenceLabel } from '../canonly/can-only';
 import { CanOnlyReview } from '../canonly/can-only-review';
 import { EmployeeForm } from './employee-form';
+import { LoginsPanel } from '../logins/logins-panel';
 
 /** One line of the list, with everything already turned into display text. */
 interface EmployeeView {
@@ -48,7 +49,7 @@ interface EmployeeView {
 /** The staff of the user's home (GET /api/employees). PDL and WBL see it; the PDL can also add and change people. */
 @Component({
   selector: 'app-employees-page',
-  imports: [EmployeeForm, Icon, CanOnlyReview],
+  imports: [EmployeeForm, Icon, CanOnlyReview, LoginsPanel],
   templateUrl: './employees-page.html',
   styleUrl: './employees-page.scss',
 })

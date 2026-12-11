@@ -12,6 +12,8 @@ export interface Me {
   roles: string[];
   /** The user's care home; null for users without a home (e.g. the provider's admin). */
   home?: { id: string; name: string } | null;
+  /** May open months and set plan entries: PDL always, WBL when the PDL allowed it ("Plan bearbeiten"). */
+  canEditPlan?: boolean;
 }
 
 /** The logged-in user, loaded once from GET /api/me. */
@@ -45,6 +47,11 @@ export class CurrentUser {
   });
   /** PDL may change master data such as the shift-code legend (the backend checks this again). */
   readonly isPdl = computed(() => this.me.value()?.roles.includes('PDL') ?? false);
+  /** Opening months and setting entries in the plan (the backend checks this again). */
+  readonly canEditPlan = computed(() => {
+    const me = this.me.value();
+    return me ? (me.canEditPlan ?? me.roles.includes('PDL')) : false;
+  });
   /** PDL and WBL may see the staff list (contract hours are personal data; the backend checks this again). */
   readonly canSeeEmployees = computed(() => {
     const roles = this.me.value()?.roles ?? [];
