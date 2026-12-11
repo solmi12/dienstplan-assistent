@@ -295,6 +295,9 @@ Full spec: docs/project-plan.pdf
   config.json from Caddy has none, so no chip (2026-12-10). Plan suggestion: cells of shifts with againstLikes /
   otherStation get a tooltip, the box counts them ("Wünsche: 2 Schichten gegen „lieber“ · …").
 - CI: .github/workflows/backend.yml and frontend.yml (run per changed folder). Backend CI also builds the Docker image.
+  Dependabot (.github/dependabot.yml, 2026-12-11): weekly Monday PRs for maven (backend), npm (frontend, Angular
+  grouped), Dockerfiles, docker-compose images; GitHub Actions monthly; minor/patch grouped, max 5 open per ecosystem.
+  Security alerts must be switched on in the repo settings (Settings > Code security) by the user.
 - Backend image (2026-12-10): backend/Dockerfile (multi-stage, Maven build in Docker without tests, eclipse-temurin:21-jre,
   non-root user, -XX:MaxRAMPercentage=75) + .dockerignore (never copies application-dev.yml). No profile = no dev data.
   All settings by env vars (DB_URL, DB_USER/DB_PASSWORD, DB_APP_USER/DB_APP_PASSWORD, KEYCLOAK_ISSUER_URI,
