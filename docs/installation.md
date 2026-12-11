@@ -104,15 +104,21 @@ Kurzanleitung: `docs/anleitung-pdl.md`.
 
 Die Sicherung enthält alles: Pläne, Mitarbeitende, Einstellungen und die Logins aus Keycloak.
 
+- **Verschlüsselung:** In `.env` `BACKUP_PASSWORD` setzen (lang und zufällig, z. B. `openssl rand -base64 24`).
+  Dann ist jede Sicherung verschlüsselt (`.sql.gz.enc`, AES-256). Das Passwort zusätzlich **außerhalb des Servers**
+  aufbewahren (Passwort-Safe des Hauses): ohne es lässt sich keine Sicherung zurückspielen. Ohne `BACKUP_PASSWORD`
+  wird unverschlüsselt gesichert (`.sql.gz`) und das Skript weist darauf hin.
 - **Sichern:** `deploy/backup.sh` (im Ordner der Installation). Die Datei landet in `backups/`
-  (`dienstplan-JJJJ-MM-TT_HHMM.sql.gz`, nur für den Besitzer lesbar). Sicherungen älter als 14 Tage werden dabei
+  (`dienstplan-JJJJ-MM-TT_HHMM.sql.gz.enc`, nur für den Besitzer lesbar). Jede Sicherung wird gleich nach dem
+  Schreiben einmal entschlüsselt und geprüft. Sicherungen älter als 14 Tage werden dabei
   gelöscht (`KEEP_DAYS=30 deploy/backup.sh` für 30 Tage).
 - **Täglich automatisch**, z. B. um 2 Uhr (mit `crontab -e` eintragen, Pfad anpassen):
   `0 2 * * * /opt/dienstplan-assistent/deploy/backup.sh >> /opt/dienstplan-assistent/backups/backup.log 2>&1`
-- **Außer Haus aufbewahren:** den Ordner `backups/` regelmäßig auf ein anderes Gerät kopieren (NAS, verschlüsselte
-  Festplatte). Die Dateien enthalten Personaldaten: nur verschlüsselt und nur an Orten des Hauses ablegen.
+- **Außer Haus aufbewahren:** den Ordner `backups/` regelmäßig auf ein anderes Gerät kopieren (NAS, externe
+  Festplatte). Die Dateien enthalten Personaldaten: nur verschlüsselte Sicherungen und nur an Orten des Hauses ablegen.
   Ebenso `.env` (Passwörter) sicher aufbewahren: ohne sie lässt sich die Installation nicht wieder aufbauen.
-- **Wiederherstellen:** `deploy/restore.sh backups/<Datei>.sql.gz` und `JA` eingeben. Alle jetzigen Daten werden
+- **Wiederherstellen:** `deploy/restore.sh backups/<Datei>` und `JA` eingeben. Bei einer verschlüsselten Datei wird
+  `BACKUP_PASSWORD` aus `.env` genommen, sonst danach gefragt; ein falsches Passwort ändert nichts. Alle jetzigen Daten werden
   durch die Sicherung ersetzt; Backend und Keycloak sind etwa eine Minute nicht erreichbar.
 - **Neuer Server:** Installation wie oben mit derselben `.env` aufsetzen, einmal starten, dann
   `deploy/restore.sh` mit der letzten Sicherung.

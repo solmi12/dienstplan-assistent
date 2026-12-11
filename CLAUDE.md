@@ -329,7 +329,11 @@ Full spec: docs/project-plan.pdf
   Backup (2026-12-10): deploy/backup.sh (pg_dumpall --clean --if-exists of the whole server = app + Keycloak + roles,
   gzip into backups/ (git-ignored, mode 600), KEEP_DAYS default 14, BACKUP_DIR; failed dump = no file, exit 1) and
   deploy/restore.sh <file> (asks JA or RESTORE_CONFIRM=JA; stops backend+keycloak, loads into db postgres, starts
-  them). Verified: restore over changed data and onto a fresh empty stack; old files deleted, others kept. Guide
+  them). Verified: restore over changed data and onto a fresh empty stack; old files deleted, others kept.
+  Encryption (2026-12-11): BACKUP_PASSWORD (env or .env, deploy/backup-password.sh) -> .sql.gz.enc (openssl
+  aes-256-cbc, pbkdf2 200000 iterations, password via env: never on the command line), decrypted once to check before
+  kept; without it .sql.gz + warning. restore.sh decrypts .enc (password from env/.env or asked; wrong = exit 1,
+  nothing changed). Verified on an isolated stack: encrypted backup, wrong password refused, restore, plain fallback. Guide
   section "Sicherung und Wiederherstellung" (cron example). Admin setup in the guide now via the "Häuser" page.
   Frontend image (done 2026-12-10): frontend/Dockerfile (Node 24 build, nginx:1.29-alpine on port 80, frontend/nginx.conf:
   unknown paths -> index.html, hashed js/css cached 1 year, index.html/config.json/ngsw files no-cache). Verified the
