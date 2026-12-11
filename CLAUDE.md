@@ -123,7 +123,8 @@ Full spec: docs/project-plan.pdf
     a cell with only such a mark = the first one is the day's entry (coordinator choice). Plan: Entry.mark, main entry
     listed first; PUT entries sets the main entry (a mark with the same code is dropped), clearing a day removes its
     marks (coordinator choice). Export joins "F6/PA". Rule check, planner, Ersatz finden see marks as entries (no
-    paid hours in the legend; WF next to a shift = FIXED_ENTRY violation as intended). V11 month_balance.saldo_vm: Saldo VM stored as read.
+    paid hours in the legend; WF next to a shift = FIXED_ENTRY violation as intended).
+    Frontend (2026-12-11): ScheduleEntry.mark (was the announced fromMark), shown small next to the day's code. V11 month_balance.saldo_vm: Saldo VM stored as read.
     After each import: "kann nur"/"lieber" learned for every employee from all imported months
     (importer.PreferenceLearner, pure; kinds with equal counts are taken together, a tie is never split),
     applied via employees.ShiftPreferenceService.applyLearned; response field preferenceSuggestions.
