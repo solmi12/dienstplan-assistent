@@ -24,6 +24,10 @@ RUN ./mvnw -q -B package -DskipTests && cp target/dienstplan-backend-*.jar /app.
 
 # ---- run stage ----
 FROM eclipse-temurin:21-jre
+# The base image lags behind Ubuntu's security fixes (openssl, libc, ...): install them at build time
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
 WORKDIR /app
 COPY --from=build /app.jar app.jar
