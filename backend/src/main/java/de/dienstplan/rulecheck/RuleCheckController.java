@@ -24,4 +24,11 @@ class RuleCheckController {
     RuleCheckResponse check(@Valid @RequestBody RuleCheckRequest request) {
         return service.check(request);
     }
+
+    /** Counter row of the plan: same request as the rule check, answer per day and staffing line. */
+    @PostMapping("/staffing-count")
+    @PreAuthorize("hasAnyRole('PDL', 'WBL')")
+    StaffingCountResponse staffingCount(@Valid @RequestBody RuleCheckRequest request) {
+        return service.staffingCount(request);
+    }
 }

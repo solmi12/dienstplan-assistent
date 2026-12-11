@@ -280,6 +280,10 @@ Full spec: docs/project-plan.pdf
     default). A generated place on a station line, given to someone whose home station is another one, costs the
     weight; whole-home places and people without home station never cost. generated[].otherStation. Both wishes are
     PlanGenerator.Wishes (RuleType.plannerOnly(): HARD = 400 "Diese Regel ist immer weich ...").
+  - Counter row (M5, backend 2026-12-11): POST /api/rule-check/staffing-count (PDL+WBL, same body as /api/rule-check)
+    -> {lines[] {buildingId, stationCode (null = whole home), shift, min/ideal numbers}, days[] {date, counts[i] for
+    lines[i] {fachkraft, helfer, status OK|BELOW_IDEAL|BELOW_MIN}}}; staffing lines valid on "from", whole home first.
+    Counted with rules.StaffCount + rules.StaffingLevel (pure, same formula as StaffingRule). No lines = no staffing set.
   - Frontend Dienstplan page (M5 step 1, read-only): month picker, grid with group, station, Soll/Saldo VM/Ist/
     Saldo, locked cells marked; "Regeln prüfen" marks violations (hard red, soft amber).
   - schedules (M4 step 1, read-only): GET /api/schedules (imported months, newest first) and

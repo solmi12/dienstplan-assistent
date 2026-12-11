@@ -32,6 +32,9 @@ import de.dienstplan.rules.CanOnly;
 import de.dienstplan.rules.Category;
 import de.dienstplan.rules.Employee;
 import de.dienstplan.rules.Plan;
+import de.dienstplan.rules.Requirement;
+import de.dienstplan.rules.StaffCount;
+import de.dienstplan.rules.StaffingLevel;
 import de.dienstplan.rules.QualificationGroup;
 import de.dienstplan.rules.RuleChecker;
 import de.dienstplan.rules.ShiftCode;
@@ -68,6 +71,21 @@ public class RuleCheckService {
             throw new FieldProblemException("to", "Bis (%s) liegt vor Von (%s)".formatted(german(request.to()), german(request.from())));
         }
 
+        Plan plan = plan(home, request);
+        RuleSettings valid = settings.validOn(home, request.from());
+        if (wholeMonth(request.from(), request.to()) && valid.sollDeviation() != null) {
+            valid = valid.withHoursTargets(targets(YearMonth.from(request.from()), plan.employees().stream().map(Employee::id).toList()));
+        }
+        List<Violation> violations = checker.check(plan, valid);
+        return new RuleCheckResponse(
+                (int) violations.stream().filter(v -> v.strength() == Strength.HARD).count(),
+                (int) violations.stream().filter(v -> v.strength() == Strength.SOFT).count(),
+                violations.stream().map(v -> new RuleCheckResponse.ViolationDto(v.rule(), v.strength().name(),
+                        v.date(), v.employeeId(), v.buildingId(), v.message(), v.hint())).toList());
+    }
+
+    /** The request as the rules' plan model; unknown people, codes or stations = 400 at that entry. */
+    private Plan plan(UUID home, RuleCheckRequest request) {
         List<Building> buildings = buildings(home);
         Set<UUID> buildingIds = buildings.stream().map(Building::id).collect(Collectors.toSet());
         Map<UUID, Employee> employees = employees(home);
@@ -97,16 +115,37 @@ public class RuleCheckService {
         }
 
         Plan plan = new Plan(request.from(), request.to(), buildings, List.copyOf(planned.values()), assignments);
-        RuleSettings valid = settings.validOn(home, request.from());
-        if (wholeMonth(request.from(), request.to()) && valid.sollDeviation() != null) {
-            valid = valid.withHoursTargets(targets(YearMonth.from(request.from()), planned.keySet()));
+        return plan;
+    }
+
+    /**
+     * The plan's counter row: per day and staffing line (valid on {@code from}) the Fachkräfte and Helfer planned,
+     * counted like the staffing rules (StaffCount, StaffingLevel). No lines = the PDL set no staffing yet.
+     */
+    @Transactional(readOnly = true)
+    public StaffingCountResponse staffingCount(RuleCheckRequest request) {
+        UUID home = TenantContext.currentHome()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
+        if (request.to().isBefore(request.from())) {
+            throw new FieldProblemException("to", "Bis (%s) liegt vor Von (%s)".formatted(german(request.to()), german(request.from())));
         }
-        List<Violation> violations = checker.check(plan, valid);
-        return new RuleCheckResponse(
-                (int) violations.stream().filter(v -> v.strength() == Strength.HARD).count(),
-                (int) violations.stream().filter(v -> v.strength() == Strength.SOFT).count(),
-                violations.stream().map(v -> new RuleCheckResponse.ViolationDto(v.rule(), v.strength().name(),
-                        v.date(), v.employeeId(), v.buildingId(), v.message(), v.hint())).toList());
+        Plan plan = plan(home, request);
+        RuleSettings valid = settings.validOn(home, request.from());
+        Map<UUID, String> codes = plan.buildings().stream().collect(Collectors.toMap(Building::id, Building::code));
+        List<Requirement> requirements = valid.requirements().stream()
+                .sorted(java.util.Comparator.comparing((Requirement r) -> r.buildingId() == null ? "" : codes.getOrDefault(r.buildingId(), "?"))
+                        .thenComparing(Requirement::category))
+                .toList();
+        List<StaffingCountResponse.Line> lines = requirements.stream().map(r -> new StaffingCountResponse.Line(
+                r.buildingId(), r.buildingId() == null ? null : codes.get(r.buildingId()), r.category().name(),
+                r.minFachkraft(), r.minHelfer(), r.idealFachkraft(), r.idealHelfer())).toList();
+        List<StaffingCountResponse.Day> days = plan.days().map(day -> new StaffingCountResponse.Day(day,
+                requirements.stream().map(r -> {
+                    StaffingLevel level = StaffingLevel.of(
+                            StaffCount.of(plan.assignments(), day, r.category(), r.buildingId(), valid.azubiCountsAsHelfer()), r);
+                    return new StaffingCountResponse.Count(level.fachkraft(), level.helfer(), level.status().name());
+                }).toList())).toList();
+        return new StaffingCountResponse(lines, days);
     }
 
     /**

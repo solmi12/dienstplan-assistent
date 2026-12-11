@@ -129,6 +129,35 @@ class RuleCheckApiTest {
     }
 
     @Test
+    void counterRowCountsLikeTheStaffingRules() throws Exception {
+        db.update("INSERT INTO requirement (home_id, building_id, category, min_fachkraft, min_helfer, ideal_fachkraft, ideal_helfer, valid_from) VALUES (?, ?, 'FRUEH', 1, 1, 1, 2, DATE '2000-01-01')",
+                homeA, altbau);
+        db.update("INSERT INTO requirement (home_id, building_id, category, min_fachkraft, min_helfer, valid_from) VALUES (?, NULL, 'NACHT', 1, 0, DATE '2000-01-01')",
+                homeA);
+        String body = "{\"from\":\"2026-12-17\",\"to\":\"2026-12-18\",\"assignments\":[%s]}".formatted(String.join(",",
+                entry(fachkraft, "2026-12-17", f6), entry(helfer, "2026-12-17", f6), entry(ohneGruppe, "2026-12-17", f6),
+                entry(helfer, "2026-12-18", f6)));
+        mvc.perform(as(WBL_A, "WBL", post("/api/rule-check/staffing-count").contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isOk())
+                // whole home first, then stations by code
+                .andExpect(jsonPath("$.lines[*].shift", contains("NACHT", "FRUEH")))
+                .andExpect(jsonPath("$.lines[0].stationCode").doesNotExist())
+                .andExpect(jsonPath("$.lines[1].stationCode").value("AB"))
+                .andExpect(jsonPath("$.lines[1].idealHelfer").value(2))
+                .andExpect(jsonPath("$.days", hasSize(2)))
+                // 17th: Früh 1 FK + 1 Helfer (Olga without group counts for nothing) = minimum, not "better"
+                .andExpect(jsonPath("$.days[0].counts[1].fachkraft").value(1))
+                .andExpect(jsonPath("$.days[0].counts[1].helfer").value(1))
+                .andExpect(jsonPath("$.days[0].counts[1].status").value("BELOW_IDEAL"))
+                .andExpect(jsonPath("$.days[0].counts[0].status").value("BELOW_MIN"))
+                // 18th: no Fachkraft in Früh
+                .andExpect(jsonPath("$.days[1].counts[1].status").value("BELOW_MIN"));
+        mvc.perform(as(MITARBEITER_A, "MITARBEITER", post("/api/rule-check/staffing-count").contentType(MediaType.APPLICATION_JSON)
+                        .content(body)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void pdlNumbersFromTheRuleTableAreUsed() throws Exception {
         // F6 ends 13:45, next F6 starts 06:15: 16,5 h rest. Fine with 11 h, too short with 17 h.
         db.update("INSERT INTO rule (home_id, type, params, strength, valid_from) VALUES (?, 'REST_TIME', '{\"hours\": 17}', 'HARD', DATE '2026-01-01')",
