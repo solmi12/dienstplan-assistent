@@ -68,8 +68,8 @@ export interface ScheduleEntry {
   stationCode: string | null;
   /** fixed entry (Urlaub, Schule, …): never changed by the planner */
   locked: boolean;
-  /** announced, not live yet: a mark like FW read from the rows below, shown small next to the main code */
-  fromMark?: boolean;
+  /** a mark next to the day's entry (e.g. PA read from the row below the shift), shown small next to the code */
+  mark?: boolean;
 }
 
 /** Shifts a replacement can be found for: the care shifts. Absences, Verwaltung, marks are not. */
@@ -84,8 +84,8 @@ export function isCareShift(entry: Pick<ScheduleEntry, 'category'>): boolean {
  * marks (FW, …) small below. Several entries on a day are all shown, nothing is dropped.
  */
 export function cellOf(entries: ScheduleEntry[], canPick: boolean): GridCell {
-  const main = entries.filter((e) => !e.fromMark);
-  const marks = entries.filter((e) => e.fromMark).map((e) => e.code);
+  const main = entries.filter((e) => !e.mark);
+  const marks = entries.filter((e) => e.mark).map((e) => e.code);
   const first = main[0] ?? null;
   return {
     code: main.map((e) => e.code).join(' ') || null,

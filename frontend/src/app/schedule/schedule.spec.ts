@@ -14,7 +14,7 @@ describe('schedule for the month grid', () => {
 
   it('shows a main code with small marks, and keeps several entries', () => {
     const cell = cellOf(
-      [entry({}), entry({ code: 'FW', category: 'MARKER', stationCode: null, fromMark: true })],
+      [entry({}), entry({ code: 'FW', category: 'MARKER', stationCode: null, mark: true })],
       true,
     );
     expect(cell).toEqual({ code: 'F6', marks: ['AB', 'FW'], selectable: true });

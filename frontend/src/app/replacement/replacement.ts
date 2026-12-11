@@ -87,7 +87,7 @@ export class ReplacementApi {
 export function careDays(schedule: Schedule, employeeId: string): string[] {
   const person = schedule.people.find((p) => p.employeeId === employeeId);
   const days = (person?.entries ?? [])
-    .filter((e) => !e.fromMark && isCareShift(e))
+    .filter((e) => !e.mark && isCareShift(e))
     .map((e) => e.date);
   return [...new Set(days)].sort();
 }
