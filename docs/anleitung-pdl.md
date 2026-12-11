@@ -87,5 +87,8 @@ importierte Monate zeigen die Werte aus der Datei.
 ## 6. Rollen und Anmeldung
 
 - **PDL:** alles. **WBL:** sieht Pläne, Regeln und Mitarbeitende, ändert nichts.
+- **Anmelden als PDL:** Passwort und danach ein Einmal-Code aus einer Authenticator-App auf dem Handy. Beim ersten
+  Anmelden den QR-Code mit der App scannen und den angezeigten Code eingeben. Handy verloren: die Administration
+  setzt den Code zurück.
 - Neue Kolleginnen und Kollegen legt die Administration an (Seite **Häuser**). Wer sich anmeldet und noch keinem Haus
   zugeordnet ist, sieht auf der Startseite seine Benutzer-ID und schickt sie der Administration.

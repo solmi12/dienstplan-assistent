@@ -79,6 +79,12 @@ alles, wie es ist (Benutzer und Daten liegen in Docker-Volumes).
 4. Als Admin unter `PUBLIC_URL` anmelden, Seite **Häuser**: „Haus anlegen“ mit Name und Benutzer-ID der PDL.
    Weitere Personen dort mit „Login hinzufügen“ (Benutzer-ID und Rolle). Die Rolle in Keycloak muss dieselbe sein.
 
+**Zwei-Faktor-Anmeldung:** PDL und ADMIN brauchen nach dem Passwort einen Einmal-Code aus einer
+Authenticator-App (z. B. FreeOTP, Google Authenticator, Microsoft Authenticator). Beim ersten Anmelden zeigt
+Keycloak einen QR-Code zum Einrichten. Alle anderen Rollen melden sich nur mit Passwort an (sie können einen Code
+freiwillig einrichten, dann wird er abgefragt). Handy verloren: in der Keycloak-Konsole beim Benutzer unter
+*Credentials* den Eintrag „otp“ löschen; beim nächsten Anmelden wird neu eingerichtet.
+
 Danach meldet sich die PDL unter `PUBLIC_URL` an und lädt die MediFox-Datei hoch. Für die PDL gibt es eine
 Kurzanleitung: `docs/anleitung-pdl.md`.
 
@@ -89,6 +95,10 @@ Kurzanleitung: `docs/anleitung-pdl.md`.
 - **Sicherung:** siehe unten.
 - **Protokolle:** `docker compose -f docker-compose.prod.yml logs -f backend` (oder keycloak, caddy).
 - **Volumes nie löschen** (`down -v` löscht alle Daten).
+- **Anmelde-Einstellungen nach einem Update:** Keycloak übernimmt `realm-dienstplan.json` nur beim allerersten
+  Start. Für Installationen von vor dem 11.12.2026 die Zwei-Faktor-Anmeldung einmal in der Keycloak-Konsole
+  einschalten: Realm **dienstplan** → *Authentication* → Flow *browser* duplizieren und wie in
+  `deploy/keycloak/realm-dienstplan.json` (Flow „browser-2fa“) aufbauen, dann *Bind flow* → *Browser flow*.
 
 ## Sicherung und Wiederherstellung
 
