@@ -1,0 +1,53 @@
+# Security scan of the dependencies (project plan, section 9: "OWASP dependency checks in the pipeline").
+#   backend:  Trivy scans the built Docker image (libraries inside the jar + OS packages of the base image)
+#   frontend: npm audit of the packages that end up in the app (dev tools left out)
+# Fails only on HIGH/CRITICAL problems that already have a fix, so a red run always means "update something".
+# Runs on changes to main, every Monday (new CVEs appear without code changes) and by hand.
+name: Security scan
+
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**', 'frontend/**', '.github/workflows/security.yml']
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build Docker image
+        run: docker build -t dienstplan-backend:scan backend
+
+      - name: Trivy scan
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: dienstplan-backend:scan
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+
+  frontend-packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: npm audit (runtime packages)
+        run: npm audit --omit=dev --audit-level=high

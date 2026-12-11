@@ -298,6 +298,9 @@ Full spec: docs/project-plan.pdf
   Dependabot (.github/dependabot.yml, 2026-12-11): weekly Monday PRs for maven (backend), npm (frontend, Angular
   grouped), Dockerfiles, docker-compose images; GitHub Actions monthly; minor/patch grouped, max 5 open per ecosystem.
   Security alerts must be switched on in the repo settings (Settings > Code security) by the user.
+  Security scan (.github/workflows/security.yml, 2026-12-11): Trivy on the built backend image + npm audit --omit=dev;
+  fails only on HIGH/CRITICAL with a fix; on push to main, Mondays 05:00 UTC, by hand. NOT run locally (Docker-socket
+  scan was blocked in the session): first CI run still to be checked by the user.
 - Backend image (2026-12-10): backend/Dockerfile (multi-stage, Maven build in Docker without tests, eclipse-temurin:21-jre,
   non-root user, -XX:MaxRAMPercentage=75) + .dockerignore (never copies application-dev.yml). No profile = no dev data.
   All settings by env vars (DB_URL, DB_USER/DB_PASSWORD, DB_APP_USER/DB_APP_PASSWORD, KEYCLOAK_ISSUER_URI,
