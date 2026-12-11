@@ -284,6 +284,9 @@ Full spec: docs/project-plan.pdf
     -> {lines[] {buildingId, stationCode (null = whole home), shift, min/ideal numbers}, days[] {date, counts[i] for
     lines[i] {fachkraft, helfer, status OK|BELOW_IDEAL|BELOW_MIN}}}; staffing lines valid on "from", whole home first.
     Counted with rules.StaffCount + rules.StaffingLevel (pure, same formula as StaffingRule). No lines = no staffing set.
+    Frontend (done 2026-12-11): footer rows under the plan grid ("Früh AB" / "Nacht alle", "1+2" per day, red = below
+    min, amber = below "better", title = numbers), for what the grid shows (plan + shown suggestion), station filter
+    keeps that station + whole-home lines; plan/staffing-count.ts, plan/month-grid-counter.scss.
   - Frontend Dienstplan page (M5 step 1, read-only): month picker, grid with group, station, Soll/Saldo VM/Ist/
     Saldo, locked cells marked; "Regeln prüfen" marks violations (hard red, soft amber).
   - schedules (M4 step 1, read-only): GET /api/schedules (imported months, newest first) and

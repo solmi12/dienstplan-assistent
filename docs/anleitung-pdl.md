@@ -79,6 +79,11 @@ Die App erfindet keine Zahlen. Was fehlt, zeigt sie als „fehlt“ oder „nich
 6. **Excel** / **PDF** lädt den Plan (oder einen Vorschlag) herunter, zum Aushängen oder Weitergeben. Die Datei wird
    nicht in der App gespeichert.
 
+**Zählzeilen** unter den Personen: je Schicht und Station (wie unter **Besetzung** festgelegt) und Tag
+„Fachkräfte + Helfer“, z. B. „1+2“. Rot = unter dem Minimum, gelb = Minimum erreicht, „besser“ nicht. Beim
+Darüberfahren stehen die festgelegten Zahlen. Gezählt wird wie bei der Regelprüfung; ein angezeigter Vorschlag
+zählt mit. Ohne festgelegte Besetzung gibt es keine Zählzeilen.
+
 Soll / Saldo VM / Ist / Saldo stehen rechts. Kursive Werte hat die App berechnet (Soll-Formel, Saldo des Vormonats);
 importierte Monate zeigen die Werte aus der Datei.
 
