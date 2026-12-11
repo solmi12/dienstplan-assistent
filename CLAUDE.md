@@ -347,6 +347,12 @@ Full spec: docs/project-plan.pdf
   home "Login hinzufügen" (ID + role PDL/WBL/MITARBEITER); 400 fields at the inputs, 409/404 text under the form. Start
   page of a login without a home (not ADMIN): "Noch keinem Haus zugeordnet" + "Ihre Benutzer-ID" with copy button.
 
+- privacy (GDPR, 2026-12-11): GET /api/employees/{id}/data-export (PDL only; other home = 404) -> JSON download
+  "Datenauskunft-<date>.json" (no-store, never stored, audit EXPORT employee): person (incl. home station), other
+  stations, contracts, "kann nur"/"lieber", personal template rules, every plan entry (plan and suggestions,
+  "Vorschlag N"), monthly balances, linked logins, change log rows with entity_id = person or before/after.employeeId.
+  Plain SQL across tables in module privacy. Delete/anonymize (Art. 17) = next step.
+
 ## Next steps, in this order
 (All M0 steps done.)
 1. Generate the Spring Boot project directly into backend/ (Maven, Java 21,
