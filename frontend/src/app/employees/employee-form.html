@@ -218,6 +218,17 @@
           </button>
         }
       }
+      @if (employee()) {
+        <button
+          type="button"
+          class="btn ghost"
+          [disabled]="exporting()"
+          (click)="downloadData()"
+          title="Alle gespeicherten Daten dieser Person als Datei (Auskunft nach Art. 15 DSGVO)"
+        >
+          {{ exporting() ? 'Lädt …' : 'Datenauskunft' }}
+        </button>
+      }
       <button type="button" class="btn ghost" (click)="close()">Abbrechen</button>
     </footer>
   </form>

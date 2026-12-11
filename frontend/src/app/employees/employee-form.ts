@@ -28,7 +28,8 @@ import {
   contractHours,
   formatDate,
 } from './employee';
-import { EmployeeApi, fieldErrors } from './employee-api';
+import { EmployeeApi, dataExportFileName, fieldErrors } from './employee-api';
+import { downloadErrorMessage, saveFile } from '../plan/download';
 import {
   EmployeeFormValue,
   FormErrors,
@@ -207,6 +208,24 @@ export class EmployeeForm implements OnInit {
    * "Deaktivieren" = "Aktiv bis" today, asks once more ("Wirklich deaktivieren?").
    * "Wieder aktivieren" (someone who has left) clears "Aktiv bis", right away.
    */
+  /** True while the Datenauskunft is being downloaded. */
+  protected readonly exporting = signal(false);
+
+  /** Datenauskunft (GDPR Art. 15): downloads everything stored about this person; the form stays open. */
+  protected async downloadData(): Promise<void> {
+    const e = this.employee();
+    if (!e || this.exporting()) return;
+    this.exporting.set(true);
+    this.serverError.set('');
+    try {
+      saveFile(await this.api.dataExport(e.id), dataExportFileName(e.name, todayIso()));
+    } catch (error) {
+      this.serverError.set(await downloadErrorMessage(error));
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+
   protected async toggleActive(): Promise<void> {
     const e = this.employee();
     if (!e) return;

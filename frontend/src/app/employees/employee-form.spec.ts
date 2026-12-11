@@ -291,6 +291,49 @@ describe('EmployeeForm', () => {
     });
   });
 
+  describe('Datenauskunft', () => {
+    let files: string[];
+    beforeEach(() => {
+      files = [];
+      URL.createObjectURL = vi.fn(() => 'blob:test');
+      URL.revokeObjectURL = vi.fn();
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        files.push(this.download);
+      });
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('is not offered for a new person', async () => {
+      await open(null);
+      expect(el().textContent).not.toContain('Datenauskunft');
+    });
+
+    it("downloads the person's data as a file named after the person and the day", async () => {
+      await open(employee({ id: 'e1', name: 'Müller-Lüdenscheidt, Anna' }));
+      click('Datenauskunft');
+      await settle();
+      const req = httpMock.expectOne({ method: 'GET', url: `${url}/e1/data-export` });
+      expect(req.request.responseType).toBe('blob');
+      req.flush(new Blob(['{}']));
+      await settle();
+      expect(files).toEqual([`Datenauskunft-Müller-Lüdenscheidt-Anna-${todayIso()}.json`]);
+      expect(saved).toEqual([]);
+    });
+
+    it('shows the German text of a refusal', async () => {
+      await open(employee({ id: 'e1', name: 'Muster, Anna' }));
+      click('Datenauskunft');
+      await settle();
+      httpMock
+        .expectOne(`${url}/e1/data-export`)
+        .flush(new Blob([JSON.stringify({ detail: 'Mitarbeiter/in nicht gefunden' })]), { status: 404, statusText: 'Not Found' });
+      await settle();
+      await settle();
+      fixture.detectChanges();
+      expect(el().querySelector('.server-error')?.textContent).toContain('Mitarbeiter/in nicht gefunden');
+    });
+  });
+
   describe('Aktiv ab / bis', () => {
     const leaving = () => employee({ id: 'e1', name: 'Muster, Anna', activeFrom: '2024-01-01' });
 
@@ -362,7 +405,7 @@ describe('EmployeeForm', () => {
       await open(employee({ id: 'e3', active: false, activeFrom: '2099-02-01' }));
       expect(el().textContent).toContain('ab 01.02.2099');
       const labels = [...el().querySelectorAll('footer button')].map((b) => b.textContent?.trim());
-      expect(labels).toEqual(['Speichern', 'Abbrechen']);
+      expect(labels).toEqual(['Speichern', 'Datenauskunft', 'Abbrechen']);
     });
   });
 });

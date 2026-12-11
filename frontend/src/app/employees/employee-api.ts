@@ -68,10 +68,21 @@ export class EmployeeApi {
     return firstValueFrom(this.http.post<Employee>(`${this.url}/${id}/deactivate`, null));
   }
 
+  /** Datenauskunft (GDPR Art. 15): everything the app stores about the person, as a JSON file. */
+  dataExport(id: string): Promise<Blob> {
+    return firstValueFrom(this.http.get(`${this.url}/${id}/data-export`, { responseType: 'blob' }));
+  }
+
   /** Clears "Aktiv bis". */
   activate(id: string): Promise<Employee> {
     return firstValueFrom(this.http.post<Employee>(`${this.url}/${id}/activate`, null));
   }
+}
+
+/** "Datenauskunft-Anders-Anna-2026-12-11.json": the person's name, so several files can be told apart. */
+export function dataExportFileName(name: string, today: string): string {
+  const safe = name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+  return `Datenauskunft-${safe ? safe + '-' : ''}${today}.json`;
 }
 
 /** One message per field from a 400 answer: [{ field: "contract.hours", message: "..." }]. */
