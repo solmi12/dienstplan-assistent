@@ -17,7 +17,9 @@ WORKDIR /src
 # Maven wrapper and pom first: dependencies are cached as a layer until pom.xml changes
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
-RUN ./mvnw -q -B dependency:go-offline
+# Retried: a short network hiccup on the build machine (seen in CI: Maven download failed after 0.2 s) must not fail
+# the whole build
+RUN for try in 1 2 3; do ./mvnw -q -B dependency:go-offline && exit 0; echo "Download failed, retry in 10 s"; sleep 10; done; exit 1
 COPY src/ src/
 # Tests run in CI (they need Docker for Testcontainers), not in the image build
 RUN ./mvnw -q -B package -DskipTests && cp target/dienstplan-backend-*.jar /app.jar
