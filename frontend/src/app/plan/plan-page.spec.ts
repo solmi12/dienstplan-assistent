@@ -1017,6 +1017,29 @@ describe('PlanPage', () => {
       );
     });
 
+    it('exports only the station picked in the filter, named on the button and in the file', async () => {
+      await load();
+      [...el().querySelectorAll<HTMLButtonElement>('.chips button')]
+        .find((b) => b.textContent?.trim() === 'NB')!
+        .click();
+      fixture.detectChanges();
+      expect(button('Excel')).toBeUndefined();
+      button('PDF NB')!.click();
+      const req = http.expectOne((r) => r.url === exportUrl);
+      expect(req.request.params.get('station')).toBe('b2');
+      req.flush(new Blob(['x']));
+      await settle();
+      expect(saved.map((f) => f.name)).toEqual(['Dienstplan-2026-12-NB.pdf']);
+
+      button('Alle')!.click();
+      fixture.detectChanges();
+      button('Excel')!.click();
+      const all = http.expectOne((r) => r.url === exportUrl);
+      expect(all.request.params.has('station')).toBe(false);
+      all.flush(new Blob(['x']));
+      await settle();
+    });
+
     it('offers no download for a month without a plan', async () => {
       await load();
       pickMonth('2028-02');

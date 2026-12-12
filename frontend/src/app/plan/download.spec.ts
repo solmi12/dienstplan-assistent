@@ -5,6 +5,8 @@ describe('download', () => {
   it('names the file like the backend', () => {
     expect(exportFileName('2027-03', 'xlsx')).toBe('Dienstplan-2027-03.xlsx');
     expect(exportFileName('2027-03', 'pdf', 2)).toBe('Dienstplan-2027-03-Vorschlag-2.pdf');
+    expect(exportFileName('2027-03', 'pdf', 2, 'AB')).toBe('Dienstplan-2027-03-AB-Vorschlag-2.pdf');
+    expect(exportFileName('2027-03', 'xlsx', undefined, 'W 1')).toBe('Dienstplan-2027-03-W_1.xlsx');
   });
 
   it('reads the German detail from a failed file answer', async () => {

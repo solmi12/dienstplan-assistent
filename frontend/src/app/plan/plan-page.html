@@ -80,7 +80,7 @@
           [disabled]="!!downloading()"
           (click)="download('xlsx')"
         >
-          {{ downloading() === 'xlsx' ? 'Lädt …' : 'Excel' }}
+          {{ downloading() === 'xlsx' ? 'Lädt …' : 'Excel' + exportSuffix() }}
         </button>
         <button
           type="button"
@@ -88,7 +88,7 @@
           [disabled]="!!downloading()"
           (click)="download('pdf')"
         >
-          {{ downloading() === 'pdf' ? 'Lädt …' : 'PDF' }}
+          {{ downloading() === 'pdf' ? 'Lädt …' : 'PDF' + exportSuffix() }}
         </button>
       </div>
     }
@@ -119,7 +119,7 @@
             [disabled]="!!downloading()"
             (click)="download('xlsx', sug.variant)"
           >
-            {{ downloading() === 'xlsx' ? 'Lädt …' : 'Excel' }}
+            {{ downloading() === 'xlsx' ? 'Lädt …' : 'Excel' + exportSuffix() }}
           </button>
           <button
             type="button"
@@ -127,7 +127,7 @@
             [disabled]="!!downloading()"
             (click)="download('pdf', sug.variant)"
           >
-            {{ downloading() === 'pdf' ? 'Lädt …' : 'PDF' }}
+            {{ downloading() === 'pdf' ? 'Lädt …' : 'PDF' + exportSuffix() }}
           </button>
           <button
             type="button"

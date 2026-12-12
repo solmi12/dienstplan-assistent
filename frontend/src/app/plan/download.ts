@@ -5,10 +5,16 @@ export type ExportFormat = 'xlsx' | 'pdf';
 
 /**
  * Same name the backend sends (GET /api/schedules/{month}/export): "Dienstplan-2027-03.xlsx",
- * "Dienstplan-2027-03-Vorschlag-2.pdf". Built here because the header is not readable from another origin.
+ * "Dienstplan-2027-03-AB-Vorschlag-2.pdf". Built here because the header is not readable from another origin.
  */
-export function exportFileName(month: string, format: ExportFormat, variant?: number): string {
-  return `Dienstplan-${month}${variant ? `-Vorschlag-${variant}` : ''}.${format}`;
+export function exportFileName(
+  month: string,
+  format: ExportFormat,
+  variant?: number,
+  stationCode?: string | null,
+): string {
+  const station = stationCode ? `-${stationCode.replace(/[^A-Za-z0-9ÄÖÜäöüß]/g, '_')}` : '';
+  return `Dienstplan-${month}${station}${variant ? `-Vorschlag-${variant}` : ''}.${format}`;
 }
 
 /** Hands a downloaded file to the browser ("Speichern unter" / Downloads folder). */

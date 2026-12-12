@@ -479,7 +479,22 @@ export class PlanPage {
 
   // --- download (M7)
 
-  /** Downloads the plan (no variant) or a suggestion's variant as Excel or PDF. */
+  /** The station picked in the filter, as a station of the home (null = the whole home is exported). */
+  protected readonly exportStation = computed(() => {
+    const code = this.station();
+    if (!code || !this.buildings.hasValue()) return null;
+    return this.buildings.value().find((b) => b.code.toLowerCase() === code.toLowerCase()) ?? null;
+  });
+  /** " AB" on the download buttons while a station is picked. */
+  protected readonly exportSuffix = computed(() => {
+    const s = this.exportStation();
+    return s ? ` ${s.code}` : '';
+  });
+
+  /**
+   * Downloads the plan (no variant) or a suggestion's variant as Excel or PDF; with a station picked in the
+   * filter only that station's people, as on screen.
+   */
   protected async download(format: ExportFormat, variant?: number): Promise<void> {
     const month = this.month();
     if (!month || this.downloading()) return;
@@ -488,13 +503,15 @@ export class PlanPage {
     try {
       const params: Record<string, string> = { format };
       if (variant) params['variant'] = String(variant);
+      const station = this.exportStation();
+      if (station) params['station'] = station.id;
       const blob = await firstValueFrom(
         this.http.get(`${this.settings.apiUrl}/schedules/${month}/export`, {
           params,
           responseType: 'blob',
         }),
       );
-      saveFile(blob, exportFileName(month, format, variant));
+      saveFile(blob, exportFileName(month, format, variant, station?.code));
     } catch (error) {
       this.downloadError.set(await downloadErrorMessage(error));
     } finally {
