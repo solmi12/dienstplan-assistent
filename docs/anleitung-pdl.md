@@ -75,7 +75,7 @@ Die App erfindet keine Zahlen. Was fehlt, zeigt sie als „fehlt“ oder „nich
    übernehmen konnte. Beim Darüberfahren zeigt eine Zelle z. B. „nicht bei „lieber“ der Person“.
 4. **Übernehmen** trägt den gezeigten Vorschlag in den Plan ein; Ihre Einträge bleiben unverändert. **Verwerfen** lässt
    den Plan wie er war. Hat sich der Plan inzwischen geändert, bitte neu vorschlagen.
-5. **Regeln prüfen** zeigt alle Verstöße des Plans mit Erklärung.
+5. **Regeln prüfen** zeigt alle Verstöße des Plans mit Erklärung. Solange die Prüfung angezeigt wird, läuft sie nach jeder Änderung (Code eintragen, Tag leeren, Stammstation) sofort neu.
 6. **Excel** / **PDF** lädt den Plan (oder einen Vorschlag) herunter, zum Aushängen oder Weitergeben. Die Datei wird
    nicht in der App gespeichert.
 
