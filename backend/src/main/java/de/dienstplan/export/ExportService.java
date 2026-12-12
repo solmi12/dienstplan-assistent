@@ -3,6 +3,7 @@ package de.dienstplan.export;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ import de.dienstplan.audit.AuditLog;
 import de.dienstplan.schedules.ScheduleDtos.MonthPlan;
 import de.dienstplan.schedules.ScheduleService;
 import de.dienstplan.tenant.TenantContext;
+import de.dienstplan.web.FieldProblemException;
 
 /** Builds the file of a month's plan or suggestion in memory; nothing is stored except the audit entry. */
 @Service
@@ -48,17 +50,42 @@ class ExportService {
         this.audit = audit;
     }
 
-    /** @param variant null = the month's plan, 1-3 = that suggestion (404 if missing, as the plan) */
+    /**
+     * @param variant null = the month's plan, 1-3 = that suggestion (404 if missing, as the plan)
+     * @param station null = all people; else a station of the home (also an inactive one; unknown = 400 field station)
+     */
     @Transactional
-    public ExportFile export(YearMonth month, Integer variant, Format format) {
+    public ExportFile export(YearMonth month, Integer variant, UUID station, Format format) {
+        PlanSheet.Station picked = station == null ? null : station(station);
         MonthPlan plan = variant == null ? schedules.month(month) : schedules.suggestion(month, variant);
-        PlanSheet sheet = PlanSheet.of(plan, variant, homeName(), LocalDateTime.now(ZONE));
+        PlanSheet sheet = PlanSheet.of(plan, variant, picked, homeName(), LocalDateTime.now(ZONE));
         byte[] bytes = format == Format.PDF ? PdfWriter.write(sheet) : ExcelWriter.write(sheet);
-        audit.record("EXPORT", "schedule", plan.scheduleId(), null, variant == null
-                ? Map.of("month", month.toString(), "format", format.extension)
-                : Map.of("month", month.toString(), "format", format.extension, "variant", variant));
-        String name = "Dienstplan-" + month + (variant == null ? "" : "-Vorschlag-" + variant) + "." + format.extension;
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("month", month.toString());
+        after.put("format", format.extension);
+        if (variant != null) {
+            after.put("variant", variant);
+        }
+        if (picked != null) {
+            after.put("station", picked.code());
+        }
+        audit.record("EXPORT", "schedule", plan.scheduleId(), null, after);
+        String name = "Dienstplan-" + month + (picked == null ? "" : "-" + fileSafe(picked.code()))
+                + (variant == null ? "" : "-Vorschlag-" + variant) + "." + format.extension;
         return new ExportFile(name, format.mediaType, bytes);
+    }
+
+    /** Row-level security: a station of another home is not found. */
+    private PlanSheet.Station station(UUID id) {
+        return jdbc.query("SELECT code, name FROM building WHERE id = ?",
+                        (rs, n) -> new PlanSheet.Station(rs.getString("code"), rs.getString("name")), id)
+                .stream().findFirst()
+                .orElseThrow(() -> new FieldProblemException("station", "Diese Station gibt es nicht"));
+    }
+
+    /** Station codes are short letters as in plan cells; anything else becomes "_" in the file name. */
+    static String fileSafe(String code) {
+        return code.replaceAll("[^A-Za-z0-9ÄÖÜäöüß]", "_");
     }
 
     private String homeName() {

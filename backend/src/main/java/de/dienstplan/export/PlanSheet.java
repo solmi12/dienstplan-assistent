@@ -49,13 +49,24 @@ record PlanSheet(String title, String subtitle, List<LocalDate> days, List<Row> 
     record LegendLine(String code, String label, String times, String hours) {
     }
 
+    /** A station the export is limited to: code as in plan cells ("AB") and name ("Altbau"). */
+    record Station(String code, String name) {
+    }
+
+    static PlanSheet of(MonthPlan plan, Integer variant, String homeName, LocalDateTime made) {
+        return of(plan, variant, null, homeName, made);
+    }
+
     /**
      * @param variant null = the month's plan; 1-3 = that suggestion: Ist = hours of its entries and Saldo = Saldo VM
      *                + Ist - Soll (the stored values belong to the plan, not to the suggestion)
+     * @param station null = everybody; else only the people of that station: home station there, or at least one entry
+     *                on it in the month (their whole row is shown, also days on other stations)
      */
-    static PlanSheet of(MonthPlan plan, Integer variant, String homeName, LocalDateTime made) {
+    static PlanSheet of(MonthPlan plan, Integer variant, Station station, String homeName, LocalDateTime made) {
         YearMonth month = YearMonth.parse(plan.month());
         String title = "Dienstplan " + MONTHS[month.getMonthValue() - 1] + " " + month.getYear()
+                + (station == null ? "" : " – Station " + station.name() + " (" + station.code() + ")")
                 + (variant == null ? "" : " – Vorschlag " + variant);
         String subtitle = (homeName == null ? "" : homeName + " · ") + "erstellt am " + MADE.format(made);
 
@@ -63,6 +74,9 @@ record PlanSheet(String title, String subtitle, List<LocalDate> days, List<Row> 
                 .thenComparing(Comparator.naturalOrder()));
         List<Row> rows = new ArrayList<>();
         for (PersonPlan p : plan.people()) {
+            if (station != null && !belongsTo(p, station.code())) {
+                continue;
+            }
             Map<LocalDate, List<String>> byDay = new LinkedHashMap<>();
             BigDecimal hours = BigDecimal.ZERO;
             for (Entry e : p.entries()) {
@@ -88,6 +102,11 @@ record PlanSheet(String title, String subtitle, List<LocalDate> days, List<Row> 
                     soll, saldoVm, ist, saldo));
         }
         return new PlanSheet(title, subtitle, plan.days(), rows, List.copyOf(legend.values()));
+    }
+
+    private static boolean belongsTo(PersonPlan p, String code) {
+        return code.equalsIgnoreCase(p.homeStationCode())
+                || p.entries().stream().anyMatch(e -> code.equalsIgnoreCase(e.stationCode()));
     }
 
     static String weekday(LocalDate day) {

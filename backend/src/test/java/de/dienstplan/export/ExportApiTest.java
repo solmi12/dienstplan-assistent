@@ -134,6 +134,39 @@ class ExportApiTest {
     }
 
     @Test
+    void onlyThePeopleOfOneStation() throws Exception {
+        UUID neubau = db.queryForObject("INSERT INTO building (home_id, code, name) VALUES (?, 'NB', 'Neubau') RETURNING id",
+                UUID.class, homeA);
+        byte[] file = export(PDL_A, "PDL", "/api/schedules/2027-03/export?format=xlsx&station=" + altbau)
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"Dienstplan-2027-03-AB.xlsx\""))
+                .andReturn().getResponse().getContentAsByteArray();
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(file))) {
+            Sheet s = wb.getSheet(ExcelWriter.SHEET);
+            assertThat(s.getRow(0).getCell(0).getStringCellValue()).isEqualTo("Dienstplan März 2027 – Station Altbau (AB)");
+            assertThat(s.getRow(ExcelWriter.FIRST_PERSON).getCell(0).getStringCellValue()).isEqualTo("Test, Anna");
+        }
+        // Anna (home station AB, entry on AB) is not on the Neubau sheet
+        file = export(PDL_A, "PDL", "/api/schedules/2027-03/export?format=pdf&station=" + neubau)
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"Dienstplan-2027-03-NB.pdf\""))
+                .andReturn().getResponse().getContentAsByteArray();
+        try (PdfReader reader = new PdfReader(file)) {
+            String text = new PdfTextExtractor(reader).getTextFromPage(1);
+            assertThat(text).contains("Station Neubau (NB)").doesNotContain("Test, Anna");
+        }
+        assertThat(db.queryForObject(
+                "SELECT count(*) FROM audit_log WHERE home_id = ? AND action = 'EXPORT' AND after ->> 'station' = 'AB'",
+                Integer.class, homeA)).isEqualTo(1);
+
+        export(PDL_A, "PDL", "/api/schedules/2027-03/export?station=xyz").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("station"));
+        export(PDL_A, "PDL", "/api/schedules/2027-03/export?station=" + UUID.randomUUID()).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("station"))
+                .andExpect(jsonPath("$.detail").value("Diese Station gibt es nicht"));
+    }
+
+    @Test
     void wrongInputAndOtherRoles() throws Exception {
         export(PDL_A, "PDL", "/api/schedules/2027-03/export?format=doc").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("format"));

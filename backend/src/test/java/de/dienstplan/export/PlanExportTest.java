@@ -73,6 +73,30 @@ class PlanExportTest {
     }
 
     @Test
+    void aStationSheetHasOnlyThePeopleOfThatStation() {
+        MonthPlan all = plan();
+        LocalDate day = all.days().get(3);
+        Entry nb = new Entry(UUID.randomUUID(), day, UUID.randomUUID(), "S8", "Spätdienst", "SPAET", "13:00", "21:00",
+                null, null, "7.50", "NB", false, false);
+        // Clara: home station NB, works only on NB
+        PersonPlan clara = new PersonPlan(UUID.randomUUID(), "Test, Clara", "HELFER", "NB", true, LocalDate.of(2020, 1, 1),
+                null, null, List.of(nb));
+        MonthPlan plan = new MonthPlan(all.scheduleId(), all.month(), all.status(), all.days(),
+                List.of(all.people().get(0), all.people().get(1), clara));
+
+        PlanSheet ab = PlanSheet.of(plan, null, new PlanSheet.Station("AB", "Altbau"), "Haus Test", MADE);
+        assertThat(ab.title()).isEqualTo("Dienstplan Februar 2027 – Station Altbau (AB)");
+        // Anna: home station AB; Bruno: no home station but an entry on AB
+        assertThat(ab.rows()).extracting(PlanSheet.Row::name).containsExactly("Test, Anna", "Test, Bruno");
+        assertThat(ab.legend()).extracting(PlanSheet.LegendLine::code).containsExactly("F6", "UR");
+
+        PlanSheet nbSheet = PlanSheet.of(plan, 1, new PlanSheet.Station("nb", "Neubau"), null, MADE);
+        assertThat(nbSheet.title()).isEqualTo("Dienstplan Februar 2027 – Station Neubau (nb) – Vorschlag 1");
+        assertThat(nbSheet.rows()).extracting(PlanSheet.Row::name).containsExactly("Test, Clara");
+        assertThat(nbSheet.legend()).extracting(PlanSheet.LegendLine::code).containsExactly("S8");
+    }
+
+    @Test
     void aSuggestionShowsItsOwnIstAndSaldo() {
         PlanSheet sheet = PlanSheet.of(plan(), 2, null, MADE);
 
