@@ -334,6 +334,55 @@ describe('PlanPage', () => {
     expect(el().querySelector('.toast')?.textContent).toContain('Muster, Anna: 3 Tage gespeichert');
   });
 
+  it('runs a shown rule check again after an entry is saved (live check), not when none is shown', async () => {
+    await load();
+    checkButton().click();
+    http
+      .expectOne(`${api}/rule-check`)
+      .flush({ hardCount: 1, softCount: 0, violations: [violation({})] });
+    await settle();
+    await selectDays();
+    chooseCode('c-ur');
+    button('Eintragen')!.click();
+    http.expectOne({ method: 'PUT', url: `${api}/schedules/2026-12/entries` }).flush(
+      schedulePerson({
+        entries: [
+          entry({
+            date: '2026-12-03',
+            shiftCodeId: 'c-ur',
+            code: 'UR',
+            category: 'ABWESEND',
+            stationCode: null,
+          }),
+        ],
+      }),
+    );
+    await settle();
+    const again = http.expectOne({ method: 'POST', url: `${api}/rule-check` });
+    expect(again.request.body.assignments).toContainEqual({
+      employeeId: 'e1',
+      date: '2026-12-03',
+      shiftCodeId: 'c-ur',
+      buildingId: null,
+    }); // the saved row is checked
+    again.flush({ hardCount: 0, softCount: 0, violations: [] });
+    await settle();
+    expect(el().querySelector('.summary')?.textContent).toContain('Keine Verstöße');
+  });
+
+  it('does not start a check by itself when none was shown', async () => {
+    await load();
+    await selectDays();
+    chooseCode('c-ur');
+    button('Eintragen')!.click();
+    http
+      .expectOne({ method: 'PUT', url: `${api}/schedules/2026-12/entries` })
+      .flush(schedulePerson({ entries: [] }));
+    await settle();
+    http.expectNone(`${api}/rule-check`);
+    expect(el().querySelector('.summary')).toBeNull();
+  });
+
   it('offers a station for a care shift and sends it; "Stammstation" sends none', async () => {
     await load();
     await selectDays();

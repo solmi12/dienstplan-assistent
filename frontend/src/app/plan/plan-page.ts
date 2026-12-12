@@ -333,7 +333,7 @@ export class PlanPage {
     this.dayErrors.set(errors);
   }
 
-  /** The saved person row replaces the old one; an old rule-check result no longer fits. */
+  /** The saved person row replaces the old one; a shown rule check runs again at once (live check). */
   protected onSaved(person: SchedulePerson): void {
     const s = this.current();
     if (s && this.schedule.hasValue()) this.schedule.set(replacePerson(s, person));
@@ -344,7 +344,7 @@ export class PlanPage {
     }
     const n = this.selection()?.dates.length ?? 0;
     this.clearSelection();
-    if (this.check()) this.resetCheck();
+    this.recheck();
     this.showNotice(`${person.name}: ${n} ${n === 1 ? 'Tag' : 'Tage'} gespeichert`);
   }
 
@@ -372,7 +372,7 @@ export class PlanPage {
       } else if (this.employees.hasValue()) {
         this.employees.set(this.employees.value().map((e) => (e.id === saved.id ? saved : e)));
       }
-      if (this.check()) this.resetCheck(); // "Nicht erlaubte Station" may have changed
+      this.recheck(); // "Nicht erlaubte Station" may have changed
       this.showNotice(`${person.name}: ${code ? `Stammstation ${code}` : 'keine Stammstation'}`);
     } catch (error) {
       this.stationError.set(
@@ -528,6 +528,11 @@ export class PlanPage {
     } finally {
       this.checking.set(false);
     }
+  }
+
+  /** Live check: when a check result is shown, the change makes it run again on the new plan. */
+  private recheck(): void {
+    if (this.check() || this.checkError()) void this.runCheck();
   }
 
   private resetCheck(): void {
