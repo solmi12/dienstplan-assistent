@@ -244,6 +244,11 @@ Full spec: docs/project-plan.pdf
     "Excel" / "PDF" buttons for the plan (month with a plan on the server) and for the variant shown; file name built
     in the frontend like the backend's (Content-Disposition is not exposed by CORS); error detail read from the Blob.
     Verified live: 3 variants, xlsx/pdf for plan and variants, accept ?variant=2.
+    Per station (2026-12-12, project plan "separately for Altbau and Neubau", COORDINATOR CHOICE, user may change):
+    optional ?station=<buildingId> (also inactive; unknown/other home = 400 field station "Diese Station gibt es nicht"):
+    only people with that home station or at least one entry on it (whole row shown, same as the plan page filter),
+    title "… – Station Altbau (AB)", file "Dienstplan-2027-03-AB[-Vorschlag-N]", audit after.station. Frontend: the
+    station chip picked on the plan page is exported, buttons read "Excel AB" / "PDF AB".
   - planner "better" staffing (done 2026-12-09): with IDEAL_STAFF on, extra "better" places on top of the minimum
     (gap counted as if the minimum places were filled; no code known = no place); an empty one costs the IDEAL_STAFF
     weight (null = 1) on the soft level, hard if the PDL made the rule hard; never listed in openSlots; the final rule
@@ -289,6 +294,8 @@ Full spec: docs/project-plan.pdf
     keeps that station + whole-home lines; plan/staffing-count.ts, plan/month-grid-counter.scss.
   - Frontend Dienstplan page (M5 step 1, read-only): month picker, grid with group, station, Soll/Saldo VM/Ist/
     Saldo, locked cells marked; "Regeln prüfen" marks violations (hard red, soft amber).
+    Live check (2026-12-12, project plan M5 "quick change with live checks"): while a check result (or check error) is
+    shown, saving entries or a home station runs the check again at once; no check shown = none started.
   - schedules (M4 step 1, read-only): GET /api/schedules (imported months, newest first) and
     GET /api/schedules/{month} (people with entries and balance; days; PDL+WBL). WBL sees the whole home
     (no WBL->station link yet; on the user's list).

@@ -77,7 +77,9 @@ Die App erfindet keine Zahlen. Was fehlt, zeigt sie als „fehlt“ oder „nich
    den Plan wie er war. Hat sich der Plan inzwischen geändert, bitte neu vorschlagen.
 5. **Regeln prüfen** zeigt alle Verstöße des Plans mit Erklärung. Solange die Prüfung angezeigt wird, läuft sie nach jeder Änderung (Code eintragen, Tag leeren, Stammstation) sofort neu.
 6. **Excel** / **PDF** lädt den Plan (oder einen Vorschlag) herunter, zum Aushängen oder Weitergeben. Die Datei wird
-   nicht in der App gespeichert.
+   nicht in der App gespeichert. Ist oben eine Station gewählt (z. B. **AB**), enthält die Datei nur die Personen dieser
+   Station (Stammstation oder mindestens ein Dienst dort), wie auf dem Bildschirm; die Knöpfe heißen dann **Excel AB** /
+   **PDF AB**.
 
 **Zählzeilen** unter den Personen: je Schicht und Station (wie unter **Besetzung** festgelegt) und Tag
 „Fachkräfte + Helfer“, z. B. „1+2“. Rot = unter dem Minimum, gelb = Minimum erreicht, „besser“ nicht. Beim
