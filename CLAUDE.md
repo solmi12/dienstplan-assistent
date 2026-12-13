@@ -43,7 +43,8 @@ Full spec: docs/project-plan.pdf
 
 ## Current step
 - Done: M0-M6, M7 export + TOMs + deletion concept (privacy notice and AVV missing). Next milestone: M8 pilot.
-- In progress (2026-12-13): plan suggestions as a background job with progress (backend + frontend done, frontend not committed yet).
+- Done 2026-12-13: plan suggestions as a background job with progress.
+- In progress (2026-12-13): AI photo/PDF import with Claude. Step 1 reader done (not wired); step 2 preview/import accept pictures; step 3 frontend button (PDF, photos, camera, several at once).
 - Input: Excel (any layout), PDF or photo of a plan. One import button, the backend picks the reader by file type. AI only suggests, the PDL confirms. Nothing medical is stored. 
 
 ## Milestone roadmap

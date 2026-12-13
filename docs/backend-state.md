@@ -85,6 +85,16 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
     PDL changes, WBL reads, audit log. Loaded into the rule check (valid on plan start).
   - FakePlanRuleCheckTest: fake months through the real RuleChecker (ToRules maps them): clean months give
     nothing, "mit Fehlern" months give exactly the 4 injected errors.
+  - importer photo/PDF reading (step 1 done 2026-12-13, not wired yet): PlanPictureReader sends all pictures of one
+    plan (images jpeg/png/webp/gif and/or PDF) in ONE request through PlanVision -> ClaudePlanVision (Anthropic Java
+    SDK 3.16.0, beta messages, model dienstplan.ai.model = ANTHROPIC_MODEL default claude-opus-5-5, streamed, 64k
+    max tokens, structured output = PlanPictureReader.SCHEMA (strict), server-side fallbacks "default"). Key
+    dienstplan.ai.api-key = ANTHROPIC_API_KEY (empty = "nicht eingerichtet"). The JSON {month, holidays, people
+    [{name, title, contractText, soll, saldoVm, ist, saldo, days [{day, code, marks, unsure}]}], problems} becomes
+    the same ImportedMonth as Excel: row = place in the list, cell = "Person n, Tag d"; unsure cell, the AI's own
+    notes, odd days, repeated names = WARNING; no month = MONTH_NOT_FOUND (preview asks); no person / no answer /
+    refusal / max tokens / no key = ERROR with a German text. The home's codes are sent as reading help. Tests use a
+    fake PlanVision (PlanPictureReaderTest), no API call. Next: the preview/import endpoints accept the pictures.
   - importer (M3, in progress): StandardLayoutReader reads the Excel into ImportedMonth (pure, layout in one
     class, columns found by header text). Layout = docs/test-dienstplan-2026-12.xlsx, a TEST ASSUMPTION built
     like the standard layout print (3 rows per person: code / station AB-NB or mark FW / contract), not a real export.

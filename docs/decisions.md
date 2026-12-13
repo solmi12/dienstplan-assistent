@@ -202,3 +202,9 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
   while running shows the running job. TO CONFIRM: no "Abbrechen" button (the job runs to its time limit, default
   30 s).
 - GitHub repo stays private (user 2026-12-13).
+- AI import (user 2026-12-13): a plan can also come as PDF or photo (file or camera), several images/pages for ONE
+  plan in one upload. Claude (Anthropic API) reads them into the same structure as an Excel import; the normal import
+  preview shows it and the PDL confirms (AI only suggests). Always on (no per-home switch): the user tests only with
+  example data / public pictures, never a real home. Before any real home uses it: AVV with Anthropic needed
+  (privacy notice). Key: env var ANTHROPIC_API_KEY per installation, never in git; without the key the photo/PDF
+  import says it is not set up.

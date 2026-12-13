@@ -360,6 +360,16 @@ final class GridReader {
                 ? Contract.Period.WOCHE : Contract.Period.JAHR);
     }
 
+    /** "38,50 Std./Woche" as {@link Contract}, or null if the text is not such a contract (other readers). */
+    static Contract contractOf(String text) {
+        Matcher m = text == null ? null : CONTRACT.matcher(text.strip());
+        if (m == null || !m.matches()) {
+            return null;
+        }
+        return new Contract(parse(m.group(1)), "woche".equalsIgnoreCase(m.group(2))
+                ? Contract.Period.WOCHE : Contract.Period.JAHR);
+    }
+
     /** Saldo = Saldo VM + Ist - Soll, as on the printed plan. A mismatch is only a warning. */
     private void checkSaldo(int start, String name, BigDecimal soll, BigDecimal saldoVm, BigDecimal ist, BigDecimal saldo) {
         if (soll == null || saldoVm == null || ist == null || saldo == null) {

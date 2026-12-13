@@ -45,6 +45,10 @@ dienstplan:
   planner:
     # Longest time POST /api/schedules/{month}/generate may search (it stops earlier once no hard rule is broken).
     time-limit: ${PLANNER_TIME_LIMIT:30s}
+  ai:
+    # Anthropic API key for the photo/PDF import (Claude). Empty = that import says it is not set up.
+    api-key: ${ANTHROPIC_API_KEY:}
+    model: ${ANTHROPIC_MODEL:claude-opus-5-5}
 
 management:
   endpoints:
