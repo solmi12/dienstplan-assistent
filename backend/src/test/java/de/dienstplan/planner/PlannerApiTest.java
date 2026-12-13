@@ -3,6 +3,7 @@ package de.dienstplan.planner;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -256,6 +257,89 @@ class PlannerApiTest {
         assertThat(db.queryForObject("SELECT count(*) FROM assignment WHERE schedule_id = ?", Integer.class, march)).isEqualTo(2);
         assertThat(db.queryForObject("SELECT count(*) FROM schedule WHERE home_id = ? AND status = 'SUGGESTION'", Integer.class, homeA))
                 .isEqualTo(3);
+    }
+
+    @Test
+    void backgroundJobShowsProgressThenTheSameAnswerAsGenerate() throws Exception {
+        job("2027-03").andExpect(status().isNotFound());
+
+        String jobId = field(startJob("2027-03")
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.month").value("2027-03"))
+                .andExpect(jsonPath("$.status").value("RUNNING"))
+                .andExpect(jsonPath("$.runs").value(3))
+                .andExpect(jsonPath("$.result").doesNotExist()), "$.jobId");
+        // a second click while it runs: the same job, nothing new started
+        startJob("2027-03").andExpect(status().isOk()).andExpect(jsonPath("$.jobId").value(jobId));
+
+        waitUntilFinished("2027-03")
+                .andExpect(jsonPath("$.jobId").value(jobId))
+                .andExpect(jsonPath("$.status").value("DONE"))
+                .andExpect(jsonPath("$.percent").value(100))
+                .andExpect(jsonPath("$.error").doesNotExist())
+                .andExpect(jsonPath("$.result.month").value("2027-03"))
+                .andExpect(jsonPath("$.result.score.hard").value(0))
+                .andExpect(jsonPath("$.result.generated", hasSize(31)))
+                .andExpect(jsonPath("$.result.variants", hasSize(3)));
+        assertThat(db.queryForList("SELECT variant FROM schedule WHERE home_id = ? AND status = 'SUGGESTION' ORDER BY variant",
+                Integer.class, homeA)).containsExactly(1, 2, 3);
+        // ran in the background with the PDL's home and login: the audit entry names the PDL
+        assertThat(db.queryForObject("""
+                SELECT u.keycloak_id FROM audit_log a JOIN app_user u ON u.id = a.user_id
+                WHERE a.home_id = ? AND a.action = 'GENERATE'""", UUID.class, homeA)).isEqualTo(PDL_A);
+
+        // finished: a new start is a new job
+        String second = field(startJob("2027-03").andExpect(status().isAccepted()), "$.jobId");
+        assertThat(second).isNotEqualTo(jobId);
+        waitUntilFinished("2027-03").andExpect(jsonPath("$.status").value("DONE"));
+    }
+
+    @Test
+    void backgroundJobGivesTheErrorTheDirectCallWouldGive() throws Exception {
+        startJob("April").andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("month"));
+        startJob("2027-04").andExpect(status().isAccepted());
+        waitUntilFinished("2027-04")
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.error.status").value(404))
+                .andExpect(jsonPath("$.error.detail").value("Für April 2027 gibt es keinen Plan"))
+                .andExpect(jsonPath("$.result").doesNotExist());
+
+        db.update("DELETE FROM assignment WHERE home_id = ? AND source = 'IMPORT'", homeA);
+        startJob("2027-03").andExpect(status().isAccepted());
+        waitUntilFinished("2027-03")
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.error.status").value(400))
+                .andExpect(jsonPath("$.error.detail").value("Für Früh (Fachkraft) ist kein Dienstcode bekannt – bitte zuerst einen Monat importieren"));
+    }
+
+    @Test
+    void onlyThePdlStartsOrReadsAJob() throws Exception {
+        mvc.perform(as(WBL_A, "WBL", post("/api/schedules/2027-03/generate-job"))).andExpect(status().isForbidden());
+        mvc.perform(as(WBL_A, "WBL", get("/api/schedules/2027-03/generate-job"))).andExpect(status().isForbidden());
+    }
+
+    private ResultActions startJob(String month) throws Exception {
+        return mvc.perform(as(PDL_A, "PDL", post("/api/schedules/" + month + "/generate-job")));
+    }
+
+    private ResultActions job(String month) throws Exception {
+        return mvc.perform(as(PDL_A, "PDL", get("/api/schedules/" + month + "/generate-job")));
+    }
+
+    private static String field(ResultActions answer, String path) throws Exception {
+        return com.jayway.jsonpath.JsonPath.read(answer.andReturn().getResponse().getContentAsString(), path);
+    }
+
+    /** Asks every 200 ms like the page does, up to 2 minutes. */
+    private ResultActions waitUntilFinished(String month) throws Exception {
+        long until = System.currentTimeMillis() + 120_000;
+        while (true) {
+            ResultActions answer = job(month).andExpect(status().isOk());
+            if (!"RUNNING".equals(field(answer, "$.status")) || System.currentTimeMillis() > until) {
+                return answer;
+            }
+            Thread.sleep(200);
+        }
     }
 
     private ResultActions accept(String month) throws Exception {

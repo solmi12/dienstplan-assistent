@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.IntConsumer;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -66,6 +67,19 @@ class PlannerService {
 
     @Transactional
     public GenerateResponse generate(YearMonth month) {
+        return generate(month, run -> { });
+    }
+
+    /** The time each of the three runs may take (the planner time limit / 3). */
+    Duration perVariant() {
+        return timeLimit.dividedBy(VARIANTS);
+    }
+
+    /**
+     * As {@link #generate(YearMonth)}, telling {@code onRun} when run 1, 2, 3 starts (for the job's progress).
+     */
+    @Transactional
+    public GenerateResponse generate(YearMonth month, IntConsumer onRun) {
         UUID home = TenantContext.currentHome()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
         LocalDate first = month.atDay(1);
@@ -87,8 +101,9 @@ class PlannerService {
         List<PlanGenerator.Result> results = new ArrayList<>();
         Set<PlanGenerator.Placement> used = new HashSet<>();
         List<Set<PlanGenerator.Placement>> seen = new ArrayList<>();
-        Duration perVariant = timeLimit.dividedBy(VARIANTS);
+        Duration perVariant = perVariant();
         for (int run = 0; run < VARIANTS; run++) {
+            onRun.accept(run + 1);
             PlanGenerator.Result result;
             try {
                 result = generator.generate(new PlanGenerator.Input(month, homeRules.buildings(),

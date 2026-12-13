@@ -194,3 +194,11 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
 ## 2026-12-11
 
 - Pointer: marks next to the day's entry (V23, user OK 2026-12-11): docs/backend-state.md, importer "Marks".
+
+## 2026-12-13
+
+- Plan suggestions as a background job with progress (user OK 2026-12-13). Built as: progress = run 1-3 + time
+  used, jobs only in memory (after a restart the page shows the saved suggestions, no running job), a second click
+  while running shows the running job. TO CONFIRM: no "Abbrechen" button (the job runs to its time limit, default
+  30 s).
+- GitHub repo stays private (user 2026-12-13).

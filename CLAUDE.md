@@ -30,7 +30,7 @@ Full spec: docs/project-plan.pdf
 - Auth: Keycloak. Roles: PDL, WBL, MITARBEITER, ADMIN. Backend validates JWT tokens.
 - Frontend: Angular PWA (frontend/).
 - Packaging: Docker + Docker Compose. Must also run unchanged on a home's own server.
-- CI/CD: GitHub Actions (??? repo – waiting for the user: private or public).
+- CI/CD: GitHub Actions (private repo, user 2026-12-13).
 - Dev data: fake data only (generator with 30 invented workers). Never real names.
 - Rules are data, not code: fixed catalogue of rule types; PDL sets numbers, hard/soft, weights.
 
@@ -43,7 +43,7 @@ Full spec: docs/project-plan.pdf
 
 ## Current step
 - Done: M0-M6, M7 export + TOMs + deletion concept (privacy notice and AVV missing). Next milestone: M8 pilot.
-- Proposed next (2026-12-12): plan suggestions as a background job with progress; waiting for the user's OK.
+- In progress (2026-12-13): plan suggestions as a background job with progress (backend done, frontend next).
 - Input: Excel (any layout), PDF or photo of a plan. One import button, the backend picks the reader by file type. AI only suggests, the PDL confirms. Nothing medical is stored. 
 
 ## Milestone roadmap

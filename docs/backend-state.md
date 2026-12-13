@@ -216,6 +216,15 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
     variant), response {month, variant, accepted}, deletes all the month's suggestions. Frontend (done 2026-12-10):
     variant tabs "Vorschlag 1-3", "Übernehmen" for the variant shown (then plan reloaded, toast "Vorschlag N
     übernommen: X Schichten eingetragen"; 409 text shown in the suggestion box, suggestion kept).
+    Background job (backend done 2026-12-13): POST /api/schedules/{month}/generate-job (PDL) starts the same
+    generate in a background thread (planner.PlannerJobs; home via TenantContext.callAs, login copied so the audit
+    names the PDL) -> 202 {jobId, month, status RUNNING, run 0-3, runs 3, percent}; while one runs for that home and
+    month a new POST gives it back with 200 (nothing new started). GET same path (PDL) -> status RUNNING (percent =
+    runs done + time used of the current run / its time limit, max 99), DONE (percent 100, result = the answer of
+    POST /generate) or FAILED (error {status, detail} = what /generate would have answered, e.g. 404 no plan, 400 no
+    code; else 500 "Der Vorschlag konnte nicht berechnet werden – bitte noch einmal versuchen"). 404 if no job since
+    the app started. Jobs live in memory only (latest per home+month); the saved suggestions stay in the DB. No
+    cancel. POST /generate (direct, waits) still works.
   - export (M7, backend done 2026-12-09): GET /api/schedules/{month}/export?format=xlsx|pdf&variant= (PDL + WBL) ->
     file built in memory, Content-Disposition attachment "Dienstplan-2027-03[-Vorschlag-N].xlsx|pdf", Cache-Control
     no-store, never stored; audit EXPORT. No variant = the month's plan (ScheduleService.month), variant 1-3 = that
