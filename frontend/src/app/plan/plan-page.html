@@ -194,10 +194,10 @@
       @if (canEdit()) {
         <p>
           Urlaub, Wunschfrei und feste Einträge direkt eintragen: Der Plan wird mit dem ersten
-          Eintrag angelegt. Oder <a routerLink="/import">einen MediFox-Plan importieren</a>.
+          Eintrag angelegt. Oder <a routerLink="/import">einen Plan importieren</a>.
         </p>
       } @else {
-        <p>Die PDL importiert die Pläne aus MediFox oder trägt den Monat ein.</p>
+        <p>Die PDL importiert die bisherigen Pläne oder trägt den Monat ein.</p>
       }
     </section>
   } @else if (planning() && !shownSuggestion()) {

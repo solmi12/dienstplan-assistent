@@ -33,7 +33,7 @@ export class ShiftCodeRow {
 
 /**
  * "06:15:00", "13:45:00" -> "06:15 – 13:45". Empty if the legend has no times, or start = end:
- * MediFox writes e.g. 12:00–12:00 for entries without a time range (stored as written, not shown).
+ * The legend writes e.g. 12:00–12:00 for entries without a time range (stored as written, not shown).
  */
 export function range(start: string | null, end: string | null): string {
   return start && end && start !== end ? `${formatTime(start)} – ${formatTime(end)}` : '';

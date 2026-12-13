@@ -6,7 +6,7 @@ import { ImportAnswer, ImportResult } from './import-answers';
 import { Layout } from './import-layout';
 import { ImportPreview } from './import-preview';
 
-/** Excel import of a MediFox plan. Only role PDL; the backend refuses everyone else. */
+/** Excel import of a plan file. Only role PDL; the backend refuses everyone else. */
 @Injectable({ providedIn: 'root' })
 export class ImportApi {
   private readonly http = inject(HttpClient);

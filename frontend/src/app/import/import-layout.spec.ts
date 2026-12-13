@@ -82,7 +82,7 @@ describe('import layout', () => {
     expect(d.plain.nameColumn).toBe('B');
     expect(d.plain.firstPersonRow).toBe('4');
     expect(nextTarget(d, 'firstName')).toBe('secondName');
-    // the second name 1 row lower: one row per person (empty = MediFox blocks, would swallow her)
+    // the second name 1 row lower: one row per person (empty = standard layout blocks, would swallow her)
     d = fillFromCell(d, 'secondName', 4, 1);
     expect(d.plain.rowsPerPerson).toBe('1');
     expect(nextTarget(d, 'secondName')).toBe('weekdayRow');

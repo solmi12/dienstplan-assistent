@@ -62,7 +62,7 @@ const NO_ERRORS: SearchErrors = { days: {}, general: [] };
         }
       </div>
       <p class="note">
-        Übernehmen kommt mit der Planansicht. Bis dahin tragen Sie die Vertretung in MediFox ein.
+        Übernehmen kommt mit der Planansicht. Bis dahin tragen Sie die Vertretung in Ihrem bisherigen Dienstplanprogramm ein.
       </p>
     }
   `,

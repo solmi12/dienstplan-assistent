@@ -16,7 +16,7 @@ describe('import preview helpers', () => {
     expect(monthLabel('2027-01')).toBe('Januar 2027');
   });
 
-  it('writes hours and contracts like MediFox', () => {
+  it('writes hours and contracts like the standard layout', () => {
     expect(hours(38.5)).toBe('38,50');
     expect(hours(-2.5)).toBe('-2,50');
     expect(hours(null)).toBe('');

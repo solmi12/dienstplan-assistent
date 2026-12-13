@@ -101,7 +101,7 @@ describe('ShiftCodesPage', () => {
     expect(gd.querySelector('.time')?.textContent).toContain('06:45 – 10:45 · 15:00 – 20:45');
     expect(gd.querySelectorAll('.seg').length).toBe(2); // split shift: two ranges
     expect(gd.textContent).not.toContain('Pause'); // legend shows no break
-    expect(ur.querySelector('.time')).toBeNull(); // MediFox 08:00–08:00 = no time range: not shown
+    expect(ur.querySelector('.time')).toBeNull(); // legend 08:00–08:00 = no time range: not shown
     expect(ur.querySelectorAll('.seg').length).toBe(0);
     expect(ur.querySelector('.hours')?.textContent?.trim()).toBe('–'); // no hours in the legend
     expect(ur.querySelector('.setup')?.textContent).toContain('Qualifikationen, Station');

@@ -5,7 +5,7 @@ export interface ShiftCode {
   label: string;
   category: ShiftCategory;
   kind: 'MAIN' | 'MARKER';
-  /** "06:15:00". MediFox writes start = end (e.g. 12:00–12:00) for entries without a time range. */
+  /** "06:15:00". The legend writes start = end (e.g. 12:00–12:00) for entries without a time range. */
   start: string | null;
   end: string | null;
   /** Second time range of a split shift (GD), else null */
@@ -116,7 +116,7 @@ export interface DaySegment {
 
 /**
  * Where a time range lies on a 0–24 h bar. A range that ends before its start crosses midnight
- * and becomes two pieces (evening + morning). No times, or start = end (MediFox: no time range) -> no pieces.
+ * and becomes two pieces (evening + morning). No times, or start = end (legend: no time range) -> no pieces.
  */
 export function daySegments(start: string | null, end: string | null): DaySegment[] {
   if (!start || !end) return [];

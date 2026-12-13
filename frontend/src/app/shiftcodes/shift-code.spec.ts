@@ -70,7 +70,7 @@ describe('daySegments', () => {
     expect(daySegments(null, null)).toEqual([]);
   });
 
-  it('has no bar when start = end (MediFox writes 12:00–12:00 for "no time range")', () => {
+  it('has no bar when start = end (the legend writes 12:00–12:00 for "no time range")', () => {
     expect(daySegments('12:00:00', '12:00:00')).toEqual([]);
     expect(daySegments('08:00:00', '08:00:00')).toEqual([]);
   });

@@ -15,7 +15,7 @@ export interface Layout {
   firstPersonRow: number | null;
   /** null = until a line that is no person */
   lastPersonRow: number | null;
-  /** 1-10, null = automatic (MediFox blocks) */
+  /** 1-10, null = automatic (standard layout blocks) */
   rowsPerPerson: number | null;
   title: LayoutField | null;
   contract: LayoutField | null;
@@ -99,7 +99,7 @@ export const PLAIN_FIELDS: PlainField[] = [
     label: 'Zeilen pro Person',
     kind: 'count',
     required: false,
-    hint: 'leer = automatisch wie bei MediFox',
+    hint: 'leer = automatisch (Standardaufbau)',
   },
   {
     key: 'lastPersonRow',
@@ -122,7 +122,7 @@ export const VALUE_FIELDS: { key: ValueKey; label: string }[] = [
 /**
  * What a click in the sheet fills in. "day1" = the cell with day 1 (row with the days + column of day 1),
  * "firstName" = the first person's name (name column + first person row), "secondName" = the next person's
- * name (rows per person = the distance; without it the app guesses MediFox blocks and may take a one-row
+ * name (rows per person = the distance; without it the app guesses standard layout blocks and may take a one-row
  * person as part of the one above), a value = its column and row.
  */
 export type Target =

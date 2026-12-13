@@ -226,7 +226,7 @@ export function monthLabel(month: string): string {
   }).format(new Date(Date.UTC(year, m - 1, 1)));
 }
 
-/** "38.50" WOCHE -> "38,50 Std./Woche", as MediFox writes it (same as the staff list). */
+/** "38.50" WOCHE -> "38,50 Std./Woche", as the standard layout writes it (same as the staff list). */
 export function contractLabel(c: Contract): string {
   return contractHours(c);
 }

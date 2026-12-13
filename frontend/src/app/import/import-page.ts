@@ -53,7 +53,7 @@ import {
 } from './import-queue';
 
 /**
- * Excel import of a MediFox plan, for the PDL:
+ * Excel import of a plan file, for the PDL:
  * 1. upload -> preview (POST /api/imports/preview): problems, questions and the plan, nothing saved;
  * 2. the PDL answers every question, then "Importieren" (POST /api/imports) saves all or nothing;
  * 3. the result shows what was created and skipped, and the rule check of the month.
