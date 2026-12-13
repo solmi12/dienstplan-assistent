@@ -69,7 +69,7 @@ Die App erfindet keine Zahlen. Was fehlt, zeigt sie als „fehlt“ oder „nich
 1. Monat wählen. Ein Monat ohne Plan zeigt alle Mitarbeitenden, die in diesem Monat aktiv sind.
 2. **Feste Einträge zuerst:** Tage einer Person anklicken (mit Umschalt mehrere), Code wählen (z. B. UR, WF),
    „Eintragen“. „Leeren“ entfernt Einträge. Der Plan des Monats wird mit dem ersten Eintrag angelegt.
-3. **Plan vorschlagen:** die App füllt die Mindest- und „besser“-Plätze um Ihre Einträge herum (bis zu 30 Sekunden).
+3. **Plan vorschlagen:** die App füllt die Mindest- und „besser“-Plätze um Ihre Einträge herum (bis zu 30 Sekunden). Die App zeigt dabei an, welcher Vorschlag (1 bis 3) gerade berechnet wird und wie weit sie ist. Sie können die Seite verlassen: ein erneuter Klick auf „Plan vorschlagen“ zeigt die laufende Berechnung wieder an.
    Sie bekommt bis zu drei Vorschläge (Vorschlag 1 = der beste). Farbig = vom Vorschlag; rot = harter Verstoß,
    gelb = weicher Verstoß, türkis gestrichelt = zu bestätigen. „Offen“ listet Plätze, die niemand ohne harten Verstoß
    übernehmen konnte. Beim Darüberfahren zeigt eine Zelle z. B. „nicht bei „lieber“ der Person“.
