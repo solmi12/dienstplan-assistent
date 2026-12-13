@@ -12,6 +12,7 @@ import { TEST_SETTINGS, provideTestSettings } from '../testing/test-settings';
 import { violation } from '../testing/test-violations';
 import { generated, openSlot, suggestion } from '../testing/test-suggestion';
 import { PlanPage } from './plan-page';
+import { GenerateJob, Suggestion } from './suggestion';
 
 describe('PlanPage', () => {
   let fixture: ComponentFixture<PlanPage>;
@@ -56,6 +57,7 @@ describe('PlanPage', () => {
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(PlanPage);
+    fixture.componentInstance.pollMs = 0;
     fixture.detectChanges();
   });
 
@@ -717,37 +719,49 @@ describe('PlanPage', () => {
 
   // --- plan suggestion (M6 step 1)
 
-  const generateUrl = (month: string) => `${api}/schedules/${month}/generate`;
+  const generateUrl = (month: string) => `${api}/schedules/${month}/generate-job`;
+  /** The job as GET gives it at the end (a POST in the tests may answer DONE at once). */
+  const jobDone = (result: Suggestion): GenerateJob => ({
+    jobId: 'j1',
+    month: result.month,
+    status: 'DONE',
+    run: 3,
+    runs: 3,
+    percent: 100,
+    result,
+  });
 
   it('suggests a plan: tinted shifts on top of the plan, open places, its rule check; nothing editable; Verwerfen', async () => {
     await load();
     button('Plan vorschlagen')!.click();
     fixture.detectChanges();
-    expect(el().querySelector('.generating')?.textContent).toContain('dauert bis zu 30 s');
+    expect(el().querySelector('.generating')?.textContent).toContain('Plan wird berechnet');
     expect(button('Berechnet …')?.disabled).toBe(true);
     expect(el().querySelector('button.sel-btn')).toBeNull(); // no editing while it runs
     const req = http.expectOne({ method: 'POST', url: generateUrl('2026-12') });
     req.flush(
-      suggestion({
-        score: { hard: 0, ask: 0, soft: 1 },
-        generated: [
-          generated({}),
-          generated({ employeeId: 'e2', date: '2026-12-05', code: 'N', category: 'NACHT' }),
-        ],
-        openSlots: [openSlot()],
-        ruleCheck: {
-          hardCount: 0,
-          softCount: 1,
-          violations: [
-            violation({
-              rule: 'IDEAL_STAFF',
-              strength: 'SOFT',
-              date: '2026-12-03',
-              message: 'Testtext weich',
-            }),
+      jobDone(
+        suggestion({
+          score: { hard: 0, ask: 0, soft: 1 },
+          generated: [
+            generated({}),
+            generated({ employeeId: 'e2', date: '2026-12-05', code: 'N', category: 'NACHT' }),
           ],
-        },
-      }),
+          openSlots: [openSlot()],
+          ruleCheck: {
+            hardCount: 0,
+            softCount: 1,
+            violations: [
+              violation({
+                rule: 'IDEAL_STAFF',
+                strength: 'SOFT',
+                date: '2026-12-03',
+                message: 'Testtext weich',
+              }),
+            ],
+          },
+        }),
+      ),
     );
     await settle();
     expect(el().querySelector('.generating')).toBeNull();
@@ -806,10 +820,12 @@ describe('PlanPage', () => {
       .flush([{ ...months[0], scheduleId: 's9', month: '2028-02', status: 'PLANNING' }, ...months]);
     await settle();
     http.expectOne({ method: 'POST', url: generateUrl('2028-02') }).flush(
-      suggestion({
-        month: '2028-02',
-        generated: [generated({ employeeId: 'e2', date: '2028-02-03' })],
-      }),
+      jobDone(
+        suggestion({
+          month: '2028-02',
+          generated: [generated({ employeeId: 'e2', date: '2028-02-03' })],
+        }),
+      ),
     );
     await settle();
     http.expectOne(`${api}/schedules/2028-02`).flush(
@@ -848,10 +864,66 @@ describe('PlanPage', () => {
     expect(el().querySelector('button.sel-btn')).toBeTruthy();
   });
 
+  it('runs in the background: shows which suggestion is computed and the percent until it is done', async () => {
+    await load();
+    button('Plan vorschlagen')!.click();
+    const running = (run: number, percent: number): GenerateJob => ({
+      jobId: 'j1',
+      month: '2026-12',
+      status: 'RUNNING',
+      run,
+      runs: 3,
+      percent,
+    });
+    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(running(0, 0));
+    await settle();
+    expect(el().querySelector('.generating')?.textContent).toContain('Plan wird vorbereitet');
+    http.expectOne({ method: 'GET', url: generateUrl('2026-12') }).flush(running(2, 45));
+    await settle();
+    expect(el().querySelector('.generating')?.textContent).toContain(
+      'Vorschlag 2 von 3 wird berechnet … 45 %',
+    );
+    expect((el().querySelector('.generating .bar span') as HTMLElement).style.width).toBe('45%');
+    expect(button('Berechnet …')?.disabled).toBe(true);
+    http.expectOne({ method: 'GET', url: generateUrl('2026-12') }).flush(jobDone(suggestion()));
+    await settle();
+    expect(el().querySelector('.generating')).toBeNull();
+    expect(el().querySelector('.suggestion h2')?.textContent).toBe('Vorschlag für Dezember 2026');
+  });
+
+  it('a failed job shows the backend text, and the plan stays editable', async () => {
+    await load();
+    button('Plan vorschlagen')!.click();
+    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush({
+      jobId: 'j1',
+      month: '2026-12',
+      status: 'RUNNING',
+      run: 1,
+      runs: 3,
+      percent: 10,
+    } satisfies GenerateJob);
+    await settle();
+    http.expectOne({ method: 'GET', url: generateUrl('2026-12') }).flush({
+      jobId: 'j1',
+      month: '2026-12',
+      status: 'FAILED',
+      run: 1,
+      runs: 3,
+      percent: 100,
+      error: { status: 400, detail: 'Testtext kein Code' },
+    } satisfies GenerateJob);
+    await settle();
+    expect(el().querySelector('.check-error')?.textContent).toContain(
+      'Kein Vorschlag: Testtext kein Code',
+    );
+    expect(el().querySelector('.generating')).toBeNull();
+    expect(el().querySelector('button.sel-btn')).toBeTruthy();
+  });
+
   it('forgets the suggestion when another month is chosen; the WBL never gets the button', async () => {
     await load();
     button('Plan vorschlagen')!.click();
-    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(suggestion());
+    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(jobDone(suggestion()));
     await settle();
     pickMonth('2026-11');
     http.expectOne(`${api}/schedules/2026-11`).flush(schedule({ month: '2026-11', days: [] }));
@@ -887,7 +959,7 @@ describe('PlanPage', () => {
   it('shows the variants as tabs; each one tinted on the plan with its own score', async () => {
     await load();
     button('Plan vorschlagen')!.click();
-    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(threeVariants());
+    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(jobDone(threeVariants()));
     await settle();
     const tabs = [...el().querySelectorAll<HTMLButtonElement>('.variants button')];
     expect(tabs.map((b) => b.textContent?.trim())).toEqual([
@@ -909,7 +981,7 @@ describe('PlanPage', () => {
   it('"Übernehmen" sends the variant shown, reloads the plan and says how many shifts were entered', async () => {
     await load();
     button('Plan vorschlagen')!.click();
-    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(threeVariants());
+    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(jobDone(threeVariants()));
     await settle();
     el().querySelectorAll<HTMLButtonElement>('.variants button')[1].click();
     fixture.detectChanges();
@@ -940,7 +1012,7 @@ describe('PlanPage', () => {
   it('a plan changed after the suggestion (409) keeps the suggestion and shows why', async () => {
     await load();
     button('Plan vorschlagen')!.click();
-    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(suggestion());
+    http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(jobDone(suggestion()));
     await settle();
     button('Übernehmen')!.click();
     http
@@ -992,7 +1064,9 @@ describe('PlanPage', () => {
     it('downloads the variant shown; a refusal shows the German text from the file answer', async () => {
       await load();
       button('Plan vorschlagen')!.click();
-      http.expectOne({ method: 'POST', url: generateUrl('2026-12') }).flush(threeVariants());
+      http
+        .expectOne({ method: 'POST', url: generateUrl('2026-12') })
+        .flush(jobDone(threeVariants()));
       await settle();
       el().querySelectorAll<HTMLButtonElement>('.variants button')[2].click();
       fixture.detectChanges();
@@ -1126,7 +1200,15 @@ describe('PlanPage', () => {
     expect(req.request.body.assignments.length).toBeGreaterThan(0);
     req.flush({
       lines: [
-        { buildingId: null, stationCode: null, shift: 'FRUEH', minFachkraft: 1, minHelfer: 1, idealFachkraft: null, idealHelfer: null },
+        {
+          buildingId: null,
+          stationCode: null,
+          shift: 'FRUEH',
+          minFachkraft: 1,
+          minHelfer: 1,
+          idealFachkraft: null,
+          idealHelfer: null,
+        },
       ],
       days: [
         { date: '2026-12-01', counts: [{ fachkraft: 1, helfer: 1, status: 'OK' }] },
@@ -1142,7 +1224,7 @@ describe('PlanPage', () => {
     expect(cells[1].getAttribute('title')).toContain('unter dem Minimum');
   });
 
-    it('lets a WBL with "Plan bearbeiten" edit entries, but not ask for suggestions', async () => {
+  it('lets a WBL with "Plan bearbeiten" edit entries, but not ask for suggestions', async () => {
     isPdl.set(false);
     wblMayEdit.set(true);
     await load();
@@ -1150,7 +1232,7 @@ describe('PlanPage', () => {
     expect(button('Plan vorschlagen')).toBeUndefined();
   });
 
-    it('shows the station read-only to the WBL and in a suggestion', async () => {
+  it('shows the station read-only to the WBL and in a suggestion', async () => {
     isPdl.set(false);
     await load();
     expect(el().querySelector('button.station-btn')).toBeNull();
@@ -1159,8 +1241,8 @@ describe('PlanPage', () => {
     fixture.detectChanges();
     button('Plan vorschlagen')!.click();
     http
-      .expectOne({ method: 'POST', url: `${api}/schedules/2026-12/generate` })
-      .flush(suggestion());
+      .expectOne({ method: 'POST', url: `${api}/schedules/2026-12/generate-job` })
+      .flush(jobDone(suggestion()));
     await settle();
     expect(el().querySelector('button.station-btn')).toBeNull();
   });

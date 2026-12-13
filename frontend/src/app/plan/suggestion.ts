@@ -55,6 +55,21 @@ export interface Suggestion {
   variants?: SuggestionVariant[];
 }
 
+/**
+ * POST/GET /api/schedules/{month}/generate-job: "Plan vorschlagen" in the background. RUNNING with run 1-3 and
+ * percent, DONE with result (the generate answer), FAILED with error (the text the direct call would give).
+ */
+export interface GenerateJob {
+  jobId: string;
+  month: string;
+  status: 'RUNNING' | 'DONE' | 'FAILED';
+  run: number;
+  runs: number;
+  percent: number;
+  result?: Suggestion;
+  error?: { status: number; detail: string };
+}
+
 /** Every variant of an answer as its own suggestion, best first (an answer without variants = just itself). */
 export function variantsOf(answer: Suggestion): (Suggestion & { variant: number })[] {
   if (!answer.variants?.length) return [{ ...answer, variant: 1, variants: undefined }];

@@ -26,6 +26,7 @@ import { emptyPlan, matchesName, monthMarks, replacePerson } from './plan-edit';
 import { ExportFormat, downloadErrorMessage, exportFileName, saveFile } from './download';
 import { StaffingCountAnswer, counterRows } from './staffing-count';
 import {
+  GenerateJob,
   Suggestion,
   markSuggested,
   openSlotText,
@@ -46,8 +47,9 @@ import {
  *   check. Its plan (status PLANNING) is created on the first "Eintragen" (see PlanEditBar).
  * - Station column: every row shows the home station next to the name ("–" when none); the PDL clicks it
  *   and picks one (PUT /api/employees/{id}/home-station). Read-only for the WBL and in a suggestion.
- * - "Plan vorschlagen" (PDL, M6): POST /api/schedules/{month}/generate (waits up to ~30 s; a month
- *   without a plan is opened first, 409 = already open). Up to three variants (tabs, 1 = best); the chosen
+ * - "Plan vorschlagen" (PDL, M6): POST /api/schedules/{month}/generate-job starts it in the background, then
+ *   GET .../generate-job every second shows "Vorschlag N von 3" and the percent until DONE / FAILED (a
+ *   job still running for the month is taken up again; a month without a plan is opened first, 409 = already open). Up to three variants (tabs, 1 = best); the chosen
  *   one is shown on top of the plan: the PDL's entries as always, the planner's shifts tinted ("Vom
  *   Vorschlag"), its rule check marked, places it could not fill listed as "Offen". No editing meanwhile;
  *   "Verwerfen" leaves it, "Übernehmen" (POST .../suggestion/accept?variant=) puts its shifts into the plan
@@ -108,10 +110,12 @@ export class PlanPage {
   protected readonly notice = signal('');
   private noticeTimer?: ReturnType<typeof setTimeout>;
 
-  /** Plan suggestion (M6): the last one of this month, while generating the seconds so far. */
+  /** Plan suggestion (M6): the last one of this month; while generating the job's progress. */
   protected readonly suggestion = signal<Suggestion | null>(null);
   protected readonly generating = signal(false);
-  protected readonly seconds = signal(0);
+  protected readonly job = signal<GenerateJob | null>(null);
+  /** How long to wait between two progress questions (tests set 0). */
+  pollMs = 1000;
   protected readonly generateError = signal('');
   /** The variant shown (1-3). */
   protected readonly variantNo = signal(1);
@@ -120,7 +124,6 @@ export class PlanPage {
   /** "xlsx" / "pdf" while a download runs. */
   protected readonly downloading = signal<ExportFormat | null>(null);
   protected readonly downloadError = signal('');
-  private secondsTimer?: ReturnType<typeof setInterval>;
 
   protected readonly monthLabel = monthLabel;
   protected readonly openSlotText = openSlotText;
@@ -385,7 +388,7 @@ export class PlanPage {
 
   /**
    * "Plan vorschlagen": opens the month first if it has no plan (409 = someone did meanwhile, fine),
-   * then waits for the suggestion (up to ~30 s, the seconds are counted).
+   * starts the background job and asks for its progress every second until it is done or failed.
    */
   protected async generate(): Promise<void> {
     const month = this.month();
@@ -396,10 +399,8 @@ export class PlanPage {
     this.acceptError.set('');
     this.downloadError.set('');
     this.generating.set(true);
-    this.seconds.set(0);
-    clearInterval(this.secondsTimer);
-    this.secondsTimer = setInterval(() => this.seconds.update((n) => n + 1), 1000);
-    const api = this.settings.apiUrl;
+    this.job.set(null);
+    const url = `${this.settings.apiUrl}/schedules/${month}/generate-job`;
     try {
       if (this.noPlanYet()) {
         await this.openMonth(month);
@@ -408,17 +409,23 @@ export class PlanPage {
         if (shown) this.localPlan.set(shown);
         this.months.reload();
       }
-      const result = await firstValueFrom(
-        this.http.post<Suggestion>(`${api}/schedules/${month}/generate`, null),
-      );
-      if (this.month() === month) {
+      let job = await firstValueFrom(this.http.post<GenerateJob>(url, null));
+      while (job.status === 'RUNNING' && this.month() === month) {
+        this.job.set(job);
+        await new Promise((done) => setTimeout(done, this.pollMs));
+        job = await firstValueFrom(this.http.get<GenerateJob>(url));
+      }
+      if (this.month() !== month) return;
+      if (job.status === 'DONE' && job.result) {
         this.variantNo.set(1);
-        this.suggestion.set(result);
+        this.suggestion.set(job.result);
+      } else if (job.status === 'FAILED') {
+        this.generateError.set(job.error?.detail ?? 'Der Vorschlag konnte nicht berechnet werden');
       }
     } catch (error) {
       if (this.month() === month) this.generateError.set(errorMessage(error));
     } finally {
-      clearInterval(this.secondsTimer);
+      this.job.set(null);
       this.generating.set(false);
     }
   }

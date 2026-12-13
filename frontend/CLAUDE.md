@@ -11,6 +11,3 @@
 - Backend API: http://localhost:8080/api (REST + JSON). OpenAPI spec at /v3/api-docs.
 - First goal: log in, call GET /api/me, show name and role.
 - If the backend or Keycloak is missing something, tell me. Do not work around it.
-
-## Git
-you are not able to commit or push anything ask me when finish and discuss with me about project and i am going to push manually

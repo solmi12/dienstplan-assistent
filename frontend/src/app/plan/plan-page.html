@@ -100,9 +100,17 @@
   @if (generating()) {
     <div class="generating rise-in" role="status" aria-live="polite">
       <span class="bar" aria-hidden="true"
-        ><span [style.width.%]="(seconds() / 30) * 100"></span
+        ><span [style.width.%]="job()?.percent ?? 0"></span
       ></span>
-      Plan wird berechnet … {{ seconds() }} s (dauert bis zu 30 s)
+      @if (job(); as j) {
+        @if (j.run > 0) {
+          Vorschlag {{ j.run }} von {{ j.runs }} wird berechnet … {{ j.percent }} %
+        } @else {
+          Plan wird vorbereitet …
+        }
+      } @else {
+        Plan wird berechnet …
+      }
     </div>
   }
   @if (generateError(); as e) {
