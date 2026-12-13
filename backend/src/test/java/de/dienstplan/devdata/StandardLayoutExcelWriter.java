@@ -24,8 +24,8 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 /**
- * Writes a plan as an .xlsx in the layout {@link de.dienstplan.importer.MediFoxPlanReader} reads (built
- * like the printed MediFox "Gesamtplanung", same as docs/test-dienstplan-2026-12.xlsx): three rows per
+ * Writes a plan as an .xlsx in the layout {@link de.dienstplan.importer.StandardLayoutReader} reads (built
+ * like the printed "Gesamtplanung" of the standard layout, same as docs/test-dienstplan-2026-12.xlsx): three rows per
  * worker, one column per day, Soll / Saldo VM in column B, Ist and Saldo at the right, the legend below.
  * <ul>
  *   <li>Row 1: name | Soll | code per day | Ist | Saldo</li>
@@ -33,10 +33,10 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
  *   <li>Row 3: contract, e.g. "38,50 Std./Woche"</li>
  * </ul>
  *
- * <p>ASSUMPTION: the real MediFox Excel layout is not known yet. All layout decisions are in this
+ * <p>ASSUMPTION: the real Excel layout of the standard export is not known yet. All layout decisions are in this
  * class (row/column constants below), so it can be adapted once a real export with fake names exists.
  */
-final class MediFoxExcelWriter {
+final class StandardLayoutExcelWriter {
 
     static final String SHEET_NAME = "Dienstplan";
     static final int HEADER_ROW = 3;          // "Mitarbeiter / Qualifikation / Vertrag | Soll / Saldo VM | 1 | 2 | ... | Ist | Saldo"
@@ -58,7 +58,7 @@ final class MediFoxExcelWriter {
     private final CellStyle wishStyle;
     private final CellStyle plainCell;
 
-    private MediFoxExcelWriter() {
+    private StandardLayoutExcelWriter() {
         Font boldFont = workbook.createFont();
         boldFont.setBold(true);
         bold = workbook.createCellStyle();
@@ -81,7 +81,7 @@ final class MediFoxExcelWriter {
 
     static void write(FakePlan plan, Path file) throws IOException {
         Files.createDirectories(file.toAbsolutePath().getParent());
-        MediFoxExcelWriter writer = new MediFoxExcelWriter();
+        StandardLayoutExcelWriter writer = new StandardLayoutExcelWriter();
         writer.fill(plan);
         try (OutputStream out = Files.newOutputStream(file); Workbook wb = writer.workbook) {
             wb.write(out);

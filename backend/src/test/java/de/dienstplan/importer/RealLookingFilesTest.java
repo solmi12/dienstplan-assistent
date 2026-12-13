@@ -29,7 +29,7 @@ import de.dienstplan.importer.ImportedMonth.Problem;
 class RealLookingFilesTest {
 
     private static final YearMonth FEBRUARY = YearMonth.of(2027, 2);
-    private final MediFoxPlanReader reader = new MediFoxPlanReader();
+    private final StandardLayoutReader reader = new StandardLayoutReader();
 
     /** Nr | Name | Vertrag | 1..28, one row per person, as the dialog sends it after clicking day 1 and two names. */
     private static LayoutDto oneRow(int dayHeaderRow, int firstPersonRow, Integer lastPersonRow) {
@@ -189,7 +189,7 @@ class RealLookingFilesTest {
         assertThat(month.people()).singleElement().satisfies(p -> assertThat(p.days().get(0).marks()).containsExactly("AB"));
     }
 
-    /** Nachname | Vorname in two columns: read as "Nachname, Vorname", the way MediFox writes names. */
+    /** Nachname | Vorname in two columns: read as "Nachname, Vorname", the way the standard layout writes names. */
     @Test
     void firstAndLastNameInTwoColumns() throws IOException {
         byte[] file = workbook(wb -> {

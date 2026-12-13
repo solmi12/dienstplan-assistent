@@ -25,12 +25,12 @@ import de.dienstplan.importer.ImportedMonth.Person;
 import de.dienstplan.importer.ImportedMonth.Problem;
 
 /** All names are invented. */
-class MediFoxPlanReaderTest {
+class StandardLayoutReaderTest {
 
-    /** Test file built like the MediFox print (git-ignored: it holds a legend extract). */
+    /** Test file built like the standard layout print (git-ignored: it holds a legend extract). */
     private static final Path TEST_FILE = Path.of("..", "docs", "test-dienstplan-2026-12.xlsx");
 
-    private final MediFoxPlanReader reader = new MediFoxPlanReader();
+    private final StandardLayoutReader reader = new StandardLayoutReader();
 
     // ---- the test file in docs/ ----
 
@@ -219,10 +219,10 @@ class MediFoxPlanReaderTest {
 
     @Test
     void numbersAreReadAsWritten() {
-        assertThat(MediFoxPlanReader.parse("169.4")).isEqualByComparingTo("169.4");
-        assertThat(MediFoxPlanReader.parse("169,40")).isEqualByComparingTo("169.4");
-        assertThat(MediFoxPlanReader.parse("-3,75")).isEqualByComparingTo("-3.75");
-        assertThat(MediFoxPlanReader.parse("1.234,50")).isEqualByComparingTo("1234.5");
+        assertThat(StandardLayoutReader.parse("169.4")).isEqualByComparingTo("169.4");
+        assertThat(StandardLayoutReader.parse("169,40")).isEqualByComparingTo("169.4");
+        assertThat(StandardLayoutReader.parse("-3,75")).isEqualByComparingTo("-3.75");
+        assertThat(StandardLayoutReader.parse("1.234,50")).isEqualByComparingTo("1234.5");
     }
 
     // ---- helpers ----

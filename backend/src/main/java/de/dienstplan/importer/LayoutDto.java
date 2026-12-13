@@ -24,7 +24,7 @@ import de.dienstplan.web.FieldProblemsException;
  * @param nameColumn     column with the names
  * @param firstPersonRow first row of the first person
  * @param lastPersonRow  last row that belongs to a person, or null = until a line that is no person
- * @param rowsPerPerson  1-10 rows per person, or null = automatic (MediFox: name, title, then contract rows)
+ * @param rowsPerPerson  1-10 rows per person, or null = automatic (standard layout: name, title, then contract rows)
  * @param title          where the title is, or null; the others the same
  * @param firstNameColumn column of the first name when first and last name stand in two columns (nameColumn = last
  *                       name; read as "Nachname, Vorname"), or null; left out of the JSON when null, so layouts

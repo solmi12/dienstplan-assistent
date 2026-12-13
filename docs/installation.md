@@ -85,7 +85,7 @@ Keycloak einen QR-Code zum Einrichten. Alle anderen Rollen melden sich nur mit P
 freiwillig einrichten, dann wird er abgefragt). Handy verloren: in der Keycloak-Konsole beim Benutzer unter
 *Credentials* den Eintrag „otp“ löschen; beim nächsten Anmelden wird neu eingerichtet.
 
-Danach meldet sich die PDL unter `PUBLIC_URL` an und lädt die MediFox-Datei hoch. Für die PDL gibt es eine
+Danach meldet sich die PDL unter `PUBLIC_URL` an und lädt die Plandatei hoch. Für die PDL gibt es eine
 Kurzanleitung: `docs/anleitung-pdl.md`.
 
 ## Datenschutz

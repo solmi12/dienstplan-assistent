@@ -108,31 +108,31 @@ class FakeDataGeneratorTest {
         FakePlan plan = FakeDataGenerator.generate(DECEMBER, 42);
         Path file = dir.resolve("plan.xlsx");
 
-        MediFoxExcelWriter.write(plan, file);
+        StandardLayoutExcelWriter.write(plan, file);
 
         try (InputStream in = Files.newInputStream(file); Workbook wb = WorkbookFactory.create(in)) {
-            Sheet sheet = wb.getSheet(MediFoxExcelWriter.SHEET_NAME);
+            Sheet sheet = wb.getSheet(StandardLayoutExcelWriter.SHEET_NAME);
             assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("Gesamtplanung Pflege Dezember 2026");
-            assertThat(sheet.getRow(MediFoxExcelWriter.WEEKDAY_ROW)
-                    .getCell(MediFoxExcelWriter.FIRST_DAY_COLUMN).getStringCellValue()).isEqualTo("Di"); // 1.12.2026
+            assertThat(sheet.getRow(StandardLayoutExcelWriter.WEEKDAY_ROW)
+                    .getCell(StandardLayoutExcelWriter.FIRST_DAY_COLUMN).getStringCellValue()).isEqualTo("Di"); // 1.12.2026
 
             Worker first = plan.workers().get(0);
-            int top = MediFoxExcelWriter.firstRowOf(0);
+            int top = StandardLayoutExcelWriter.firstRowOf(0);
             Entry firstDay = plan.get(first, DECEMBER.atDay(1));
             assertThat(sheet.getRow(top).getCell(0).getStringCellValue()).isEqualTo(first.name());
-            assertThat(sheet.getRow(top).getCell(MediFoxExcelWriter.FIRST_DAY_COLUMN).getStringCellValue())
+            assertThat(sheet.getRow(top).getCell(StandardLayoutExcelWriter.FIRST_DAY_COLUMN).getStringCellValue())
                     .isEqualTo(firstDay.code().code());
             assertThat(sheet.getRow(top + 1).getCell(0).getStringCellValue()).isEqualTo(first.qualification().label);
             assertThat(sheet.getRow(top + 2).getCell(0).getStringCellValue()).endsWith(" Std./Woche");
 
-            int lastTop = MediFoxExcelWriter.firstRowOf(29);
+            int lastTop = StandardLayoutExcelWriter.firstRowOf(29);
             assertThat(sheet.getRow(lastTop).getCell(0).getStringCellValue()).isEqualTo(plan.workers().get(29).name());
 
             List<String> legendCodes = new ArrayList<>();
             boolean inLegend = false;
             for (Row row : sheet) {
                 String b = row.getCell(1) == null ? "" : row.getCell(1).toString();
-                if (b.equals(MediFoxExcelWriter.LEGEND_TITLE)) {
+                if (b.equals(StandardLayoutExcelWriter.LEGEND_TITLE)) {
                     inLegend = true;
                 } else if (inLegend) {
                     legendCodes.add(b);
@@ -150,11 +150,11 @@ class FakeDataGeneratorTest {
     void readerReadsTheFakeExcel(@TempDir Path dir) throws Exception {
         FakePlan plan = FakeDataGenerator.generate(DECEMBER, 42);
         Path file = dir.resolve("plan.xlsx");
-        MediFoxExcelWriter.write(plan, file);
+        StandardLayoutExcelWriter.write(plan, file);
 
         de.dienstplan.importer.ImportedMonth month;
         try (InputStream in = Files.newInputStream(file)) {
-            month = new de.dienstplan.importer.MediFoxPlanReader().read(in);
+            month = new de.dienstplan.importer.StandardLayoutReader().read(in);
         }
 
         assertThat(month.problems()).isEmpty();

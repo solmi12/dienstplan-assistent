@@ -13,7 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** Step C: when the app cannot read a file itself, the layouts the PDL showed for earlier files are tried. */
 class SavedLayoutReadingTest {
 
-    private final MediFoxPlanReader reader = new MediFoxPlanReader();
+    private final StandardLayoutReader reader = new StandardLayoutReader();
 
     private static LayoutDto layout(String json) {
         return JsonMapper.builder().build().readValue(json, LayoutDto.class);
@@ -25,13 +25,13 @@ class SavedLayoutReadingTest {
             {"dayHeaderRow": 2, "firstDayColumn": "D", "nameColumn": "A", "firstPersonRow": 4, "rowsPerPerson": 1,
              "contract": {"column": "C", "row": 1}}""");
 
-    private MediFoxPlanReader.Reading read(byte[] file, YearMonth month, List<LayoutDto> saved) {
+    private StandardLayoutReader.Reading read(byte[] file, YearMonth month, List<LayoutDto> saved) {
         return reader.read(new ByteArrayInputStream(file), month, null, saved);
     }
 
     @Test
     void theFirstSavedLayoutThatReadsTheFileWithoutErrorsIsUsed() {
-        MediFoxPlanReader.Reading reading = read(ImportPreviewApiTest.oneRowPlan(), null, List.of(WRONG, FITS, FITS));
+        StandardLayoutReader.Reading reading = read(ImportPreviewApiTest.oneRowPlan(), null, List.of(WRONG, FITS, FITS));
 
         assertThat(reading.savedIndex()).isEqualTo(1);
         assertThat(reading.month().hasErrors()).isFalse();
@@ -43,7 +43,7 @@ class SavedLayoutReadingTest {
 
     @Test
     void noSavedLayoutFitsThenTheAppsOwnFailureStays() {
-        MediFoxPlanReader.Reading reading = read(ImportPreviewApiTest.oneRowPlan(), null, List.of(WRONG));
+        StandardLayoutReader.Reading reading = read(ImportPreviewApiTest.oneRowPlan(), null, List.of(WRONG));
 
         assertThat(reading.savedIndex()).isEqualTo(-1);
         assertThat(reading.layout()).isNull();
@@ -55,7 +55,7 @@ class SavedLayoutReadingTest {
     void aSavedSheetNameTheFileDoesNotHaveFallsBackToTheSheetTheAppPicks() {
         LayoutDto otherSheet = layout(ImportPreviewApiTest.ONE_ROW_LAYOUT.replace("{", "{\"sheet\": \"Plan Januar\", "));
 
-        MediFoxPlanReader.Reading reading = read(ImportPreviewApiTest.oneRowPlan(), null, List.of(otherSheet));
+        StandardLayoutReader.Reading reading = read(ImportPreviewApiTest.oneRowPlan(), null, List.of(otherSheet));
 
         assertThat(reading.savedIndex()).isZero();
         assertThat(reading.layout().sheet()).isEqualTo("Plan");
@@ -63,7 +63,7 @@ class SavedLayoutReadingTest {
 
     @Test
     void aFileTheAppReadsItselfIgnoresTheSavedLayouts() {
-        MediFoxPlanReader.Reading reading = read(ImportPreviewApiTest.februaryPlan(), null, List.of(FITS));
+        StandardLayoutReader.Reading reading = read(ImportPreviewApiTest.februaryPlan(), null, List.of(FITS));
 
         assertThat(reading.savedIndex()).isEqualTo(-1);
         assertThat(reading.layout().nameColumn()).isZero();
@@ -81,12 +81,12 @@ class SavedLayoutReadingTest {
 
     @Test
     void withoutAMonthTheMonthIsAskedFirstThenTheSavedLayoutReadsIt() throws Exception {
-        MediFoxPlanReader.Reading noMonth = read(withoutMonth(), null, List.of(FITS));
+        StandardLayoutReader.Reading noMonth = read(withoutMonth(), null, List.of(FITS));
         assertThat(noMonth.savedIndex()).isEqualTo(-1);
         assertThat(noMonth.month().problems()).extracting(ImportedMonth.Problem::message)
-                .containsExactly(MediFoxPlanReader.MONTH_NOT_FOUND);
+                .containsExactly(StandardLayoutReader.MONTH_NOT_FOUND);
 
-        MediFoxPlanReader.Reading given = read(withoutMonth(), YearMonth.of(2027, 2), List.of(FITS));
+        StandardLayoutReader.Reading given = read(withoutMonth(), YearMonth.of(2027, 2), List.of(FITS));
         assertThat(given.savedIndex()).isZero();
         assertThat(given.month().month()).isEqualTo(YearMonth.of(2027, 2));
     }

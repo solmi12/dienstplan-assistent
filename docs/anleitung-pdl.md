@@ -5,7 +5,7 @@ nur „abwesend“, ein Grund wird nie gespeichert.
 
 ## 1. Der Start: einmal die bisherigen Pläne importieren
 
-Die App lernt Ihr Haus aus den Dienstplänen, die Sie schon haben (z. B. aus MediFox). Laden Sie dafür **einmal einige
+Die App lernt Ihr Haus aus den Dienstplänen, die Sie schon haben (z. B. aus Ihrem bisherigen Dienstplanprogramm). Laden Sie dafür **einmal einige
 vergangene Monate** hoch, am besten drei oder mehr. Danach plant die App die nächsten Monate selbst; neue Excel-Dateien
 sind nicht mehr nötig.
 

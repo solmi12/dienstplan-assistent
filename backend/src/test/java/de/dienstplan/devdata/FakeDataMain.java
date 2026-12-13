@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Writes the fake MediFox exports. From backend/:
+ * Writes the fake plan files (standard layout). From backend/:
  * <pre>
  *   ./mvnw test-compile exec:java                                   # December 2026, seed 42
  *   ./mvnw test-compile exec:java -Dexec.args="2027-01 7"           # other month / seed
@@ -26,12 +26,12 @@ public final class FakeDataMain {
         FakePlan clean = FakeDataGenerator.generate(month, seed);
         ErrorInjector.Result withErrors = ErrorInjector.inject(clean);
 
-        String base = "fake-medifox-" + month;
+        String base = "fake-plan-" + month;
         Path cleanFile = dir.resolve(base + ".xlsx");
         Path errorFile = dir.resolve(base + "-mit-fehlern.xlsx");
         Path errorList = dir.resolve(base + "-mit-fehlern.txt");
-        MediFoxExcelWriter.write(clean, cleanFile);
-        MediFoxExcelWriter.write(withErrors.plan(), errorFile);
+        StandardLayoutExcelWriter.write(clean, cleanFile);
+        StandardLayoutExcelWriter.write(withErrors.plan(), errorFile);
 
         List<String> lines = new ArrayList<>();
         lines.add("Bekannte Regelverstöße in " + errorFile.getFileName() + " (TESTDATEN, Seed " + seed + "):");

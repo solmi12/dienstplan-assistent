@@ -50,7 +50,7 @@ class ImportPreviewService {
             "Juli", "August", "September", "Oktober", "November", "Dezember");
 
     private final JdbcTemplate jdbc;
-    private final MediFoxPlanReader reader = new MediFoxPlanReader();
+    private final StandardLayoutReader reader = new StandardLayoutReader();
     private final ImportLayoutStore layouts;
 
     ImportPreviewService(JdbcTemplate jdbc, ImportLayoutStore layouts) {
@@ -81,7 +81,7 @@ class ImportPreviewService {
             throw new FieldProblemsException(layout.problems());
         }
         List<ImportLayoutStore.Saved> saved = layout == null ? layouts.all(home) : List.of();
-        MediFoxPlanReader.Reading reading = reader.read(file, monthIfMissing, layout,
+        StandardLayoutReader.Reading reading = reader.read(file, monthIfMissing, layout,
                 saved.stream().map(ImportLayoutStore.Saved::layout).toList());
         ImportPreview.SavedLayout savedLayout = reading.savedIndex() < 0 ? null
                 : new ImportPreview.SavedLayout(saved.get(reading.savedIndex()).id(), saved.get(reading.savedIndex()).name());
@@ -99,7 +99,7 @@ class ImportPreviewService {
         }
         SheetPreview sheet = sheetPreview(shown, reading.sheetNames());
         boolean monthMissing = read.problems().stream()
-                .anyMatch(p -> MediFoxPlanReader.MONTH_NOT_FOUND.equals(p.message()));
+                .anyMatch(p -> StandardLayoutReader.MONTH_NOT_FOUND.equals(p.message()));
         // the file is an Excel, but the app could not read it as it understood it: the PDL shows where things are
         boolean layoutMissing = sheet != null && !monthMissing && read.hasErrors();
 

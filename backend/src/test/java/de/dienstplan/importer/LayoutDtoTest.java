@@ -15,7 +15,7 @@ class LayoutDtoTest {
     private static final YearMonth FEBRUARY = YearMonth.of(2027, 2);
 
     @Test
-    void theMediFoxLayoutInExcelTerms() {
+    void theStandardLayoutInExcelTerms() {
         Layout detected = new Layout("Dienstplan", FEBRUARY, 3, 2, 4, 0, 5, new Layout.Field(0, 1), new Layout.Field(0, null),
                 new Layout.Field(1, 0), new Layout.Field(1, 1), new Layout.Field(33, 0), new Layout.Field(34, 0));
 

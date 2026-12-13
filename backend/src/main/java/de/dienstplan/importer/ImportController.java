@@ -18,7 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import de.dienstplan.web.FieldProblemException;
 
-/** Excel import of a plan (MediFox, or any layout the PDL shows). Only the PDL imports. */
+/** Excel import of a plan (standard layout, or any layout the PDL shows). Only the PDL imports. */
 @RestController
 @RequestMapping("/api/imports")
 class ImportController {

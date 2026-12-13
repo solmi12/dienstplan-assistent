@@ -12,7 +12,7 @@ import de.dienstplan.importer.ImportedMonth.Contract;
 import de.dienstplan.importer.SheetGrid.GridCell;
 
 /**
- * The reader with a hand-built grid and a layout that is not the MediFox one (step A of "import of any layout"):
+ * The reader with a hand-built grid and a layout that is not the standard one (step A of "import of any layout"):
  * a running number in column A, names in column B, no weekday row, Soll right of the days. Invented names.
  */
 class GridReaderTest {
@@ -58,7 +58,7 @@ class GridReaderTest {
     }
 
     /**
-     * Rows per person left empty (automatic MediFox blocks) on a one-row-per-person file: the row below the name is
+     * Rows per person left empty (automatic standard layout blocks) on a one-row-per-person file: the row below the name is
      * the next person, not a title. Asked instead of merging the two (would lose the second person silently).
      */
     @Test
@@ -87,7 +87,7 @@ class GridReaderTest {
         assertThat(new GridReader(grid, oneRow).read().people()).extracting(ImportedMonth.Person::name)
                 .containsExactly("Muster, Anna", "Beispiel, Ben");
 
-        // with the title below the name (as MediFox has it) the row below is the title, as before
+        // with the title below the name (as the standard layout has it) the row below is the title, as before
         Layout withTitle = new Layout("Plan", FEBRUARY, 0, 3, null, 1, 1, null, null, new Layout.Field(1, 1),
                 new Layout.Field(2, null), null, null, null, null);
         assertThat(new GridReader(grid, withTitle).read().people()).singleElement()

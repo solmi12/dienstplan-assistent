@@ -164,7 +164,7 @@
 			<artifactId>testcontainers-postgresql</artifactId>
 			<scope>test</scope>
 		</dependency>
-		<!-- Excel: the importer (M3) reads the MediFox export; the fake-data generator writes test files. -->
+		<!-- Excel: the importer (M3) reads the plan file; the fake-data generator writes test files. -->
 		<!-- export (M7): PDF of a month's plan, built in memory -->
 		<dependency>
 			<groupId>com.github.librepdf</groupId>

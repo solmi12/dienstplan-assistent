@@ -7,8 +7,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Finds the {@link Layout} of a plan sheet. Pure: no database. Step A knows one layout, the MediFox print
- * (docs/test-dienstplan-2026-12.xlsx, a TEST ASSUMPTION, see {@link MediFoxPlanReader}):
+ * Finds the {@link Layout} of a plan sheet. Pure: no database. Step A knows one layout, the standard layout print
+ * (docs/test-dienstplan-2026-12.xlsx, a TEST ASSUMPTION, see {@link StandardLayoutReader}):
  * <ul>
  *   <li>Sheet "Dienstplan", else the first sheet. Month and year in the first rows ("… Dezember 2026").</li>
  *   <li>Header row = the first row with the day numbers 1 and 2 next to each other; the weekday row below it.
@@ -37,7 +37,7 @@ final class LayoutDetector {
             month = monthIfMissing;
         }
         if (month == null) {
-            return new Detection(grid, null, MediFoxPlanReader.MONTH_NOT_FOUND);
+            return new Detection(grid, null, StandardLayoutReader.MONTH_NOT_FOUND);
         }
         int[] header = findHeader(grid);
         if (header == null) {

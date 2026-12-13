@@ -6,7 +6,7 @@ import java.time.YearMonth;
 import java.util.List;
 
 /**
- * What the reader found in one MediFox plan, exactly as written; nothing is looked up or calculated
+ * What the reader found in one plan file, exactly as written; nothing is looked up or calculated
  * yet. Codes and marks are raw text: whether "AB" is a station or "FW" a mark is decided when saving.
  *
  * @param holidays days the header marks as holiday ("Fe")

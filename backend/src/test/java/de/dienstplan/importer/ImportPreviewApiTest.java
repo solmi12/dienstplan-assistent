@@ -223,7 +223,7 @@ class ImportPreviewApiTest {
              "rowsPerPerson": 1, "contract": {"column": "C", "row": 1}}""";
 
     /**
-     * Not the MediFox print: sheet "Plan", one row per person (Nr | Name | Vertrag | days), the days as dates
+     * Not the standard layout print: sheet "Plan", one row per person (Nr | Name | Vertrag | days), the days as dates
      * (01.02., 02.02., …) in row 3, a sum row below the people. Anna (known, same contract): F6 on 01.02., X on
      * 02.02.; Erika (new, no contract): F6 on 03.02.
      */
@@ -321,7 +321,7 @@ class ImportPreviewApiTest {
     }
 
     @Test
-    void theMediFoxLayoutFoundByTheAppIsShown() throws Exception {
+    void theStandardLayoutFoundByTheAppIsShown() throws Exception {
         preview(PDL_A, februaryPlan())
                 .andExpect(jsonPath("$.layout.sheet").value("Dienstplan"))
                 .andExpect(jsonPath("$.layout.dayHeaderRow").value(4))

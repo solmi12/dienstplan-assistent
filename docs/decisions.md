@@ -1,0 +1,196 @@
+# Decisions (dated, in date order)
+
+The history of the business decisions, moved from CLAUDE.md "Business constraints" on 2026-12-12. The text of each
+entry is unchanged; entries that mixed several dates are split, each part under its own date ("part of ..." says
+where it came from). Later entries win over earlier ones; the rules as they stand now are in docs/business-rules.md.
+Decisions recorded inside the backend notes stay there (docs/backend-state.md) and are listed here as pointers.
+
+## 2026-11-25
+
+- GDPR: employee data only, no health data. Absences stored as "abwesend", never with a reason.
+  Exception (user decision 2026-11-25): the legend code Kal "Krank außerhalb Lfz" is loaded as in the plan file's legend;
+  the PDL assigns it when a colleague is sick.
+
+- ArbZG: 11 h rest and 10 h per day are hard rules, on by default. The PDL may change the numbers and
+  turn them off (user decision 2026-11-25); the settings page shows the legal value next to them.
+
+- Employee title vs. group (user decision 2026-11-25):
+  - Title is free text ("Krankenschwester/Krankenpfleger", anything), set by the PDL or read from the
+    export. Display only; the rules never read it.
+  - Group is one fixed choice the PDL picks per person: FACHKRAFT, HELFER, AZUBI, VERWALTUNG, SONSTIGE.
+    The rules use only the group. SONSTIGE (people who run events and activities) and VERWALTUNG are
+    never counted for care shifts, and need no extra message.
+    Missing group = "Gruppe fehlt", to be set by PDL; never guessed from the title.
+  - Usually PDL, stellv. PDL, WBL, Pflegefachkraft = Fachkraft; Pflegehilfskraft = Helfer.
+  - A Fachkraft may fill a Helfer slot, not the reverse.
+
+- Staffing count (user decision 2026-11-25):
+  - Azubi counts as Helfer by default (PDL can turn it off); never as Fachkraft.
+  - The code decides how a Fachkraft counts: on a code open to Fachkräfte she counts as Fachkraft; on a
+    Helfer code (PDL set "who may work it" without FACHKRAFT, e.g. N) she counts as Helfer. Not set yet = group.
+  - Azubi may work every code open to Helfer (Azubi = Helfer). Missing group on a care shift is reported
+    ("Gruppe fehlt – bitte festlegen"), because the person counts for nothing.
+  - Verwaltung codes (A1, ...) never count, even for a Fachkraft. But when a shift lacks a Fachkraft, the
+    violation gets a hint naming Fachkräfte in Verwaltung that day ("Als Fachkraft einsetzen?"); PDL decides.
+
+- Fixed entries (user decision 2026-11-25): per shift code the PDL sets "Ganzer Tag – kein Dienst daneben"
+  (blocksDay; default yes for ABWESEND and SCHULE). UR/Kal + shift and Schule day + shift = hard violation;
+  FW + shift is allowed (FW starts with no). The planner never changes locked cells (checked in M5/M6).
+
+- Buildings (user decision 2026-11-25): working in a building the person may not work in is a hard rule
+  (ALLOWED_BUILDING; allowed = home building + buildings the PDL added, table employee_building).
+  Person without any building is not checked. "Stay in home building" stays a soft planner rule (M6).
+
+- "Who may work it" (allowed qualifications) and "which building" are set by the PDL, only for codes where
+  people work. Absences and marks (categories ABWESEND, MARKER) never need them (user decision 2026-11-25).
+
+- Monthly hours balance (user decision 2026-11-25, seen on the "Gesamtplanung" print of the standard layout):
+  - Per person and month the standard layout shows: contract hours (e.g. "40,00 Std./Woche", or "104,00 Std./Jahr"),
+    Soll (hours to work this month), Saldo VM (balance from last month), Ist (planned hours) and Saldo.
+  - Ist = sum of the legend hours of all the person's shifts in the month.
+  - Saldo = Saldo VM + Ist - Soll (checked against 4 rows of the print). Balances carry over month to month.
+  - Soll and Saldo VM are READ from the export (M3), never calculated by us (month length, holidays and
+    yearly contracts make it unclear; e.g. 104,00 Std./Jahr shows Soll 8,00, rule unknown).
+  - The planner (M6) aims for Ist close to Soll, taking Saldo VM into account, and shows the new Saldo.
+    In the rule catalogue: a soft rule "monthly hours close to Soll", allowed deviation set by the PDL.
+  - No money: the app never stores salaries or hourly rates. Payroll and paying out plus hours are
+    done outside the app.
+
+## 2026-11-26
+
+- Stations (user decision 2026-11-26): what the code calls "building" is shown to the PDL as "Station".
+  A home has one or more stations (name + short code as in plan cells, e.g. AB), from the Excel or added by
+  the PDL. Per station and shift the PDL sets minimum and "better" numbers of Fachkräfte and Helfer, the
+  same every day. Below minimum = hard; below "better" = soft. Extra Fachkräfte fill Helfer places.
+  If the Excel has only station names, the app asks the PDL for the numbers ("Besetzung fehlt").
+  Planner (M6): share weekends fairly; now a HARD rule, see decisions 2026-11-27.
+
+- Rule templates (user decision 2026-11-26): the catalogue stays fixed, but the PDL adds rules from
+  templates as often as she wants, for everybody or one person, hard or soft, own numbers:
+  MAX_DAYS_IN_ROW (suggest 6), MAX_NIGHTS_IN_ROW (4), MAX_WEEKENDS_PER_MONTH (2), NEVER_ON_WEEKDAYS,
+  NOT_NEXT_DAY (after shift X not Y), FREE_DAYS_AFTER_NIGHTS. Weights always set by the PDL.
+  MAX_WEEKENDS_PER_MONTH counts worked Saturdays and worked Sundays separately, each day in its own month
+  (user decision 2026-11-26). Free days after nights: the day the last night ends counts as free if no
+  shift starts on it (confirmed 2026-11-26).
+
+- Import flow (user decision 2026-11-26): upload -> preview with questions -> import, then rule check.
+  Recorded in docs/backend-state.md, importer (POST /api/imports/preview).
+
+## 2026-11-27
+
+- (part of "Staffing count", 2026-11-25:)
+  - (Dropped by user 2026-11-27: per-Azubi days. Azubi = Helfer by default, PDL can switch it off and picks the
+    group when creating a person.) Old plan was: per Azubi the PDL sets hours and the days they work; on those
+    days the Azubi counts as Helfer. Azubi mark comes from the Excel or the PDL.
+
+- "Kann nur" / "lieber" (user decision 2026-11-27, replaces the "only Früh -> kann nur Früh" reading of 2026-11-25):
+  learned per person from the care shifts (Früh/Spät/Nacht/Geteilt) of ALL imported months together,
+  recalculated after each import. The fewest kinds that together reach >= 80% (user 2026-11-27, was 90) -> suggestion "kann nur <kinds>"
+  (type ONLY, hard once confirmed); otherwise the fewest kinds reaching >= 70% -> "lieber <kinds>" (type LIKES,
+  soft); below that no suggestion. Example: 50% Früh + 50% Spät -> "kann nur Früh, Spät". All four kinds =
+  no restriction, no row. The PDL can change 80 and 70 (rule settings). Every suggestion needs the PDL to
+  confirm; confirmed rows are never touched by learning; unconfirmed rows are replaced or removed on
+  recalculation. Unconfirmed "kann nur" -> rule check asks "Bitte bestätigen"; confirmed -> hard.
+  "Lieber" is NOT reported by the rule check; shown on the employee page and used by the planner (M6) only.
+
+- Import answers (user decision 2026-11-27): the PDL answers every preview question in the import dialog.
+  Person new or similar: pick the existing person, create a new one, or skip (skipped people's shifts are
+  not imported; the report says so). Unknown shift code: define it in the dialog (name, times, paid hours,
+  type) or skip (cells stay empty). New person's home station: the PDL picks (hint: most used in the plan)
+  or leaves it empty. Contract hours missing: ask the PDL; she enters them or chooses "später" (Vertrag fehlt).
+  Matching a similar name: the dialog also asks "activate?" if that person is inactive and "take the file's
+  contract or keep?" if the contracts differ; nothing happens silently. A new contract from the file is named
+  as written in the Excel ("27,00 Std./Woche") and starts on the 1st of the imported month (PDL may rename).
+  A code defined in the dialog is valid from the 1st of the imported month; for a retired code this is a new
+  version, old versions stay unchanged (user decisions 2026-11-27).
+
+- Decisions 2026-11-27 (user, coordinator session):
+  - Staffing is the same every day (no weekday/weekend numbers). Requirement rows get valid_from: old plans
+    are always checked with the numbers valid then, never changed.
+  - Staffing suggestion from imports: count per day and shift (Früh/Spät/Nacht/Geteilt) for the WHOLE home
+    (no station split; row with buildingId null) how many Fachkräfte and Helfer worked. Suggest minimum =
+    lowest count seen (hard), "better" = highest count seen (soft, being 1-2 below is fine). PDL confirms.
+  - Min Fachkraft is never broken. Confirmed "kann nur" is hard, but may be broken only as the very last
+    option when nothing else is possible: shown last with a clear warning, the PDL decides.
+  - "Kann nur" default threshold 80% (was 90), "lieber" 70%. minShifts stays: the PDL enters it, or the app
+    suggests it from the imports = average number of care shifts per person per imported month; shown as
+    "Vorschlag aus Import: X Schichten – bitte bestätigen" until the PDL confirms.
+  - Weekends: HARD rule per care worker and month: at least N free weekends AND at least M worked weekends;
+    PDL sets N and M; without PDL input everyone gets the chance to work and to be free (default N=1, M=1).
+  - Three plans (M6) = top 3 by score.
+  - Roles now: everyone using the app acts as PDL, sees the whole home; WBL (Wohnbereichsleitung) roles later.
+  - Plan editing: the PDL opens a (next) month's plan, selects days for a person, picks a code (e.g. Urlaub);
+    stored as locked entries, used by the rule check and the planner. Allowed: PDL and anyone the PDL gives
+    the permission ("Plan bearbeiten") to.
+  - Wunschfrei = legend code WF "Wunsch Frei" (MARKER). The PDL enters it in the plan like Urlaub; it is HARD
+    like Urlaub/Krank: blocksDay defaults to yes for WF (no shift that day), locked, the planner never changes it.
+    It is a fixed entry, not a weight.
+
+- Pointers to decisions recorded in docs/backend-state.md: V13 Wunschfrei (WF locked + blocks_day, user decision
+  2026-11-27); WEEKENDS (rules.WeekendsRule, user decision 2026-11-27); PREFERENCE_LEARNING minShifts (user
+  confirmed 2026-11-27).
+
+## 2026-11-28
+
+- (part of "Decisions 2026-11-27":)
+  - Ersatz finden ranking (user OK 2026-11-28): "kann nur" emergency candidates last; then whoever closes the
+    Fachkraft/staffing gap; then fewest soft penalties (× PDL weight); then Saldo closest to 0; then name.
+
+- (part of "Decisions 2026-11-27":)
+  - Future month (user 2026-11-28): the PDL sees only days and all employee names, finds the person, selects
+    days and sets Urlaub/WF. No rule check on such a month; the rules run when the plan is generated (M6) around
+    what is already entered.
+    The PDL picks ANY month and year (month/year picker); a month without a plan shows all active employees and
+    its plan is created automatically on the first entry (user 2026-11-28).
+
+- (part of "Decisions 2026-11-27":)
+  - docs/shift-codes.csv stays out of git (user 2026-11-28); tests that need it skip when it is missing.
+
+- Pointer: Ersatz finden order (user OK 2026-11-28) as built: docs/backend-state.md, replacement (M4).
+
+## 2026-11-30
+
+- (part of "Monthly hours balance", 2026-11-25:)
+  - CHANGED (user 2026-11-30): the Excel is uploaded ONCE (onboarding, some past months). The app keeps all data
+    (codes, employees, contracts, groups, stations, plans) and plans every later month itself; no new Excel.
+    So for new months the app calculates Soll: the formula is LEARNED from the imported months (backend tries
+    plain formulas from contract hours and the month's days, picks the one matching the imported Soll values,
+    shows the match to the PDL, PDL confirms; no match = PDL enters Soll). Saldo VM of a new month = Saldo of
+    the month before (Saldo = Saldo VM + Ist - Soll). Imported months keep their values as read.
+
+- (part of "Decisions 2026-11-27":)
+  - Done 2026-11-30 (was to do 2026-11-28): employee active from/until a date (e.g. someone leaving on
+    31.03.), used for future months, the rule check and the planner.
+    Decided (user 2026-11-30): two dates per person, "Aktiv ab" and optional "Aktiv bis"; "active" is always
+    worked out from the dates (Deaktivieren = Aktiv bis today), no separate switch. A month where the person
+    starts/leaves mid-month shows the row with the days outside greyed out (no entry possible); a shift on such a
+    day is a HARD violation. Weekend rule is checked as usual for the whole month (no special case). Import with
+    shifts outside the dates: preview asks the PDL (extend the person's dates or skip those shifts).
+
+- (part of "Decisions 2026-11-27":)
+  - Import of ANY Excel layout (user 2026-11-30): homes upload different Excel types (standard layout variants, other
+    programs, hand-made plans); the app must handle all of them. What it cannot read or understand, it ASKS the
+    PDL about (which column/row is the name, days, code, station, contract, Soll...; unknown values), never guesses
+    silently. A layout the PDL mapped once is remembered for the next file of the same kind. Will be tested with
+    many real-looking files.
+    Answers (user 2026-11-30): a) a cell the app cannot read (only a colour, unknown text) counts as FREI by default
+    (as in the old Excel example) AND the preview asks the PDL about it (keep frei or set a code). b) one month per
+    file/import. c) a file may have no stations: import and plan suggestions work without station; the plan row
+    always has the station cell next to the name, left empty when unknown, and the PDL can fill it in by hand
+    there. d) mapped layouts are saved automatically with a default name, managing them later (user confirmed 2026-11-30).
+
+- (part of "Decisions 2026-11-27":)
+  - Import ENTRY_CONFLICT (user 2026-11-30): one card per day stays, plus per person one button "Alle
+    App-Einträge behalten" / "Alle aus der Datei übernehmen"; single days can still be changed afterwards.
+
+- Pointer: Aktiv ab/bis as built (user 2026-11-30, V17; deactivate = still active today, gone tomorrow):
+  docs/backend-state.md, "Aktiv ab/bis".
+
+## 2026-12-10
+
+- Pointers: production setup (user OK, HTTPS "both") and first-run setup / admin module (user OK):
+  docs/backend-state.md, "Production setup" and "First-run setup".
+
+## 2026-12-11
+
+- Pointer: marks next to the day's entry (V23, user OK 2026-12-11): docs/backend-state.md, importer "Marks".

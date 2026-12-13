@@ -17,7 +17,7 @@ import de.dienstplan.importer.ImportedMonth.Problem;
  * and the people and days ({@link GridReader}).
  *
  * <p>ASSUMPTION (2026-11-26): the only layout known so far follows docs/test-dienstplan-2026-12.xlsx, a test
- * file built like the printed MediFox "Gesamtplanung"; a real export may differ (import of any layout: user
+ * file built like the printed "Gesamtplanung" of the standard layout; a real export may differ (import of any layout: user
  * decision, steps B-E):
  * <ul>
  *   <li>Sheet "Dienstplan" (else the first sheet). Month and year somewhere in the first rows,
@@ -31,7 +31,7 @@ import de.dienstplan.importer.ImportedMonth.Problem;
  * </ul>
  * Numbers may be written 169.4, 169,40 or 1.234,50.
  */
-public final class MediFoxPlanReader {
+public final class StandardLayoutReader {
 
     /** The error when the file names no month; the PDL may then give it ({@link #read(InputStream, YearMonth)}). */
     public static final String MONTH_NOT_FOUND = "Monat und Jahr nicht gefunden (z. B. \"Dezember 2026\" in der Überschrift)";

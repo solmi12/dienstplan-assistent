@@ -176,7 +176,7 @@ final class GridReader {
     }
 
     /**
-     * The name in row r: the name cell, or with first and last name in two columns "Nachname, Vorname" (as MediFox
+     * The name in row r: the name cell, or with first and last name in two columns "Nachname, Vorname" (as the standard layout
      * writes it, so people are matched the same way); only one of them filled = that one.
      */
     private String nameAt(int r) {
@@ -207,7 +207,7 @@ final class GridReader {
     }
 
     /**
-     * Automatic blocks (no rows per person) always take the row below the name. In MediFox the title stands there;
+     * Automatic blocks (no rows per person) always take the row below the name. In the standard layout the title stands there;
      * if the layout says nothing about a title there and the cell holds a name-like text (not a contract), it is
      * most likely the next person of a one-row-per-person file: that text, else null.
      */
@@ -231,7 +231,7 @@ final class GridReader {
     }
 
     /**
-     * Fixed rows per person: exactly those. Else (MediFox) row 2 always belongs to the block. After it: contract
+     * Fixed rows per person: exactly those. Else (standard layout) row 2 always belongs to the block. After it: contract
      * rows and rows with an empty name cell (more marks). The next name, the signature line or an empty row ends it.
      */
     private int blockEnd(int start) {
@@ -325,7 +325,7 @@ final class GridReader {
 
     /**
      * The contract text: at its row, or (row not fixed) the last row of the block that looks like one
-     * (MediFox blocks: from the third row on).
+     * (standard layout blocks: from the third row on).
      */
     private String contractText(int start, int end) {
         Layout.Field field = layout.contract();
