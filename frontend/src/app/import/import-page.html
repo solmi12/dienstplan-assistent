@@ -62,7 +62,7 @@
   @if (inQueue() && phase() === 'run') {
     <app-import-run-bar
       [label]="progressLabel()"
-      [reading]="busy() && !preview() ? (file()?.name ?? '') : ''"
+      [reading]="busy() && !preview() ? fileName() : ''"
       [imported]="!!result()"
       [importing]="importing()"
       (skip)="skipFile()"
@@ -86,24 +86,62 @@
     >
       <input
         type="file"
-        accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+        accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,.pdf,application/pdf,image/*"
         multiple
         (change)="onPick($event)"
         [disabled]="busy()"
       />
       <span class="drop-icon"><app-icon name="upload" [size]="28" /></span>
       @if (busy()) {
-        <span class="drop-title" aria-live="polite">„{{ file()?.name }}“ wird gelesen …</span>
+        <span class="drop-title" aria-live="polite">„{{ fileName() }}“ wird gelesen …</span>
+        @if (readingPictures()) {
+          <span class="drop-hint"
+            >Die KI liest den Plan – das kann bis zu einer Minute dauern.</span
+          >
+        }
       } @else {
-        <span class="drop-title">Excel-Dateien hierher ziehen oder <u>auswählen</u></span>
+        <span class="drop-title"
+          >Excel-Dateien, PDF oder Fotos hierher ziehen oder <u>auswählen</u></span
+        >
         <span class="drop-hint"
-          >Eine oder mehrere Dateien (je ein Monat), höchstens 10 MB pro Datei</span
+          >Excel: eine oder mehrere Dateien (je ein Monat), höchstens 10 MB pro Datei. Fotos / PDF:
+          alle Bilder eines Plans zusammen – die KI liest sie, Sie prüfen alles vor dem
+          Import.</span
         >
       }
     </label>
   }
 
   @if (!preview() && !inQueue() && !result() && !busy()) {
+    <section class="pictures rise-in" aria-labelledby="pictures-title">
+      <h2 id="pictures-title">Fotos / PDF eines Plans</h2>
+      @if (pictures().length > 0) {
+        <ul>
+          @for (p of pictures(); track $index) {
+            <li>
+              <app-icon name="upload" [size]="16" />
+              <span class="file-name">{{ p.name }}</span>
+              <button type="button" class="btn ghost" (click)="removePicture($index)">
+                Entfernen
+              </button>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="hint">Noch keine Bilder. Mehrere Fotos oder Seiten gehören zu einem Plan.</p>
+      }
+      <div class="actions">
+        <label class="btn">
+          <input type="file" accept="image/*" capture="environment" (change)="onCamera($event)" />
+          Foto aufnehmen
+        </label>
+        @if (pictures().length > 0) {
+          <button type="button" class="btn primary" (click)="readPictures()">
+            Plan lesen ({{ pictures().length }} {{ pictures().length === 1 ? 'Bild' : 'Bilder' }})
+          </button>
+        }
+      </div>
+    </section>
     <app-import-layouts />
   }
 
@@ -115,7 +153,7 @@
     <section class="summary rise-in" aria-label="Zusammenfassung">
       <div class="file">
         <app-icon name="upload" [size]="18" />
-        <span class="file-name">{{ file()?.name }}</span>
+        <span class="file-name">{{ fileName() }}</span>
         @if (!inQueue()) {
           <button type="button" class="btn ghost" (click)="reset()">Andere Datei</button>
         }

@@ -58,7 +58,8 @@ describe('ImportPage', () => {
     fixture.detectChanges();
     for (const r of httpMock.match(buildingsUrl)) r.flush(TEST_BUILDINGS);
     // saved layouts list, shown again with the upload box
-    for (const r of httpMock.match(`${TEST_SETTINGS.apiUrl}/import-layouts`)) if (!r.cancelled) r.flush([]);
+    for (const r of httpMock.match(`${TEST_SETTINGS.apiUrl}/import-layouts`))
+      if (!r.cancelled) r.flush([]);
     // the legend of the month, loaded only for unknown codes and colours ("Vorhandenen Code verwenden")
     for (const r of httpMock.match((q) => q.url === codesUrl)) {
       r.flush([
@@ -195,10 +196,81 @@ describe('ImportPage', () => {
     expect(el().querySelector('.drop')).not.toBeNull();
   });
 
-  it('refuses other files than Excel without asking the server', () => {
-    pick(xlsx('plan.pdf'));
+  it('refuses other files than Excel, PDF or photos without asking the server', () => {
+    pick(xlsx('plan.txt'));
     httpMock.expectNone(url);
-    expect(el().querySelector('.alert')?.textContent).toContain('.xlsx oder .xls');
+    expect(el().querySelector('.alert')?.textContent).toContain('.xlsx oder .xls), PDF oder Fotos');
+  });
+
+  describe('photos / PDF of one plan', () => {
+    const photo = (name: string, type = 'image/jpeg') => new File(['x'], name, { type });
+    const buttonWith = (text: string) =>
+      [...el().querySelectorAll('button')].find((b) => b.textContent?.includes(text)) as
+        HTMLButtonElement | undefined;
+
+    it('collects the pictures first, reads them together, then uses the readingId only', async () => {
+      pick(photo('seite1.jpg'), photo('seite2.pdf', 'application/pdf'));
+      await settle();
+      httpMock.expectNone(url); // nothing sent before "Plan lesen"
+      const names = [...el().querySelectorAll('.pictures li .file-name')].map((n) => n.textContent);
+      expect(names).toEqual(['seite1.jpg', 'seite2.pdf']);
+      expect(el().querySelector('.pictures input[capture=environment]')).not.toBeNull();
+
+      pick(photo('seite3.png', 'image/png')); // more can be added
+      await settle();
+      buttonWith('Entfernen')!.click(); // seite1 out again
+      fixture.detectChanges();
+      buttonWith('Plan lesen (2 Bilder)')!.click();
+      fixture.detectChanges();
+      expect(el().textContent).toContain('„2 Bilder“ wird gelesen');
+      expect(el().textContent).toContain('Die KI liest den Plan');
+
+      const first = httpMock.expectOne(url);
+      const sent = first.request.body as FormData;
+      expect(sent.getAll('file').map((f) => (f as File).name)).toEqual([
+        'seite2.pdf',
+        'seite3.png',
+      ]);
+      first.flush(
+        preview({
+          month: null,
+          readingId: 'r1',
+          questions: [question({ id: 'month', type: 'MONTH_MISSING', text: 'Welcher Monat?' })],
+        }),
+      );
+      await settle();
+
+      // the month answer: the kept reading, not the pictures again
+      const monthInput = el().querySelector('input[type=month]') as HTMLInputElement;
+      monthInput.value = '2026-12';
+      monthInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      (el().querySelector('.month-answer button') as HTMLButtonElement).click();
+      const again = httpMock.expectOne(url);
+      const body = again.request.body as FormData;
+      expect(body.get('readingId')).toBe('r1');
+      expect(body.get('month')).toBe('2026-12');
+      expect(body.has('file')).toBe(false);
+      again.flush(preview({ readingId: 'r1', questions: [] }));
+      await settle();
+      expect(el().querySelector('.file-name')?.textContent).toBe('2 Bilder');
+
+      buttonWith('Importieren')!.click();
+      const imp = httpMock.expectOne(importUrl);
+      const importBody = imp.request.body as FormData;
+      expect(importBody.get('readingId')).toBe('r1');
+      expect(importBody.has('file')).toBe(false);
+      expect(importBody.get('month')).toBe('2026-12');
+      expect(JSON.parse(await (importBody.get('answers') as Blob).text())).toEqual({ answers: [] });
+      imp.flush({ message: 'x' }, { status: 400, statusText: 'Bad Request' });
+      await settle();
+    });
+
+    it('does not mix Excel and pictures in one upload', () => {
+      pick(xlsx('plan.xlsx'), photo('foto.jpg'));
+      httpMock.expectNone(url);
+      expect(el().querySelector('.alert')?.textContent).toContain('getrennt hochladen');
+    });
   });
 
   it('takes an older Excel file (.xls) too', () => {

@@ -6,7 +6,10 @@ import { ImportAnswer, ImportResult } from './import-answers';
 import { Layout } from './import-layout';
 import { ImportPreview } from './import-preview';
 
-/** Excel import of a plan file. Only role PDL; the backend refuses everyone else. */
+/**
+ * Import of a plan: an Excel file, or photos / PDF of one plan (read by the AI in the backend). Only role PDL; the
+ * backend refuses everyone else.
+ */
 @Injectable({ providedIn: 'root' })
 export class ImportApi {
   private readonly http = inject(HttpClient);
@@ -25,6 +28,38 @@ export class ImportApi {
     // only to look at another sheet before showing the layout; the reading stays the same
     else if (sheet) body.append('sheet', sheet);
     return firstValueFrom(this.http.post<ImportPreview>(`${this.url}/preview`, body));
+  }
+
+  /**
+   * Photos / PDF of ONE plan: the backend's AI reads them once and keeps the reading; the answer has its readingId,
+   * which the month answer and the import send instead of the pictures.
+   */
+  previewPictures(pictures: File[], month?: string): Promise<ImportPreview> {
+    const body = new FormData();
+    for (const p of pictures) body.append('file', p);
+    if (month) body.append('month', month);
+    return firstValueFrom(this.http.post<ImportPreview>(`${this.url}/preview`, body));
+  }
+
+  /** The kept reading again (e.g. with the month answered); the pictures are not read again. */
+  previewReading(readingId: string, month?: string): Promise<ImportPreview> {
+    const body = new FormData();
+    body.append('readingId', readingId);
+    if (month) body.append('month', month);
+    return firstValueFrom(this.http.post<ImportPreview>(`${this.url}/preview`, body));
+  }
+
+  /** Imports the kept reading with the PDL's answers (same answers as for an Excel). */
+  importReading(
+    readingId: string,
+    month: string | undefined,
+    answers: ImportAnswer[],
+  ): Promise<ImportResult> {
+    const body = new FormData();
+    body.append('readingId', readingId);
+    if (month) body.append('month', month);
+    body.append('answers', json({ answers }));
+    return firstValueFrom(this.http.post<ImportResult>(this.url, body));
   }
 
   /**

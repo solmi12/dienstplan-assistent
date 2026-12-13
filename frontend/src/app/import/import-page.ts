@@ -51,9 +51,12 @@ import {
   newItem,
   sortByMonth,
 } from './import-queue';
+import { isPlanPicture, shrinkPhoto } from './plan-pictures';
 
 /**
- * Excel import of a plan file, for the PDL:
+ * Import of a plan, for the PDL: an Excel file, or photos / PDF of one plan (collected first: picked, dropped or
+ * taken with the camera, then "Plan lesen"; the backend's AI reads them once, the preview's readingId is sent
+ * instead of the pictures afterwards):
  * 1. upload -> preview (POST /api/imports/preview): problems, questions and the plan, nothing saved;
  * 2. the PDL answers every question, then "Importieren" (POST /api/imports) saves all or nothing;
  * 3. the result shows what was created and skipped, and the rule check of the month.
@@ -80,6 +83,19 @@ export class ImportPage {
   protected readonly user = inject(CurrentUser);
 
   protected readonly file = signal<File | null>(null);
+  /** Photos / PDF collected for one plan, before "Plan lesen". */
+  protected readonly pictures = signal<File[]>([]);
+  /** The pictures of the plan being read / shown (empty for an Excel). */
+  private readonly readFiles = signal<File[]>([]);
+  /** The backend's kept reading of those pictures (from the preview). */
+  private readingId: string | undefined;
+  protected readonly readingPictures = computed(() => this.readFiles().length > 0);
+  /** What is being read / shown: the Excel's name, or the pictures. */
+  protected readonly fileName = computed(() => {
+    const pics = this.readFiles();
+    if (pics.length > 1) return `${pics.length} Bilder`;
+    return pics[0]?.name ?? this.file()?.name ?? '';
+  });
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly preview = signal<ImportPreview | null>(null);
@@ -300,12 +316,18 @@ export class ImportPage {
     }
     this.importing.set(true);
     try {
-      const result = await this.api.importPlan(
-        file,
-        this.previewMonth,
-        toAnswers(p, this.drafts()),
-        this.previewLayout,
-      );
+      const result = this.readingId
+        ? await this.api.importReading(
+            this.readingId,
+            this.previewMonth,
+            toAnswers(p, this.drafts()),
+          )
+        : await this.api.importPlan(
+            file,
+            this.previewMonth,
+            toAnswers(p, this.drafts()),
+            this.previewLayout,
+          );
       this.result.set(result);
       this.updateItem(this.current(), { status: 'done', result });
     } catch (error) {
@@ -391,10 +413,47 @@ export class ImportPage {
     if (file && this.month()) this.read(file, this.month(), this.previewLayout);
   }
 
-  /** One file = as before; several = the queue. */
+  /** Photos / PDF go to the pictures of one plan; Excel: one file = as before, several = the queue. */
   private pickFiles(files: File[]): void {
+    const pics = files.filter(isPlanPicture);
+    if (pics.length > 0 && pics.length < files.length) {
+      this.error.set('Bitte Excel-Dateien und Fotos / PDF getrennt hochladen.');
+      return;
+    }
+    if (pics.length > 0) {
+      void this.addPictures(pics);
+      return;
+    }
     if (files.length === 1) this.start(files[0]);
     else if (files.length > 1) this.startQueue(files);
+  }
+
+  /** Adds photos (made smaller first) or PDF to the pictures of the plan. */
+  private async addPictures(files: File[]): Promise<void> {
+    this.error.set('');
+    const added = await Promise.all(files.map(shrinkPhoto));
+    this.pictures.update((p) => [...p, ...added]);
+  }
+
+  protected onCamera(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    if (files.length > 0) void this.addPictures(files);
+  }
+
+  protected removePicture(index: number): void {
+    this.pictures.update((p) => p.filter((_, i) => i !== index));
+  }
+
+  /** "Plan lesen": all collected pictures together as one plan. */
+  protected readPictures(): void {
+    const pics = this.pictures();
+    if (pics.length === 0) return;
+    this.reset();
+    this.readFiles.set(pics);
+    this.file.set(pics[0]);
+    this.read(pics[0]);
   }
 
   private async startQueue(files: File[]): Promise<void> {
@@ -490,6 +549,9 @@ export class ImportPage {
   private clearFile(): void {
     this.upload++;
     this.file.set(null);
+    this.pictures.set([]);
+    this.readFiles.set([]);
+    this.readingId = undefined;
     this.preview.set(null);
     this.error.set('');
     this.month.set('');
@@ -528,7 +590,7 @@ export class ImportPage {
     this.reset();
     this.file.set(file);
     if (!isExcel(file)) {
-      this.error.set('Bitte eine Excel-Datei (.xlsx oder .xls) wählen.');
+      this.error.set('Bitte eine Excel-Datei (.xlsx oder .xls), PDF oder Fotos wählen.');
       return;
     }
     this.read(file);
@@ -544,8 +606,15 @@ export class ImportPage {
     this.error.set('');
     this.layoutFromServer.set({});
     try {
-      const preview = await this.api.preview(file, month, layout, sheet);
+      const pics = this.readFiles();
+      const preview =
+        pics.length === 0
+          ? await this.api.preview(file, month, layout, sheet)
+          : this.readingId
+            ? await this.api.previewReading(this.readingId, month)
+            : await this.api.previewPictures(pics, month);
       if (id !== this.upload) return;
+      this.readingId = preview.readingId ?? undefined;
       this.previewMonth = month;
       this.previewLayout = layout;
       this.drafts.update((old) => draftsFor(preview.questions, old));

@@ -19,6 +19,8 @@ export interface ImportPreview {
   sheet?: SheetPreview | null;
   /** the saved layout the app read the file with; the import uses it again without sending a layout */
   savedLayout?: SavedLayout | null;
+  /** photos / PDF: the kept reading, sent instead of the pictures for the month answer and the import; null for Excel */
+  readingId?: string | null;
 }
 
 export interface ImportProblem {
