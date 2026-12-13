@@ -94,7 +94,16 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
     the same ImportedMonth as Excel: row = place in the list, cell = "Person n, Tag d"; unsure cell, the AI's own
     notes, odd days, repeated names = WARNING; no month = MONTH_NOT_FOUND (preview asks); no person / no answer /
     refusal / max tokens / no key = ERROR with a German text. The home's codes are sent as reading help. Tests use a
-    fake PlanVision (PlanPictureReaderTest), no API call. Next: the preview/import endpoints accept the pictures.
+    fake PlanVision (PlanPictureReaderTest), no API call.
+    Wired (step 2 done 2026-12-13): POST /api/imports/preview field "file" = ONE Excel (.xlsx/.xls, as before) or one
+    or more photos (jpg/jpeg, png, webp, gif) and/or PDF (type from the file ending, else the content type); mixed
+    Excel + pictures, several Excel or another type = 400 field file; no file = 400 "Bitte eine Datei auswählen".
+    Pictures: read by the AI once (no DB transaction open meanwhile), kept in memory per home 2 h (PictureReadings),
+    the preview has readingId (null for Excel); sheet/layout stay null, no LAYOUT_MISSING. ?readingId= (instead of the
+    files, with ?month= for MONTH_MISSING) shows the kept reading again without asking the AI. POST /api/imports with
+    readingId (+ answers, ?month) imports it the same way as an Excel (same questions and answers), then forgets it;
+    pictures without readingId = 400 field readingId; gone / other home = 400 field readingId "Die gelesenen Bilder
+    sind nicht mehr da – bitte die Bilder noch einmal hochladen". PictureImportApiTest (mocked PlanVision).
   - importer (M3, in progress): StandardLayoutReader reads the Excel into ImportedMonth (pure, layout in one
     class, columns found by header text). Layout = docs/test-dienstplan-2026-12.xlsx, a TEST ASSUMPTION built
     like the standard layout print (3 rows per person: code / station AB-NB or mark FW / contract), not a real export.

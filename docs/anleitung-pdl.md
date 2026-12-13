@@ -11,6 +11,10 @@ sind nicht mehr nötig.
 
 1. Seite **Plan importieren**: Excel-Dateien (.xlsx oder .xls, je Datei ein Monat, höchstens 10 MB) hineinziehen oder
    auswählen. Mehrere Dateien gehen nacheinander.
+   **Fotos oder PDF** eines Plans gehen auch: Bilder hineinziehen, auswählen oder mit **Foto aufnehmen** (Handy) machen.
+   Mehrere Fotos oder Seiten gehören zu einem Plan; mit **Entfernen** ein Bild wieder herausnehmen, dann **Plan lesen**.
+   Die KI liest den Plan (bis zu einer Minute) und schreibt nur ab, was dort steht. Unsicher gelesene Felder stehen
+   unter den Hinweisen („unsicher gelesen – bitte prüfen“). Bitte alles prüfen, bevor Sie importieren.
 2. Die App zeigt **Plan aus der Datei** und unter **Zu entscheiden** alle Fragen. Nichts wird gespeichert, bevor Sie
    alle Fragen beantwortet haben. Typische Fragen:
    - **Neue oder ähnliche Person:** vorhandene Person wählen, neu anlegen oder überspringen. Ähnliche Namen

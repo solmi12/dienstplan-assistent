@@ -144,9 +144,24 @@ class ImportService {
     @Transactional
     public ImportResult importMonth(byte[] file, YearMonth monthIfMissing, ImportAnswers answers, LayoutDto layout,
                                     String fileName) throws IOException {
+        ImportPreview preview = previews.preview(new ByteArrayInputStream(file), monthIfMissing, layout);
+        return importPreviewed(preview, answers, layout, fileName);
+    }
+
+    /**
+     * Photos / PDF: the reading kept at the preview (readingId) is imported with the PDL's answers, the pictures are
+     * not read again. 400 field readingId when it is gone (older than 2 hours, app restarted). Forgotten once saved.
+     */
+    @Transactional
+    public ImportResult importReading(UUID readingId, YearMonth monthIfMissing, ImportAnswers answers) {
+        ImportResult result = importPreviewed(previews.previewReading(readingId, monthIfMissing), answers, null, null);
+        previews.forgetReading(readingId);
+        return result;
+    }
+
+    private ImportResult importPreviewed(ImportPreview preview, ImportAnswers answers, LayoutDto layout, String fileName) {
         UUID home = TenantContext.currentHome()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
-        ImportPreview preview = previews.preview(new ByteArrayInputStream(file), monthIfMissing, layout);
         if (preview.questions().stream().anyMatch(q -> q.type() == QuestionType.LAYOUT_MISSING)) {
             String why = preview.problems().stream().filter(p -> "ERROR".equals(p.level()))
                     .map(ImportPreview.ProblemDto::message).findFirst().orElse("");

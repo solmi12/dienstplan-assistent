@@ -52,10 +52,14 @@ class ImportPreviewService {
     private final JdbcTemplate jdbc;
     private final StandardLayoutReader reader = new StandardLayoutReader();
     private final ImportLayoutStore layouts;
+    private final PlanPictureReader pictureReader;
+    private final PictureReadings readings;
 
-    ImportPreviewService(JdbcTemplate jdbc, ImportLayoutStore layouts) {
+    ImportPreviewService(JdbcTemplate jdbc, ImportLayoutStore layouts, PlanVision vision, PictureReadings readings) {
         this.jdbc = jdbc;
         this.layouts = layouts;
+        this.pictureReader = new PlanPictureReader(vision);
+        this.readings = readings;
     }
 
     /**
@@ -102,7 +106,48 @@ class ImportPreviewService {
                 .anyMatch(p -> StandardLayoutReader.MONTH_NOT_FOUND.equals(p.message()));
         // the file is an Excel, but the app could not read it as it understood it: the PDL shows where things are
         boolean layoutMissing = sheet != null && !monthMissing && read.hasErrors();
+        return compare(home, read, problems, monthMissing, layoutMissing, usedLayout, sheet, savedLayout);
+    }
 
+    /**
+     * Photos / PDF of one plan: the AI reads them once (outside any transaction: it may take a minute), the reading
+     * is kept for the import (readingId), then the same comparison as for an Excel.
+     */
+    public ImportPreview previewPictures(List<PlanVision.Picture> pictures, YearMonth monthIfMissing) {
+        UUID home = home();
+        PlanPictureReader.Outcome outcome = pictureReader.look(pictures, jdbc.queryForList(
+                "SELECT DISTINCT code FROM shift_code WHERE home_id = ? AND active ORDER BY code", String.class, home));
+        UUID id = readings.keep(home, outcome);
+        return previewReading(id, monthIfMissing);
+    }
+
+    /** The kept reading again (the PDL's answer to the month, or the import): the AI is not asked again. */
+    public ImportPreview previewReading(UUID readingId, YearMonth monthIfMissing) {
+        UUID home = home();
+        PlanPictureReader.Outcome outcome = readings.get(home, readingId).orElseThrow(() -> new FieldProblemException(
+                "readingId", "Die gelesenen Bilder sind nicht mehr da – bitte die Bilder noch einmal hochladen"));
+        ImportedMonth read = outcome.month(monthIfMissing);
+        List<ProblemDto> problems = read.problems().stream()
+                .map(p -> new ProblemDto(p.level().name(), p.cell(), p.message())).toList();
+        boolean monthMissing = read.problems().stream()
+                .anyMatch(p -> StandardLayoutReader.MONTH_NOT_FOUND.equals(p.message()));
+        return compare(home, read, problems, monthMissing, false, null, null, null).withReadingId(readingId);
+    }
+
+    /** Forgets a reading once it is imported. */
+    void forgetReading(UUID readingId) {
+        readings.forget(home(), readingId);
+    }
+
+    private static UUID home() {
+        return TenantContext.currentHome()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Ihrem Login ist kein Haus zugeordnet"));
+    }
+
+    /** What was read compared with the home: the people, the questions for the PDL. */
+    private ImportPreview compare(UUID home, ImportedMonth read, List<ProblemDto> problems, boolean monthMissing,
+                                  boolean layoutMissing, LayoutDto usedLayout, SheetPreview sheet,
+                                  ImportPreview.SavedLayout savedLayout) {
         if (read.month() == null) {
             List<Question> questions = new ArrayList<>();
             if (monthMissing) {

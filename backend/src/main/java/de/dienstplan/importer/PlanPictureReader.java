@@ -55,19 +55,33 @@ final class PlanPictureReader {
      * @param knownCodes     the home's shift codes, as a reading help (the AI still writes what it sees)
      */
     ImportedMonth read(List<PlanVision.Picture> pictures, YearMonth monthIfMissing, List<String> knownCodes) {
+        return look(pictures, knownCodes).month(monthIfMissing);
+    }
+
+    /**
+     * What the AI read, kept as it answered (so a month the PDL gives later can still be applied without asking the
+     * AI again), or why there is nothing.
+     */
+    record Outcome(Reading reading, String failure) {
+
+        ImportedMonth month(YearMonth monthIfMissing) {
+            return reading == null ? failed(failure) : toMonth(reading, monthIfMissing);
+        }
+    }
+
+    /** Asks the AI once. */
+    Outcome look(List<PlanVision.Picture> pictures, List<String> knownCodes) {
         String answer;
         try {
             answer = vision.read(pictures, instructions(pictures.size(), knownCodes), SCHEMA);
         } catch (PlanVision.Unavailable e) {
-            return failed(e.getMessage());
+            return new Outcome(null, e.getMessage());
         }
-        Reading reading;
         try {
-            reading = JSON.readValue(answer, Reading.class);
+            return new Outcome(JSON.readValue(answer, Reading.class), null);
         } catch (JacksonException e) {
-            return failed("Die Antwort der KI war nicht lesbar – bitte noch einmal versuchen");
+            return new Outcome(null, "Die Antwort der KI war nicht lesbar – bitte noch einmal versuchen");
         }
-        return toMonth(reading, monthIfMissing);
     }
 
     static ImportedMonth toMonth(Reading reading, YearMonth monthIfMissing) {

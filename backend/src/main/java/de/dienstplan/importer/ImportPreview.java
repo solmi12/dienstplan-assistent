@@ -21,7 +21,19 @@ import java.util.UUID;
  */
 public record ImportPreview(String month, List<LocalDate> holidays, List<PersonPreview> people,
                             List<Question> questions, List<ProblemDto> problems, boolean canImport,
-                            LayoutDto layout, SheetPreview sheet, SavedLayout savedLayout) {
+                            LayoutDto layout, SheetPreview sheet, SavedLayout savedLayout, UUID readingId) {
+
+    /** An Excel preview: no reading kept. */
+    public ImportPreview(String month, List<LocalDate> holidays, List<PersonPreview> people, List<Question> questions,
+                         List<ProblemDto> problems, boolean canImport, LayoutDto layout, SheetPreview sheet,
+                         SavedLayout savedLayout) {
+        this(month, holidays, people, questions, problems, canImport, layout, sheet, savedLayout, null);
+    }
+
+    /** The same preview for photos / PDF: readingId names the kept reading (send it instead of the pictures). */
+    public ImportPreview withReadingId(UUID id) {
+        return new ImportPreview(month, holidays, people, questions, problems, canImport, layout, sheet, savedLayout, id);
+    }
 
     /** A layout the PDL showed for an earlier file, saved with a name (default "Aufbau aus <file>"). */
     public record SavedLayout(UUID id, String name) {
