@@ -32,9 +32,13 @@ In `.env` eintragen:
 - `PUBLIC_URL` und `DOMAIN`: die Adresse, z. B. `https://dienstplan.haus-am-park.de` und `dienstplan.haus-am-park.de`.
 - Alle Passwörter: lang und zufällig, z. B. mit `openssl rand -base64 24`. Die Datei `.env` nie weitergeben.
 - `CADDY_TLS`: wie HTTPS funktioniert, siehe 3.
-- Optional `ANTHROPIC_API_KEY`: Schlüssel für den Import von Fotos und PDF-Plänen mit der KI Claude (Anthropic). Ohne
-  Schlüssel funktioniert der Excel-Import wie bisher, Fotos und PDF werden abgelehnt. Achtung: dabei gehen die Bilder
-  (Namen, Dienste) an Anthropic – vor dem Einsatz mit echten Daten ist ein Auftragsverarbeitungsvertrag (AVV) nötig.
+- Optional `GEMINI_API_KEY`: Schlüssel für den Import von Fotos und PDF-Plänen mit der KI Gemini (Google), zu holen
+  unter aistudio.google.com („Get API key“). Ohne Schlüssel funktioniert der Excel-Import wie bisher, Fotos und PDF
+  werden abgelehnt. Achtung: dabei gehen die Bilder (Namen, Dienste) an Google. Im kostenlosen Tarif darf Google die
+  Daten auswerten – nur mit Testdaten verwenden. Vor dem Einsatz mit echten Daten: bezahlter Tarif und
+  Auftragsverarbeitungsvertrag (AVV) nötig.
+- Statt Gemini geht auch Claude (Anthropic): `AI_PROVIDER=claude` und `ANTHROPIC_API_KEY` (kostenpflichtig, eigenes
+  Guthaben bei Anthropic, nicht das claude.ai-Abo).
 
 ## 3. HTTPS – eine von drei Möglichkeiten
 

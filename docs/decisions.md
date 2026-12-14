@@ -214,3 +214,9 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
 - AI photo/PDF import, testing (user 2026-12-14): the user runs it only locally, with plans found online OR with
   own plans that use letters (A, B, C, D, ...) instead of names; never real data. So no AVV with Anthropic is needed for these tests;
   it is still needed before any real home uses the import (unchanged, see 2026-12-13).
+- AI import with Gemini (user 2026-12-14): the photo/PDF import uses Google Gemini (free tier, test data only), not
+  the paid Anthropic API (the claude.ai subscription cannot pay for calls from the app). Only Gemini, no "JSON
+  einfügen" box; the import waits for the answer (no background job). Built as: GeminiPlanVision, plain HTTP to the
+  Interactions API (v1beta, store=false, response_format = the same JSON schema), key GEMINI_API_KEY, model
+  gemini-4-hydrogen (GEMINI_MODEL). TO CONFIRM: the Claude reader stays in the code, switched off
+  (AI_PROVIDER=claude turns it on instead of Gemini); default model gemini-4-hydrogen.

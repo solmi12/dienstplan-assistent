@@ -95,6 +95,14 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
     notes, odd days, repeated names = WARNING; no month = MONTH_NOT_FOUND (preview asks); no person / no answer /
     refusal / max tokens / no key = ERROR with a German text. The home's codes are sent as reading help. Tests use a
     fake PlanVision (PlanPictureReaderTest), no API call.
+    Gemini (2026-12-14, default): GeminiPlanVision, plain java.net.http POST {base}/interactions (base
+    https://generativelanguage.googleapis.com/v1beta), header x-goog-api-key, body {model, input: [image|document
+    parts with mime_type + base64 data, text], store: false, response_format {type text, mime_type application/json,
+    schema}}; answer = text of the last steps[].type=model_output; status incomplete = too big, other non-completed =
+    not read, 429 = quota, 401/403/400 API_KEY = key invalid; request > 19 MB refused before sending; waits up to 5 min.
+    Settings dienstplan.ai.provider (AI_PROVIDER, gemini | claude; exactly one PlanVision bean via
+    @ConditionalOnProperty), dienstplan.ai.gemini.api-key (GEMINI_API_KEY), .model (GEMINI_MODEL, gemini-4-hydrogen),
+    .base-url. GeminiPlanVisionTest uses a fake HTTP server on localhost.
     Wired (step 2 done 2026-12-13): POST /api/imports/preview field "file" = ONE Excel (.xlsx/.xls, as before) or one
     or more photos (jpg/jpeg, png, webp, gif) and/or PDF (type from the file ending, else the content type); mixed
     Excel + pictures, several Excel or another type = 400 field file; no file = 400 "Bitte eine Datei auswählen".
