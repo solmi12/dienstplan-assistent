@@ -211,6 +211,6 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
 
 ## 2026-12-14
 
-- AI photo/PDF import, testing (user 2026-12-14): the user runs it only locally, with plans found online, and with
-  letters (A, B, C, D, ...) instead of names; never real data. So no AVV with Anthropic is needed for these tests;
+- AI photo/PDF import, testing (user 2026-12-14): the user runs it only locally, with plans found online OR with
+  own plans that use letters (A, B, C, D, ...) instead of names; never real data. So no AVV with Anthropic is needed for these tests;
   it is still needed before any real home uses the import (unchanged, see 2026-12-13).
