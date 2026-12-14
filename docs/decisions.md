@@ -208,3 +208,9 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
   example data / public pictures, never a real home. Before any real home uses it: AVV with Anthropic needed
   (privacy notice). Key: env var ANTHROPIC_API_KEY per installation, never in git; without the key the photo/PDF
   import says it is not set up.
+
+## 2026-12-14
+
+- AI photo/PDF import, testing (user 2026-12-14): the user runs it only locally, with plans found online, and with
+  letters (A, B, C, D, ...) instead of names; never real data. So no AVV with Anthropic is needed for these tests;
+  it is still needed before any real home uses the import (unchanged, see 2026-12-13).
