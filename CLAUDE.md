@@ -42,7 +42,7 @@ Full spec: docs/project-plan.pdf
 - Fake data: cd backend && ./mvnw test-compile exec:java -> target/fake-data/.
 
 ## Current step
-- Done: M0-M6, M7 export + TOMs + deletion concept (privacy notice and AVV missing). Next milestone: M8 pilot.
+- Done: M0-M6, M7 export + TOMs + deletion concept + sub-processor list (privacy notice, AVV, record of processing, data-leak plan missing). Next milestone: M8 pilot.
 - Done 2026-12-13: plan suggestions as a background job with progress.
 - Done 2026-12-13: AI photo/PDF import with Claude (one import button; several photos/pages = one plan; camera; read once, readingId). Needs ANTHROPIC_API_KEY; not yet tried with a real key.
 - Input: Excel (any layout), PDF or photo of a plan. One import button, the backend picks the reader by file type. AI only suggests, the PDL confirms. Nothing medical is stored. 

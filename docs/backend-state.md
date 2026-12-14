@@ -409,6 +409,8 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
   Documents (2026-12-11): docs/datenschutz/toms.md (Art. 32, only what is built; [Betreiber] items to fill) and
   docs/datenschutz/loeschkonzept.md ([Haus] periods to fill; open: deletion after retention). Privacy notice and AVV
   are still missing: legal texts need the operator's details and legal review (user).
+  2026-12-14: TOMs + Löschkonzept updated for the photo/PDF import (Anthropic, USA, only with key, reading 2 h in
+  memory); docs/datenschutz/unterauftragsverarbeiter.md (Anthropic + [Betreiber] hosting).
 
 - logins ("Plan bearbeiten", backend 2026-12-11, COORDINATOR CHOICES, user may change): V22 app_user.display_name
   (name/preferred_username from the token, stored by GET /api/me) + can_edit_plan. GET /api/logins (PDL; PDL, WBL,

@@ -94,7 +94,7 @@ Kurzanleitung: `docs/anleitung-pdl.md`.
 ## Datenschutz
 
 Vor dem Einsatz: `docs/datenschutz/toms.md` (technische und organisatorische Maßnahmen, Anlage zum AVV) und
-`docs/datenschutz/loeschkonzept.md`. Die mit **[Betreiber]** / **[Haus]** markierten Stellen sind auszufüllen.
+`docs/datenschutz/loeschkonzept.md`, dazu `docs/datenschutz/unterauftragsverarbeiter.md`. Die mit **[Betreiber]** / **[Haus]** markierten Stellen sind auszufüllen.
 
 ## Betrieb
 

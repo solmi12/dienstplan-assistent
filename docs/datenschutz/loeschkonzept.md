@@ -1,6 +1,6 @@
 # Löschkonzept – Dienstplan-Assistent
 
-Stand: 11.12.2026. Welche Daten wie lange bleiben und wie sie gelöscht werden. Fristen, die das Haus selbst
+Stand: 14.12.2026. Welche Daten wie lange bleiben und wie sie gelöscht werden. Fristen, die das Haus selbst
 festlegt, sind mit **[Haus]** markiert und vor dem Einsatz mit der Datenschutzbeauftragten abzustimmen.
 
 ## Grundsätze
@@ -9,6 +9,8 @@ festlegt, sind mit **[Haus]** markiert und vor dem Einsatz mit der Datenschutzbe
 - Dienste und Stunden sind Arbeitszeitnachweise: nach § 16 Abs. 2 ArbZG mindestens 2 Jahre aufzubewahren. Deshalb
   werden sie nicht einzeln gelöscht, sondern die Person wird anonymisiert.
 - Hochgeladene Excel-Dateien und Exporte werden nie auf dem Server gespeichert: nichts zu löschen.
+- Fotos/PDF eines Plans werden ebenfalls nicht gespeichert; was die KI daraus gelesen hat, bleibt nur im
+  Arbeitsspeicher bis zum Import, höchstens 2 Stunden, und ist nach einem Neustart weg.
 
 ## Datenarten
 
@@ -22,6 +24,8 @@ festlegt, sind mit **[Haus]** markiert und vor dem Einsatz mit der Datenschutzbe
 | Änderungsprotokoll | **[Haus]** Frist | Namen werden beim Anonymisieren ersetzt; Löschen nach Frist noch nicht eingebaut |
 | Planvorschläge der App | beim nächsten Vorschlag oder Übernehmen | werden ersetzt bzw. gelöscht |
 | Sicherungen | nach 14 Tagen (einstellbar mit `KEEP_DAYS`) | `deploy/backup.sh` löscht ältere Dateien; **[Betreiber]** Kopien am zweiten Ort genauso |
+| Von der KI gelesener Plan (Foto-/PDF-Import) | nach dem Import, spätestens nach 2 Stunden | automatisch (nur im Arbeitsspeicher) |
+| Bei Anthropic übermittelte Bilder | laut Vertrag mit Anthropic | **[Betreiber]** Frist aus dem AVV mit Anthropic eintragen |
 | Gespeicherte Datei-Aufbauten (Import) | wenn nicht mehr gebraucht | PDL löscht sie auf der Import-Seite; sie enthalten keine Personendaten |
 
 ## Ablauf bei einem Antrag

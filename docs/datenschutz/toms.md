@@ -1,6 +1,6 @@
 # Technische und organisatorische Maßnahmen (TOMs) – Dienstplan-Assistent
 
-Art. 32 DSGVO. Stand: 11.12.2026. Diese Liste beschreibt, was die Software selbst mitbringt. Was der Betreiber
+Art. 32 DSGVO. Stand: 14.12.2026. Diese Liste beschreibt, was die Software selbst mitbringt. Was der Betreiber
 (das Haus oder sein Dienstleister) selbst regeln muss, ist mit **[Betreiber]** markiert und vor dem Einsatz
 auszufüllen. Sie ist Anlage zum Vertrag über die Auftragsverarbeitung (AVV).
 
@@ -42,8 +42,16 @@ Keine Gehälter, keine Bankdaten.
 - Exporte (Excel, PDF, Datenauskunft) werden nur beim Herunterladen erzeugt und nicht auf dem Server gespeichert;
   jeder Export steht im Änderungsprotokoll.
 - Die hochgeladene Excel-Datei wird nur gelesen und nicht gespeichert.
-- Keine Weitergabe an Dritte, keine Analyse- oder Werbedienste, keine Dienste in den USA.
-- **[Betreiber]** Unterauftragnehmer (z. B. Hosting) mit Sitz und Vertrag hier eintragen.
+- **Ausnahme Foto-/PDF-Import:** Fotos oder PDF eines Plans werden zum Lesen an die KI Claude von Anthropic (USA)
+  geschickt, zusammen mit den Dienstcodes des Hauses als Lesehilfe. Darauf stehen Namen und Dienste, keine
+  Gesundheitsdaten. Das Ergebnis bleibt nur im Arbeitsspeicher, höchstens 2 Stunden, nur für dieses Haus; die
+  Bilder selbst werden auf dem Server nicht gespeichert. Die Funktion ist nur aktiv, wenn der Betreiber einen
+  Schlüssel (`ANTHROPIC_API_KEY`) einträgt; ohne Schlüssel geht nichts an Anthropic. Die KI schlägt nur vor, die PDL
+  prüft und bestätigt jeden Import.
+- **[Betreiber]** Vor dem Einsatz mit echten Daten: AVV mit Anthropic und Grundlage für die Übermittlung in die USA
+  prüfen (Datenschutzbeauftragte); sonst keinen Schlüssel eintragen und nur Excel verwenden.
+- Sonst keine Weitergabe an Dritte, keine Analyse- oder Werbedienste.
+- Unterauftragnehmer: siehe `unterauftragsverarbeiter.md`; **[Betreiber]** Hosting dort eintragen.
 
 ## 5. Eingabekontrolle
 
