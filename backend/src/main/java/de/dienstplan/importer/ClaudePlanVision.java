@@ -9,6 +9,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import com.anthropic.client.AnthropicClient;
@@ -36,9 +37,10 @@ import jakarta.annotation.PreDestroy;
  * {@link PlanVision} with Claude (Anthropic API): the pictures and the PDF go in one request, the answer is
  * JSON in the given schema (structured outputs). The key comes from ANTHROPIC_API_KEY (per installation, never in
  * git); without it every reading answers "nicht eingerichtet". A refusal is retried on a fallback model by the
- * server ("fallbacks": default).
+ * server ("fallbacks": default). Used only with dienstplan.ai.provider=claude (default is Gemini).
  */
 @Component
+@ConditionalOnProperty(name = "dienstplan.ai.provider", havingValue = "claude")
 class ClaudePlanVision implements PlanVision {
 
     private static final Logger LOG = LoggerFactory.getLogger(ClaudePlanVision.class);

@@ -12,3 +12,9 @@ spring:
     password: CHANGE_ME
     placeholders:
       app_db_password: CHANGE_ME_APP   # same as datasource.password above
+# Photo/PDF import: put your Gemini key (aistudio.google.com) here or export GEMINI_API_KEY before starting.
+# Free tier: test data only (online plans or letters instead of names).
+# dienstplan:
+#   ai:
+#     gemini:
+#       api-key: YOUR_GEMINI_KEY
