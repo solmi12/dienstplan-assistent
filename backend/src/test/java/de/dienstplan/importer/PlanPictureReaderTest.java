@@ -1,7 +1,6 @@
 package de.dienstplan.importer;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -177,13 +176,5 @@ class PlanPictureReaderTest {
         };
         ImportedMonth failed = new PlanPictureReader(down).read(List.of(PHOTO), null, List.of());
         assertThat(failed.problems()).containsExactly(new Problem(Problem.Level.ERROR, null, "Testtext KI weg"));
-    }
-
-    @Test
-    void claudeWithoutKeySaysItIsNotSetUp() {
-        ClaudePlanVision vision = new ClaudePlanVision("", "claude-opus-5-5");
-        assertThatThrownBy(() -> vision.read(List.of(PHOTO), "x", PlanPictureReader.SCHEMA))
-                .isInstanceOf(PlanVision.Unavailable.class)
-                .hasMessage("Der Import von Fotos und PDF ist nicht eingerichtet (ANTHROPIC_API_KEY fehlt)");
     }
 }

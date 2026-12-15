@@ -25,7 +25,7 @@ festlegt, sind mit **[Haus]** markiert und vor dem Einsatz mit der Datenschutzbe
 | Planvorschläge der App | beim nächsten Vorschlag oder Übernehmen | werden ersetzt bzw. gelöscht |
 | Sicherungen | nach 14 Tagen (einstellbar mit `KEEP_DAYS`) | `deploy/backup.sh` löscht ältere Dateien; **[Betreiber]** Kopien am zweiten Ort genauso |
 | Von der KI gelesener Plan (Foto-/PDF-Import) | nach dem Import, spätestens nach 2 Stunden | automatisch (nur im Arbeitsspeicher) |
-| Bei Google (Gemini) bzw. Anthropic übermittelte Bilder | laut Vertrag mit dem Anbieter | **[Betreiber]** Frist aus dem AVV eintragen; kostenloser Gemini-Tarif: nur Testdaten |
+| Bei Google (Gemini) übermittelte Bilder | laut Vertrag mit dem Anbieter | **[Betreiber]** Frist aus dem AVV eintragen; kostenloser Gemini-Tarif: nur Testdaten |
 | Gespeicherte Datei-Aufbauten (Import) | wenn nicht mehr gebraucht | PDL löscht sie auf der Import-Seite; sie enthalten keine Personendaten |
 
 ## Ablauf bei einem Antrag

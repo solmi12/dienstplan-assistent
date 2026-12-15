@@ -86,22 +86,19 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
   - FakePlanRuleCheckTest: fake months through the real RuleChecker (ToRules maps them): clean months give
     nothing, "mit Fehlern" months give exactly the 4 injected errors.
   - importer photo/PDF reading (step 1 done 2026-12-13, not wired yet): PlanPictureReader sends all pictures of one
-    plan (images jpeg/png/webp/gif and/or PDF) in ONE request through PlanVision -> ClaudePlanVision (Anthropic Java
-    SDK 3.16.0, beta messages, model dienstplan.ai.model = ANTHROPIC_MODEL default claude-opus-5-5, streamed, 64k
-    max tokens, structured output = PlanPictureReader.SCHEMA (strict), server-side fallbacks "default"). Key
-    dienstplan.ai.api-key = ANTHROPIC_API_KEY (empty = "nicht eingerichtet"). The JSON {month, holidays, people
+    plan (images jpeg/png/webp/gif and/or PDF) in ONE request through PlanVision -> GeminiPlanVision (below),
+    structured output = PlanPictureReader.SCHEMA; no key = "nicht eingerichtet". The JSON {month, holidays, people
     [{name, title, contractText, soll, saldoVm, ist, saldo, days [{day, code, marks, unsure}]}], problems} becomes
     the same ImportedMonth as Excel: row = place in the list, cell = "Person n, Tag d"; unsure cell, the AI's own
     notes, odd days, repeated names = WARNING; no month = MONTH_NOT_FOUND (preview asks); no person / no answer /
     refusal / max tokens / no key = ERROR with a German text. The home's codes are sent as reading help. Tests use a
     fake PlanVision (PlanPictureReaderTest), no API call.
-    Gemini (2026-12-14, default): GeminiPlanVision, plain java.net.http POST {base}/interactions (base
+    Gemini (2026-12-14; only reader since 2026-12-15, Claude removed): GeminiPlanVision, plain java.net.http POST {base}/interactions (base
     https://generativelanguage.googleapis.com/v1beta), header x-goog-api-key, body {model, input: [image|document
     parts with mime_type + base64 data, text], store: false, response_format {type text, mime_type application/json,
     schema}}; answer = text of the last steps[].type=model_output; status incomplete = too big, other non-completed =
     not read, 429 = quota, 401/403/400 API_KEY = key invalid; request > 19 MB refused before sending; waits up to 5 min.
-    Settings dienstplan.ai.provider (AI_PROVIDER, gemini | claude; exactly one PlanVision bean via
-    @ConditionalOnProperty), dienstplan.ai.gemini.api-key (GEMINI_API_KEY), .model (GEMINI_MODEL, gemini-4-hydrogen),
+    Settings dienstplan.ai.gemini.api-key (GEMINI_API_KEY), .model (GEMINI_MODEL, gemini-4-hydrogen),
     .base-url. GeminiPlanVisionTest uses a fake HTTP server on localhost.
     Wired (step 2 done 2026-12-13): POST /api/imports/preview field "file" = ONE Excel (.xlsx/.xls, as before) or one
     or more photos (jpg/jpeg, png, webp, gif) and/or PDF (type from the file ending, else the content type); mixed
@@ -418,7 +415,8 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
   docs/datenschutz/loeschkonzept.md ([Haus] periods to fill; open: deletion after retention). Privacy notice and AVV
   are still missing: legal texts need the operator's details and legal review (user).
   2026-12-14: TOMs + Löschkonzept updated for the photo/PDF import (Anthropic, USA, only with key, reading 2 h in
-  memory); docs/datenschutz/unterauftragsverarbeiter.md (Anthropic + [Betreiber] hosting).
+  memory); docs/datenschutz/unterauftragsverarbeiter.md ([Betreiber] hosting). 2026-12-15: Gemini (Google) is the
+  only AI provider; Anthropic removed from these documents.
 
 - logins ("Plan bearbeiten", backend 2026-12-11, COORDINATOR CHOICES, user may change): V22 app_user.display_name
   (name/preferred_username from the token, stored by GET /api/me) + can_edit_plan. GET /api/logins (PDL; PDL, WBL,

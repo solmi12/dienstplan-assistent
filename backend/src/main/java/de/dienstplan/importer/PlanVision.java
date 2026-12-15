@@ -5,7 +5,7 @@ import java.util.Map;
 
 /**
  * Looks at pictures of a plan (photos, scans, PDF pages) and answers with JSON that follows the given schema.
- * The real one asks Claude ({@link ClaudePlanVision}); tests use a fake that returns fixed JSON.
+ * The real one asks Google Gemini ({@link GeminiPlanVision}); tests use a fake that returns fixed JSON.
  */
 interface PlanVision {
 

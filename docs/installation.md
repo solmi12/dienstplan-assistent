@@ -37,8 +37,6 @@ In `.env` eintragen:
   werden abgelehnt. Achtung: dabei gehen die Bilder (Namen, Dienste) an Google. Im kostenlosen Tarif darf Google die
   Daten auswerten – nur mit Testdaten verwenden. Vor dem Einsatz mit echten Daten: bezahlter Tarif und
   Auftragsverarbeitungsvertrag (AVV) nötig.
-- Statt Gemini geht auch Claude (Anthropic): `AI_PROVIDER=claude` und `ANTHROPIC_API_KEY` (kostenpflichtig, eigenes
-  Guthaben bei Anthropic, nicht das claude.ai-Abo).
 
 ## 3. HTTPS – eine von drei Möglichkeiten
 

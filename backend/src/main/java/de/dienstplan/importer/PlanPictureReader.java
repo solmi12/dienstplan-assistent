@@ -21,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Reads a plan from photos, scans or a PDF (several pictures = parts of ONE plan): {@link PlanVision} (Claude)
+ * Reads a plan from photos, scans or a PDF (several pictures = parts of ONE plan): {@link PlanVision} (Gemini)
  * writes down what it sees as JSON, this class turns it into the same {@link ImportedMonth} the Excel reader gives,
  * so the preview asks the same questions and the PDL confirms everything. Nothing is guessed: codes and numbers are
  * taken as written, a cell the AI is not sure about becomes a warning for the PDL.

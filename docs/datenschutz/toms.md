@@ -43,15 +43,15 @@ Keine Gehälter, keine Bankdaten.
   jeder Export steht im Änderungsprotokoll.
 - Die hochgeladene Excel-Datei wird nur gelesen und nicht gespeichert.
 - **Ausnahme Foto-/PDF-Import:** Fotos oder PDF eines Plans werden zum Lesen an eine KI geschickt: Gemini von
-  Google (Standard) oder, wenn so eingestellt, Claude von Anthropic (beide mit Sitz in den USA), zusammen mit den Dienstcodes des Hauses als Lesehilfe. Darauf stehen Namen und Dienste, keine
+  Google (Sitz in den USA), zusammen mit den Dienstcodes des Hauses als Lesehilfe. Darauf stehen Namen und Dienste, keine
   Gesundheitsdaten. Das Ergebnis bleibt nur im Arbeitsspeicher, höchstens 2 Stunden, nur für dieses Haus; die
   Bilder selbst werden auf dem Server nicht gespeichert. Die Funktion ist nur aktiv, wenn der Betreiber einen
-  Schlüssel (`GEMINI_API_KEY` bzw. `ANTHROPIC_API_KEY`) einträgt; ohne Schlüssel geht nichts hinaus. Bei Gemini
-  wird die Anfrage ohne Speicherung gestellt (`store: false`). Die KI schlägt nur vor, die PDL prüft und bestätigt
+  Schlüssel (`GEMINI_API_KEY`) einträgt; ohne Schlüssel geht nichts hinaus. Die
+  Anfrage wird ohne Speicherung gestellt (`store: false`). Die KI schlägt nur vor, die PDL prüft und bestätigt
   jeden Import.
 - **Kostenloser Gemini-Tarif:** Google darf die Daten zur Verbesserung seiner Dienste nutzen, auch Menschen können
   sie lesen – nur mit Testdaten, nie mit echten Plänen.
-- **[Betreiber]** Vor dem Einsatz mit echten Daten: bezahlter Tarif, AVV mit Google bzw. Anthropic und Grundlage für
+- **[Betreiber]** Vor dem Einsatz mit echten Daten: bezahlter Tarif, AVV mit Google und Grundlage für
   die Übermittlung in die USA
   prüfen (Datenschutzbeauftragte); sonst keinen Schlüssel eintragen und nur Excel verwenden.
 - Sonst keine Weitergabe an Dritte, keine Analyse- oder Werbedienste.

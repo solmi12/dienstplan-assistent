@@ -60,9 +60,7 @@ services:
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/auth/realms/dienstplan/protocol/openid-connect/certs
       CORS_ALLOWED_ORIGINS: ${PUBLIC_URL}
       PLANNER_TIME_LIMIT: ${PLANNER_TIME_LIMIT:-30s}
-      AI_PROVIDER: ${AI_PROVIDER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

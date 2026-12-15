@@ -16,7 +16,6 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import tools.jackson.core.JacksonException;
@@ -31,7 +30,6 @@ import tools.jackson.databind.json.JsonMapper;
  * "nicht eingerichtet". The import waits for the answer (no background job).
  */
 @Component
-@ConditionalOnProperty(name = "dienstplan.ai.provider", havingValue = "gemini", matchIfMissing = true)
 class GeminiPlanVision implements PlanVision {
 
     private static final Logger LOG = LoggerFactory.getLogger(GeminiPlanVision.class);

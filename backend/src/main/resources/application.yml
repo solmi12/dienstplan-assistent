@@ -46,15 +46,11 @@ dienstplan:
     # Longest time POST /api/schedules/{month}/generate may search (it stops earlier once no hard rule is broken).
     time-limit: ${PLANNER_TIME_LIMIT:30s}
   ai:
-    # Who reads photos/PDF of a plan: gemini (default) or claude. Without that one's key the import says it is not set up.
-    provider: ${AI_PROVIDER:gemini}
+    # Google Gemini reads photos/PDF of a plan. Without the key the import says it is not set up.
     gemini:
       # Google Gemini API key (aistudio.google.com). Free tier: Google may use the data, so test data only.
       api-key: ${GEMINI_API_KEY:}
       model: ${GEMINI_MODEL:gemini-4-hydrogen}
-    # Anthropic API key (Claude), only used with AI_PROVIDER=claude.
-    api-key: ${ANTHROPIC_API_KEY:}
-    model: ${ANTHROPIC_MODEL:claude-opus-5-5}
 
 management:
   endpoints:

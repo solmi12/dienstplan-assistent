@@ -218,5 +218,10 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
   the paid Anthropic API (the claude.ai subscription cannot pay for calls from the app). Only Gemini, no "JSON
   einfügen" box; the import waits for the answer (no background job). Built as: GeminiPlanVision, plain HTTP to the
   Interactions API (v1beta, store=false, response_format = the same JSON schema), key GEMINI_API_KEY, model
-  gemini-4-hydrogen (GEMINI_MODEL). TO CONFIRM: the Claude reader stays in the code, switched off
-  (AI_PROVIDER=claude turns it on instead of Gemini); default model gemini-4-hydrogen.
+  gemini-4-hydrogen (GEMINI_MODEL). TO CONFIRM: default model gemini-4-hydrogen.
+
+## 2026-12-15
+
+- Claude removed (user 2026-12-15): Gemini is the only AI reader for the photo/PDF import. ClaudePlanVision, the
+  Anthropic SDK, AI_PROVIDER and ANTHROPIC_API_KEY are gone; no AVV with Anthropic is needed any more. Replaces the
+  2026-12-14 "Claude reader stays in the code, switched off" and the Anthropic parts of 2026-12-13.
