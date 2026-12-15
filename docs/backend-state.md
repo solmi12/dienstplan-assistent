@@ -111,6 +111,20 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
     readingId (+ answers, ?month) imports it the same way as an Excel (same questions and answers), then forgets it;
     pictures without readingId = 400 field readingId; gone / other home = 400 field readingId "Die gelesenen Bilder
     sind nicht mehr da – bitte die Bilder noch einmal hochladen". PictureImportApiTest (mocked PlanVision).
+    Legend codes (2026-12-15, decision 2026-12-15 (2)): the AI answer has newCodes (code, name, start/end HH:mm,
+    kind WORK/ABSENCE/FREE, hours as written, twoTimeRanges, legendText): unknown plan codes looked up in the
+    document's legend, nothing if there is none. LegendCodeCheck (pure) keeps only codes with an UNKNOWN_CODE question
+    that the home has in no version; drops bad ones with a WARNING (no spaces/max 20, name max 100, legend line
+    needed, strict HH:mm, both times or none, no split shift, code twice in the answer); hours only "7,50" -> "7.50";
+    category ABSENCE -> ABWESEND, FREE -> MARKER, WORK: end < start -> NACHT (night=true), start < 12:00 -> FRUEH
+    (TO CONFIRM), else SPAET, no times -> null (PDL chooses); blocksDay for ABSENCE/FREE. Preview: codeSuggestions
+    (photos/PDF only; the UNKNOWN_CODE question stays until decided). POST /api/imports/code-suggestions (PDL, JSON
+    {readingId, month?, decisions: [{code, approve, category?, hours?}]}): all checked first (400 decisions[i].code /
+    .approve / .category / .hours, readingId gone = 400 readingId, no month yet = 400 month), then approved ones saved
+    via ShiftCodeService.create (valid from the 1st of the month, all groups, all stations, countsForCare false; 409 if
+    it exists meanwhile) + audit APPROVE_LEGEND_CODE {code, readingId}; rejected ones remembered in PictureReadings
+    (not suggested again for that reading); answers the preview again from the reading (no AI call). legendText is
+    never stored. LegendCodeService; LegendCodeCheckTest, LegendCodeApiTest.
   - importer (M3, in progress): StandardLayoutReader reads the Excel into ImportedMonth (pure, layout in one
     class, columns found by header text). Layout = docs/test-dienstplan-2026-12.xlsx, a TEST ASSUMPTION built
     like the standard layout print (3 rows per person: code / station AB-NB or mark FW / contract), not a real export.
