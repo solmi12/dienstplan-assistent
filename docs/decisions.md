@@ -240,20 +240,21 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
   stored (GDPR). No legend -> the old question dialog (DEFINE / USE_CODE / SKIP). One audit_log entry per approval.
   AI tests with fake data only. Tests: unknown code + legend -> suggestion; rejected -> nothing saved; existing code
   not overwritten; no legend -> question dialog; re-run uses readingId, no AI call.
-  TO CONFIRM (open, answers from the user before building):
-  1. Hours: the schema has no hours, but shift hours come only from the legend, never recalculated. Proposal: add
+  Details (user 2026-12-15: "all proposals OK"):
+  1. Hours: the schema has no hours, but shift hours come only from the legend, never recalculated. Added:
      "hours" as written in the legend (nullable; missing -> PDL enters it at approval).
-  2. Kind -> category: the table has 8 categories (FRUEH ... MARKER), not WORK/ABSENCE/FREE. Proposal: ABSENCE ->
+  2. Kind -> category: the table has 8 categories (FRUEH ... MARKER), not WORK/ABSENCE/FREE. ABSENCE ->
      ABWESEND, FREE -> MARKER (like X), WORK -> FRUEH/SPAET/NACHT by times; the PDL can change it before approving.
-  3. Night: end < start -> category NACHT? Or only a hint (e.g. a late shift ending 00:30)?
-  4. "PDL/ADMIN approves": today only the PDL imports, and the ADMIN has no home. Proposal: PDL only.
-  5. "No reason stored" for ABSENCE: proposal = the code's name is stored as in the legend (as today, e.g. UR
-     "Urlaub"), legendText is shown but not stored, nothing per person. Or should the name be neutral ("Abwesend")?
-  6. Defaults of a learned code: blocksDay (proposal: true for ABSENCE/FREE, false for WORK), countsForCare (false),
+     TO CONFIRM (no number given): WORK starting before 12:00 -> FRUEH, from 12:00 -> SPAET; end < start -> NACHT.
+  3. Night: end < start -> category NACHT (the PDL can change it before approving).
+  4. "PDL/ADMIN approves": today only the PDL imports, and the ADMIN has no home. PDL only.
+  5. "No reason stored" for ABSENCE: the code's name is stored as in the legend (as today, e.g. UR
+     "Urlaub"), legendText is shown but not stored, nothing per person.
+  6. Defaults of a learned code: blocksDay (true for ABSENCE/FREE, false for WORK), countsForCare (false),
      break (empty), qualifications/buildings (all), valid from the first day of the imported month, open end.
-  7. Rejected suggestion: proposal = that code falls back to the old question (DEFINE / USE_CODE / SKIP).
-  8. Code pattern: proposal = the existing rule (no spaces, max 20 characters), case-sensitive like today.
-  9. Split shifts (two time ranges) and codes without times: no second range in the schema. Proposal: no times ->
+  7. Rejected suggestion: that code falls back to the old question (DEFINE / USE_CODE / SKIP).
+  8. Code pattern: the existing rule (no spaces, max 20 characters), case-sensitive like today.
+  9. Split shifts (two time ranges) and codes without times: no second range in the schema. no times ->
      saved without times; two ranges -> no suggestion, old question.
-  10. readingId expired (kept 2 h, only in memory, lost on restart): proposal = "please upload the file again".
-  11. Photos (not PDF) with a legend in the picture: same feature? Proposal: yes, same code path.
+  10. readingId expired (kept 2 h, only in memory, lost on restart): "please upload the file again".
+  11. Photos (not PDF) with a legend in the picture: yes, same code path.
