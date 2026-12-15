@@ -225,3 +225,35 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
 - Claude removed (user 2026-12-15): Gemini is the only AI reader for the photo/PDF import. ClaudePlanVision, the
   Anthropic SDK, AI_PROVIDER and ANTHROPIC_API_KEY are gone; no AVV with Anthropic is needed any more. Replaces the
   2026-12-14 "Claude reader stays in the code, switched off" and the Anthropic parts of 2026-12-13.
+
+## 2026-12-15 (2)
+
+- Learn unknown shift codes from the legend (change request, user 2026-12-15). Photo/PDF import only (Excel
+  unchanged). The whole PDF, legend page included, goes to the AI (already so today: all pages in one request). The
+  prompt says: a code not in the home's shift-code table -> look it up in the document's legend. The AI returns new
+  codes ONLY as JSON (schema): code, name, start (HH:mm), end (HH:mm), kind (WORK / ABSENCE / FREE), legendText (the
+  legend line as written). No legend, or code not in it -> nothing for that code. The import preview shows each
+  suggestion with its legendText; the PDL approves or rejects each one. Only on approval it is saved as a new shift
+  code of this home; an existing code is never overwritten; nothing is saved before approval. After approval the
+  preview runs again from the saved readingId (no second AI call); the "unknown code" questions for approved codes
+  are gone. Checked in code: code pattern, HH:mm, no duplicates, end < start = night shift. ABSENCE codes: no reason
+  stored (GDPR). No legend -> the old question dialog (DEFINE / USE_CODE / SKIP). One audit_log entry per approval.
+  AI tests with fake data only. Tests: unknown code + legend -> suggestion; rejected -> nothing saved; existing code
+  not overwritten; no legend -> question dialog; re-run uses readingId, no AI call.
+  TO CONFIRM (open, answers from the user before building):
+  1. Hours: the schema has no hours, but shift hours come only from the legend, never recalculated. Proposal: add
+     "hours" as written in the legend (nullable; missing -> PDL enters it at approval).
+  2. Kind -> category: the table has 8 categories (FRUEH ... MARKER), not WORK/ABSENCE/FREE. Proposal: ABSENCE ->
+     ABWESEND, FREE -> MARKER (like X), WORK -> FRUEH/SPAET/NACHT by times; the PDL can change it before approving.
+  3. Night: end < start -> category NACHT? Or only a hint (e.g. a late shift ending 00:30)?
+  4. "PDL/ADMIN approves": today only the PDL imports, and the ADMIN has no home. Proposal: PDL only.
+  5. "No reason stored" for ABSENCE: proposal = the code's name is stored as in the legend (as today, e.g. UR
+     "Urlaub"), legendText is shown but not stored, nothing per person. Or should the name be neutral ("Abwesend")?
+  6. Defaults of a learned code: blocksDay (proposal: true for ABSENCE/FREE, false for WORK), countsForCare (false),
+     break (empty), qualifications/buildings (all), valid from the first day of the imported month, open end.
+  7. Rejected suggestion: proposal = that code falls back to the old question (DEFINE / USE_CODE / SKIP).
+  8. Code pattern: proposal = the existing rule (no spaces, max 20 characters), case-sensitive like today.
+  9. Split shifts (two time ranges) and codes without times: no second range in the schema. Proposal: no times ->
+     saved without times; two ranges -> no suggestion, old question.
+  10. readingId expired (kept 2 h, only in memory, lost on restart): proposal = "please upload the file again".
+  11. Photos (not PDF) with a legend in the picture: same feature? Proposal: yes, same code path.
