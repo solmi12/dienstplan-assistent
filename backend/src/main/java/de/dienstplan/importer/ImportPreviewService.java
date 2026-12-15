@@ -131,7 +131,42 @@ class ImportPreviewService {
                 .map(p -> new ProblemDto(p.level().name(), p.cell(), p.message())).toList();
         boolean monthMissing = read.problems().stream()
                 .anyMatch(p -> StandardLayoutReader.MONTH_NOT_FOUND.equals(p.message()));
-        return compare(home, read, problems, monthMissing, false, null, null, null).withReadingId(readingId);
+        ImportPreview preview = compare(home, read, problems, monthMissing, false, null, null, null).withReadingId(readingId);
+        return outcome.reading() == null ? preview : withLegendCodes(home, preview, outcome.reading().newCodes(),
+                readings.rejected(home, readingId));
+    }
+
+    /**
+     * The codes the AI found in the legend, checked (decision 2026-12-15 (2)): only for codes with an UNKNOWN_CODE
+     * question, never for a code the home has in any version. No legend = no suggestions, only the questions.
+     */
+    private ImportPreview withLegendCodes(UUID home, ImportPreview preview, List<PlanPictureReader.LegendCode> found,
+                                          Set<String> rejected) {
+        Set<String> unknown = new HashSet<>();
+        preview.questions().stream().filter(q -> q.type() == QuestionType.UNKNOWN_CODE).forEach(q -> unknown.add(q.code()));
+        if (unknown.isEmpty()) {
+            return preview;
+        }
+        Set<String> existing = new HashSet<>(jdbc.queryForList(
+                "SELECT DISTINCT code FROM shift_code WHERE home_id = ?", String.class, home));
+        LegendCodeCheck.Result checked = LegendCodeCheck.check(found, unknown, existing, rejected);
+        return preview.withCodeSuggestions(
+                checked.suggestions().stream().map(s -> new ImportPreview.CodeSuggestion(s.code(), s.name(), s.kind(),
+                        s.category() == null ? null : s.category().name(), s.start(), s.end(), s.hours(),
+                        s.blocksDay(), s.night(), s.legendText())).toList(),
+                checked.warnings().stream().map(w -> new ProblemDto("WARNING", null, w)).toList());
+    }
+
+    /** The kept reading, or 400 field readingId (gone after 2 hours or a restart). */
+    PlanPictureReader.Outcome keptReading(UUID readingId) {
+        return readings.get(home(), readingId).orElseThrow(() -> new FieldProblemException(
+                "readingId", "Die gelesenen Bilder sind nicht mehr da – bitte die Bilder noch einmal hochladen"));
+    }
+
+    /** Remembers that the PDL rejected these legend suggestions of the reading. */
+    void rejectSuggestions(UUID readingId, List<String> codes) {
+        keptReading(readingId);
+        readings.reject(home(), readingId, codes);
     }
 
     /** Forgets a reading once it is imported. */

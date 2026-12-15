@@ -3,8 +3,11 @@ package de.dienstplan.importer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -21,7 +24,8 @@ class PictureReadings {
     /** Long enough to answer the questions of a big plan. */
     static final Duration KEEP = Duration.ofHours(2);
 
-    private record Kept(UUID home, PlanPictureReader.Outcome outcome, Instant until) {
+    /** rejected: codes whose legend suggestion the PDL rejected (lower case), not suggested again. */
+    private record Kept(UUID home, PlanPictureReader.Outcome outcome, Instant until, Set<String> rejected) {
     }
 
     private final Map<UUID, Kept> kept = new ConcurrentHashMap<>();
@@ -39,16 +43,32 @@ class PictureReadings {
         Instant now = clock.instant();
         kept.values().removeIf(k -> k.until().isBefore(now));
         UUID id = UUID.randomUUID();
-        kept.put(id, new Kept(home, outcome, now.plus(KEEP)));
+        kept.put(id, new Kept(home, outcome, now.plus(KEEP), ConcurrentHashMap.newKeySet()));
         return id;
     }
 
     Optional<PlanPictureReader.Outcome> get(UUID home, UUID id) {
+        return kept(home, id).map(Kept::outcome);
+    }
+
+    /** The codes whose legend suggestion the PDL rejected for this reading (lower case). */
+    Set<String> rejected(UUID home, UUID id) {
+        return kept(home, id).map(k -> Set.copyOf(k.rejected())).orElse(Set.of());
+    }
+
+    /** Remembers rejected legend suggestions; false if the reading is gone. */
+    boolean reject(UUID home, UUID id, Collection<String> codes) {
+        Optional<Kept> k = kept(home, id);
+        k.ifPresent(kept -> codes.forEach(c -> kept.rejected().add(c.strip().toLowerCase(Locale.GERMAN))));
+        return k.isPresent();
+    }
+
+    private Optional<Kept> kept(UUID home, UUID id) {
         Kept k = id == null ? null : kept.get(id);
         if (k == null || !k.home().equals(home) || k.until().isBefore(clock.instant())) {
             return Optional.empty();
         }
-        return Optional.of(k.outcome());
+        return Optional.of(k);
     }
 
     void forget(UUID home, UUID id) {

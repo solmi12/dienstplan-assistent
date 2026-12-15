@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -32,10 +33,25 @@ class ImportController {
 
     private final ImportPreviewService previews;
     private final ImportService imports;
+    private final LegendCodeService legendCodes;
 
-    ImportController(ImportPreviewService previews, ImportService imports) {
+    ImportController(ImportPreviewService previews, ImportService imports, LegendCodeService legendCodes) {
         this.previews = previews;
         this.imports = imports;
+        this.legendCodes = legendCodes;
+    }
+
+    /**
+     * Photos / PDF: the PDL approves or rejects the codes the AI found in the document's legend (the preview's
+     * codeSuggestions). Approved = saved as new shift codes of the home (all or nothing, an existing code is never
+     * overwritten); rejected = the old UNKNOWN_CODE question is left. Answers the preview again from the kept reading
+     * (no second AI call). 400 = a decision is invalid (field decisions[i].…) or the reading is gone (readingId),
+     * 409 = the code was created meanwhile.
+     */
+    @PostMapping(path = "/code-suggestions", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('PDL')")
+    ImportPreview decideCodeSuggestions(@RequestBody CodeDecisions decisions) {
+        return legendCodes.decide(decisions, month(decisions.month()));
     }
 
     /**

@@ -2,6 +2,8 @@ package de.dienstplan.importer;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,21 +20,51 @@ import java.util.UUID;
  *                  no readable Excel
  * @param savedLayout the saved layout the app read the file with (the app could not read it itself, step C), or
  *                  null; the import uses it again without part "layout"
+ * @param codeSuggestions photos / PDF only: unknown codes the AI found in the document's legend, for the PDL to
+ *                  approve or reject (POST /api/imports/code-suggestions); empty otherwise. The code's UNKNOWN_CODE
+ *                  question stays (it applies if the PDL decides nothing); after approval the code is known and the
+ *                  question is gone, after rejection only the question is left.
  */
 public record ImportPreview(String month, List<LocalDate> holidays, List<PersonPreview> people,
                             List<Question> questions, List<ProblemDto> problems, boolean canImport,
-                            LayoutDto layout, SheetPreview sheet, SavedLayout savedLayout, UUID readingId) {
+                            LayoutDto layout, SheetPreview sheet, SavedLayout savedLayout, UUID readingId,
+                            List<CodeSuggestion> codeSuggestions) {
 
     /** An Excel preview: no reading kept. */
     public ImportPreview(String month, List<LocalDate> holidays, List<PersonPreview> people, List<Question> questions,
                          List<ProblemDto> problems, boolean canImport, LayoutDto layout, SheetPreview sheet,
                          SavedLayout savedLayout) {
-        this(month, holidays, people, questions, problems, canImport, layout, sheet, savedLayout, null);
+        this(month, holidays, people, questions, problems, canImport, layout, sheet, savedLayout, null, List.of());
     }
 
     /** The same preview for photos / PDF: readingId names the kept reading (send it instead of the pictures). */
     public ImportPreview withReadingId(UUID id) {
-        return new ImportPreview(month, holidays, people, questions, problems, canImport, layout, sheet, savedLayout, id);
+        return new ImportPreview(month, holidays, people, questions, problems, canImport, layout, sheet, savedLayout, id,
+                codeSuggestions);
+    }
+
+    /** The same preview with the legend suggestions, and the warnings about suggestions that were dropped. */
+    ImportPreview withCodeSuggestions(List<CodeSuggestion> suggestions, List<ProblemDto> warnings) {
+        List<ProblemDto> all = new ArrayList<>(problems);
+        all.addAll(warnings);
+        return new ImportPreview(month, holidays, people, questions, List.copyOf(all), canImport, layout, sheet,
+                savedLayout, readingId, List.copyOf(suggestions));
+    }
+
+    /**
+     * An unknown code of the plan as the document's legend explains it (read by the AI, checked by the app).
+     * Nothing is saved until the PDL approves it.
+     *
+     * @param kind       WORK, ABSENCE or FREE, as the AI read it
+     * @param category   FRUEH, SPAET, NACHT, ABWESEND or MARKER from kind and times; null = the PDL must choose
+     * @param start      null if the legend gives no times (then end too)
+     * @param hours      paid hours as in the legend ("7.50"), or null: the PDL enters them at approval
+     * @param blocksDay  "Ganzer Tag – kein Dienst daneben": yes for ABSENCE and FREE
+     * @param night      end before start (overnight): category NACHT
+     * @param legendText the legend line as written, shown for checking; never stored
+     */
+    public record CodeSuggestion(String code, String name, String kind, String category, LocalTime start,
+                                 LocalTime end, String hours, boolean blocksDay, boolean night, String legendText) {
     }
 
     /** A layout the PDL showed for an earlier file, saved with a name (default "Aufbau aus <file>"). */
