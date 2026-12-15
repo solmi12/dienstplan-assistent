@@ -17,6 +17,8 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
 - Keycloak realm `dienstplan`: roles PDL/WBL/MITARBEITER/ADMIN; clients dienstplan-backend (public, password
   grant for dev testing) and dienstplan-frontend (public, PKCE S256, localhost:4200); test users
   pdl.test/wbl.test/mitarbeiter.test/admin.test, password test123, fixed IDs d0000000-...-00000000000{1..4}.
+  Second dev home "Testhaus Zwei (Testdaten)": PDL pdl.haus2 / test123 (created via the Häuser page, not in the
+  realm import, so it is lost when Keycloak is recreated).
 - Backend (backend/): Spring Boot 4.2.0, Java 21, springdoc 3.2.1, Spring Modulith 2.2.0 (ModularityTest).
   Run: cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
   - Two DB users: DB_USER (owner, only Flyway) and DB_APP_USER dienstplan_app (the app; RLS applies).
