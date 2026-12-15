@@ -31,7 +31,21 @@ final class PlanPictureReader {
     static final String NO_PLAN = "Auf den Bildern wurde kein Dienstplan erkannt";
 
     /** What the AI answers (the JSON schema below). Numbers stay text as written ("38,50"). */
-    record Reading(String month, List<Integer> holidays, List<PersonReading> people, List<String> problems) {
+    record Reading(String month, List<Integer> holidays, List<PersonReading> people, List<String> problems,
+                   List<LegendCode> newCodes) {
+    }
+
+    /**
+     * A code used in the plan that the home does not know, as the document's legend explains it (decision
+     * 2026-12-15 (2)). Only a suggestion: {@link LegendCodeCheck} checks it, the PDL approves it.
+     *
+     * @param kind          WORK, ABSENCE or FREE
+     * @param hours         paid hours as written in the legend, or null
+     * @param twoTimeRanges the legend gives two time ranges (split shift): no suggestion, the PDL is asked
+     * @param legendText    the legend line as written (shown to the PDL, not stored)
+     */
+    record LegendCode(String code, String name, String start, String end, String kind, String hours,
+                      boolean twoTimeRanges, String legendText) {
     }
 
     record PersonReading(String name, String title, String contractText, String soll, String saldoVm, String ist,
@@ -228,6 +242,15 @@ final class PlanPictureReader {
                 out, or you are not sure which day or person it belongs to; then code = your best reading or null.
                 - problems: short notes in German about anything you could not read or understand (e.g. a cut-off \
                 part of a picture), else empty.
+                - newCodes: for every shift code used in the plan's day cells that is NOT in the list of codes this \
+                home already uses (below), look it up in the legend of the document (Legende, Zeichenerklärung, \
+                often on its own page or at the bottom). If the code is in the legend, add one entry: code exactly as \
+                in the plan; name = the meaning as written in the legend; start and end = the times as HH:mm (e.g. \
+                "06:15") if the legend gives one time range, else null; kind = WORK (a shift), ABSENCE (away, e.g. \
+                holiday or school) or FREE (day off); hours = the paid hours as written in the legend, else null; \
+                twoTimeRanges = true if the legend gives two time ranges for the code; legendText = the whole legend \
+                line exactly as written. If there is no legend, or the code is not in it, add nothing for that code. \
+                Never invent a meaning, a time or hours.
 
                 Shift codes this home already uses (only a reading help, still write what you see): %s
                 """.formatted(pictures, codes);
@@ -263,7 +286,16 @@ final class PlanPictureReader {
                             "code", nullable("string", "shift code exactly as written"),
                             "marks", array(Map.of("type", "string")),
                             "unsure", Map.of("type", "boolean"))))))),
-            "problems", array(Map.of("type", "string"))));
+            "problems", array(Map.of("type", "string")),
+            "newCodes", array(object(ordered(
+                    "code", Map.of("type", "string", "description", "as written in the plan"),
+                    "name", Map.of("type", "string", "description", "meaning as written in the legend"),
+                    "start", nullable("string", "HH:mm"),
+                    "end", nullable("string", "HH:mm"),
+                    "kind", Map.of("type", "string", "enum", List.of("WORK", "ABSENCE", "FREE")),
+                    "hours", nullable("string", "paid hours as written in the legend"),
+                    "twoTimeRanges", Map.of("type", "boolean"),
+                    "legendText", Map.of("type", "string", "description", "the legend line as written"))))));
 
     private static Map<String, Object> ordered(Object... keyValues) {
         Map<String, Object> map = new LinkedHashMap<>();
