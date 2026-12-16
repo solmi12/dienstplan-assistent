@@ -245,9 +245,9 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
      "hours" as written in the legend (nullable; missing -> PDL enters it at approval).
   2. Kind -> category: the table has 8 categories (FRUEH ... MARKER), not WORK/ABSENCE/FREE. ABSENCE ->
      ABWESEND, FREE -> MARKER (like X), WORK -> FRUEH/SPAET/NACHT by times; the PDL can change it before approving.
-     TO CONFIRM (no number given): WORK starting before 12:00 -> FRUEH, from 12:00 -> SPAET; end < start -> NACHT.
+     WORK starting before 12:00 -> FRUEH, from 12:00 -> SPAET; end < start -> NACHT (confirmed by user 2026-12-17).
   3. Night: end < start -> category NACHT (the PDL can change it before approving).
-  4. "PDL/ADMIN approves": today only the PDL imports, and the ADMIN has no home. PDL only.
+  4. "PDL/ADMIN approves": today only the PDL imports, and the ADMIN has no home. PDL only. (Confirmed by user 2026-12-17.)
   5. "No reason stored" for ABSENCE: the code's name is stored as in the legend (as today, e.g. UR
      "Urlaub"), legendText is shown but not stored, nothing per person.
   6. Defaults of a learned code: blocksDay (true for ABSENCE/FREE, false for WORK), countsForCare (false),

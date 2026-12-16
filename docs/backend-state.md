@@ -117,7 +117,7 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
     that the home has in no version; drops bad ones with a WARNING (no spaces/max 20, name max 100, legend line
     needed, strict HH:mm, both times or none, no split shift, code twice in the answer); hours only "7,50" -> "7.50";
     category ABSENCE -> ABWESEND, FREE -> MARKER, WORK: end < start -> NACHT (night=true), start < 12:00 -> FRUEH
-    (TO CONFIRM), else SPAET, no times -> null (PDL chooses); blocksDay for ABSENCE/FREE. Preview: codeSuggestions
+    (confirmed 2026-12-17), else SPAET, no times -> null (PDL chooses); blocksDay for ABSENCE/FREE. Preview: codeSuggestions
     (photos/PDF only; the UNKNOWN_CODE question stays until decided). POST /api/imports/code-suggestions (PDL, JSON
     {readingId, month?, decisions: [{code, approve, category?, hours?}]}): all checked first (400 decisions[i].code /
     .approve / .category / .hours, readingId gone = 400 readingId, no month yet = 400 month), then approved ones saved
