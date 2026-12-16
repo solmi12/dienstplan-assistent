@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import de.dienstplan.importer.PlanPictureReader.LegendCode;
 import de.dienstplan.shiftcodes.ShiftCategory;
@@ -106,6 +107,9 @@ final class LegendCodeCheck {
         if (blank(c.legendText())) {
             return "Zeile der Legende fehlt";
         }
+        if (!inLine(code, c.legendText())) {
+            return "Kürzel steht nicht in der Legendenzeile „%s“".formatted(c.legendText().strip());
+        }
         if (kind(c.kind()) == null) {
             return "Art „%s“ unbekannt".formatted(c.kind());
         }
@@ -137,12 +141,26 @@ final class LegendCodeCheck {
                 !"WORK".equals(kind), night, c.legendText().strip());
     }
 
-    /** "7,75" and "7.75" -> "7.75" (only the decimal sign; never recalculated); anything else -> null. */
+    /**
+     * The code as a word of the legend line (case ignored), e.g. "F6" in "F6 Frühdienst (7,00h) 06:15-13:45": the AI
+     * sometimes gives a code the line of another one ("FW" with "WF Wunsch Frei").
+     */
+    static boolean inLine(String code, String legendText) {
+        String word = "(?<![\\p{L}\\p{N}])" + Pattern.quote(code) + "(?![\\p{L}\\p{N}])";
+        return Pattern.compile(word, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
+                .matcher(legendText).find();
+    }
+
+    /**
+     * "7,75", "7.75", "(7,75h)", "7,75 Std." -> "7.75": only brackets, the unit and the decimal sign go; never
+     * recalculated. Anything else -> null.
+     */
     static String hours(String text) {
         if (blank(text)) {
             return null;
         }
-        String h = text.strip().replace(',', '.');
+        String h = text.strip().replaceAll("^\\((.*)\\)$", "$1").strip()
+                .replaceAll("(?i)\\s*(h|std\\.?|stunden)$", "").replace(',', '.');
         return h.matches("\\d{1,2}(\\.\\d{1,2})?") ? h : null;
     }
 

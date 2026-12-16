@@ -116,6 +116,21 @@ class LegendCodeCheckTest {
     }
 
     @Test
+    void theLegendLineMustNameTheCode() {
+        // invented legend lines: the AI gave FW the line of WF
+        LegendCode fw = new LegendCode("FW", "Wunsch Frei", null, null, "FREE", null, false, "WF Wunsch Frei 12:00-12:00");
+        LegendCode wStar = new LegendCode("W*", "Wunschfrei", null, null, "FREE", "0,0", false, "W* Wunschfrei – 0,0");
+        LegendCode kal = new LegendCode("KaL", "Krank", null, null, "ABSENCE", null, false, "Kal Krank");
+
+        Result r = check(List.of(fw, wStar, kal), Set.of("FW", "W*", "KaL"), Set.of());
+
+        assertThat(r.suggestions()).extracting(Suggestion::code).containsExactly("W*", "KaL");
+        assertThat(r.warnings()).singleElement().asString().contains("FW").contains("nicht in der Legendenzeile");
+        assertThat(LegendCodeCheck.inLine("F", "FLa FrühLang")).isFalse();
+        assertThat(LegendCodeCheck.inLine("F6", "„F6 Frühdienst (7,00h)“")).isTrue();
+    }
+
+    @Test
     void aCodeTwiceInTheAnswerIsNoSuggestion() {
         Result r = check(List.of(work("Q1", "06:00", "12:00"), work("q1", "07:00", "13:00")), Set.of("Q1"), Set.of());
 
@@ -127,7 +142,11 @@ class LegendCodeCheckTest {
     void hoursOnlyAsWritten() {
         assertThat(LegendCodeCheck.hours("7,75")).isEqualTo("7.75");
         assertThat(LegendCodeCheck.hours("8")).isEqualTo("8");
-        assertThat(LegendCodeCheck.hours("7 Std.")).isNull();
+        assertThat(LegendCodeCheck.hours("7 Std.")).isEqualTo("7");
+        assertThat(LegendCodeCheck.hours("(8,00h)")).isEqualTo("8.00");
+        assertThat(LegendCodeCheck.hours("5,92h")).isEqualTo("5.92");
+        assertThat(LegendCodeCheck.hours("ca. 7")).isNull();
+        assertThat(LegendCodeCheck.hours("7,5 + 1")).isNull();
         assertThat(LegendCodeCheck.hours(null)).isNull();
     }
 }
