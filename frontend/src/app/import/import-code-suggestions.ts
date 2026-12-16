@@ -64,16 +64,16 @@ export function normalHours(text: string): string | null {
             <div class="inputs">
               <label>
                 Art
+                <!-- [selected] per option: a [value] on the select is set before the options exist -->
                 <select
-                  [value]="category(s) ?? ''"
                   (change)="setCategory(s, $any($event.target).value)"
                   [attr.aria-invalid]="!!problem(s, 'category')"
                 >
                   @if (!category(s)) {
-                    <option value="">bitte wählen</option>
+                    <option value="" selected>bitte wählen</option>
                   }
                   @for (c of categories; track c.key) {
-                    <option [value]="c.key">{{ c.label }}</option>
+                    <option [value]="c.key" [selected]="c.key === category(s)">{{ c.label }}</option>
                   }
                 </select>
               </label>

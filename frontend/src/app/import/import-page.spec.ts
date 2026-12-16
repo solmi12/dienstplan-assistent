@@ -319,6 +319,9 @@ describe('ImportPage', () => {
         expect(cards[0].textContent).toContain('21:00–06:30');
         expect(cards[0].textContent).toContain('über Nacht');
         expect((cards[0].querySelector('input') as HTMLInputElement).value).toBe('9,00');
+        // the kind the backend suggested is the one shown (not the first of the list)
+        expect((cards[0].querySelector('select') as HTMLSelectElement).value).toBe('NACHT');
+        expect((cards[1].querySelector('select') as HTMLSelectElement).value).toBe('ABWESEND');
 
         (cards[0].querySelector('.btn.primary') as HTMLButtonElement).click();
         const req = httpMock.expectOne(suggestionsUrl);
