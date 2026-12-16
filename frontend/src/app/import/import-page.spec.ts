@@ -266,6 +266,124 @@ describe('ImportPage', () => {
       await settle();
     });
 
+    describe('new codes from the legend', () => {
+      const suggestionsUrl = `${TEST_SETTINGS.apiUrl}/imports/code-suggestions`;
+      // invented legend lines (test data only)
+      const n9 = {
+        code: 'N9',
+        name: 'Nacht lang',
+        kind: 'WORK' as const,
+        category: 'NACHT' as const,
+        start: '21:00:00',
+        end: '06:30:00',
+        hours: '9.00',
+        blocksDay: false,
+        night: true,
+        legendText: 'N9 Nacht lang 21:00-06:30 9,00',
+      };
+      const kx = {
+        ...n9,
+        code: 'KX',
+        name: 'Testabwesenheit',
+        kind: 'ABSENCE' as const,
+        category: 'ABWESEND' as const,
+        start: null,
+        end: null,
+        hours: null,
+        blocksDay: true,
+        night: false,
+        legendText: 'KX Testabwesenheit',
+      };
+      const unknown = (code: string) =>
+        question({ id: `code-${code}`, type: 'UNKNOWN_CODE', code, text: `Code ${code} unbekannt` });
+
+      async function read(suggestions: object[]) {
+        pick(photo('plan.pdf', 'application/pdf'));
+        await settle();
+        buttonWith('Plan lesen')!.click();
+        httpMock.expectOne(url).flush(
+          preview({
+            readingId: 'r1',
+            questions: [unknown('N9'), unknown('KX')],
+            codeSuggestions: suggestions,
+          } as object),
+        );
+        await settle();
+      }
+
+      it('shows each suggestion with its legend line; approve sends the decision and shows the new preview', async () => {
+        await read([n9, kx]);
+        const cards = [...el().querySelectorAll('.suggestion')] as HTMLElement[];
+        expect(cards.map((c) => c.dataset['code'])).toEqual(['N9', 'KX']);
+        expect(cards[0].textContent).toContain('„N9 Nacht lang 21:00-06:30 9,00“');
+        expect(cards[0].textContent).toContain('21:00–06:30');
+        expect(cards[0].textContent).toContain('über Nacht');
+        expect((cards[0].querySelector('input') as HTMLInputElement).value).toBe('9,00');
+
+        (cards[0].querySelector('.btn.primary') as HTMLButtonElement).click();
+        const req = httpMock.expectOne(suggestionsUrl);
+        expect(req.request.method).toBe('POST');
+        expect(req.request.body).toEqual({
+          readingId: 'r1',
+          month: undefined,
+          decisions: [{ code: 'N9', approve: true }],
+        });
+        // the backend saved N9 and answers the preview again from the reading: its question is gone
+        req.flush(preview({ readingId: 'r1', questions: [unknown('KX')], codeSuggestions: [kx] } as object));
+        await settle();
+        expect([...el().querySelectorAll('.suggestion')].map((c) => (c as HTMLElement).dataset['code'])).toEqual([
+          'KX',
+        ]);
+        expect(el().textContent).not.toContain('Code N9 unbekannt');
+        httpMock.expectNone(url); // no new reading of the pictures
+      });
+
+      it('reject sends approve false; the old question stays', async () => {
+        await read([kx]);
+        (el().querySelector('.suggestion .btn.ghost') as HTMLButtonElement).click();
+        const req = httpMock.expectOne(suggestionsUrl);
+        expect(req.request.body.decisions).toEqual([{ code: 'KX', approve: false }]);
+        req.flush(preview({ readingId: 'r1', questions: [unknown('KX')], codeSuggestions: [] } as object));
+        await settle();
+        expect(el().querySelector('.suggestion')).toBeNull();
+        expect(el().textContent).toContain('Code KX unbekannt');
+      });
+
+      it('asks for the kind when the AI gave none, sends the changed hours, shows a server error', async () => {
+        await read([{ ...n9, category: null, hours: null }]);
+        const card = el().querySelector('.suggestion') as HTMLElement;
+        (card.querySelector('.btn.primary') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        httpMock.expectNone(suggestionsUrl);
+        expect(card.textContent).toContain('Bitte eine Art wählen.');
+
+        const select = card.querySelector('select') as HTMLSelectElement;
+        select.value = 'NACHT';
+        select.dispatchEvent(new Event('change'));
+        const hours = card.querySelector('input') as HTMLInputElement;
+        hours.value = '9,25';
+        hours.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        (card.querySelector('.btn.primary') as HTMLButtonElement).click();
+        const req = httpMock.expectOne(suggestionsUrl);
+        expect(req.request.body.decisions).toEqual([
+          { code: 'N9', approve: true, category: 'NACHT', hours: '9.25' },
+        ]);
+        req.flush(
+          { errors: [{ field: 'decisions[0].hours', message: 'Stunden ungültig.' }] },
+          { status: 400, statusText: 'Bad Request' },
+        );
+        await settle();
+        expect(el().querySelector('.suggestion')?.textContent).toContain('Stunden ungültig.');
+      });
+
+      it('without a legend: no suggestions, only the question dialog', async () => {
+        await read([]);
+        expect(el().querySelector('app-import-code-suggestions')).toBeNull();
+        expect(el().textContent).toContain('Code N9 unbekannt');
+      });
+    });
+
     it('does not mix Excel and pictures in one upload', () => {
       pick(xlsx('plan.xlsx'), photo('foto.jpg'));
       httpMock.expectNone(url);

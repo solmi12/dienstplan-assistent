@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { APP_SETTINGS } from '../settings';
 import { ImportAnswer, ImportResult } from './import-answers';
 import { Layout } from './import-layout';
-import { ImportPreview } from './import-preview';
+import { CodeDecision, ImportPreview } from './import-preview';
 
 /**
  * Import of a plan: an Excel file, or photos / PDF of one plan (read by the AI in the backend). Only role PDL; the
@@ -47,6 +47,16 @@ export class ImportApi {
     body.append('readingId', readingId);
     if (month) body.append('month', month);
     return firstValueFrom(this.http.post<ImportPreview>(`${this.url}/preview`, body));
+  }
+
+  /**
+   * The PDL approves or rejects legend suggestions of a photo / PDF preview. Approved ones are saved as new shift
+   * codes of the home; the answer is the preview again from the kept reading (no new AI reading).
+   */
+  decideCodes(readingId: string, month: string | undefined, decisions: CodeDecision[]): Promise<ImportPreview> {
+    return firstValueFrom(
+      this.http.post<ImportPreview>(`${this.url}/code-suggestions`, { readingId, month, decisions }),
+    );
   }
 
   /** Imports the kept reading with the PDL's answers (same answers as for an Excel). */

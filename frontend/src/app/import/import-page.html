@@ -221,6 +221,15 @@
       />
     }
 
+    @if (p.codeSuggestions?.length) {
+      <app-import-code-suggestions
+        [suggestions]="p.codeSuggestions!"
+        [busy]="busy()"
+        [serverErrors]="codeErrors()"
+        (decide)="decideCode($event)"
+      />
+    }
+
     @if (errors().length || warnings().length) {
       <section class="block rise-in">
         <h2>Auffälligkeiten in der Datei</h2>

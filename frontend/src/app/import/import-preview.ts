@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { contractHours } from '../employees/employee';
 import { GridDay, gridDay } from '../plan/month-grid-model';
 import { Layout, SavedLayout, SheetPreview } from './import-layout';
+import { ShiftCategory } from '../shiftcodes/shift-code';
 
 /** Answer of POST /api/imports/preview (backend ImportPreview). Nothing is saved by the backend. */
 export interface ImportPreview {
@@ -21,6 +22,38 @@ export interface ImportPreview {
   savedLayout?: SavedLayout | null;
   /** photos / PDF: the kept reading, sent instead of the pictures for the month answer and the import; null for Excel */
   readingId?: string | null;
+  /**
+   * photos / PDF only: unknown codes the AI found in the document's legend, for the PDL to approve or reject
+   * (POST /api/imports/code-suggestions). The code's UNKNOWN_CODE question stays until decided.
+   */
+  codeSuggestions?: CodeSuggestion[];
+}
+
+/** An unknown code of the plan as the document's legend explains it (backend ImportPreview.CodeSuggestion). */
+export interface CodeSuggestion {
+  code: string;
+  name: string;
+  kind: 'WORK' | 'ABSENCE' | 'FREE';
+  /** from kind and times; null = the PDL must choose */
+  category: ShiftCategory | null;
+  /** "06:00" (the backend may send "06:00:00"); null if the legend gives no times */
+  start: string | null;
+  end: string | null;
+  /** paid hours as written in the legend ("7.50"); null = the PDL enters them */
+  hours: string | null;
+  blocksDay: boolean;
+  /** end before start (overnight) */
+  night: boolean;
+  /** the legend line as written; shown for checking, never stored */
+  legendText: string;
+}
+
+/** The PDL's decision on one suggestion (backend CodeDecisions.Decision). */
+export interface CodeDecision {
+  code: string;
+  approve: boolean;
+  category?: ShiftCategory;
+  hours?: string;
 }
 
 export interface ImportProblem {

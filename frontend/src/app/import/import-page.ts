@@ -30,6 +30,7 @@ import { Layout, LayoutDraft, draftFrom, toLayout, validateLayout } from './impo
 import {
   CONFLICT_GROUP,
   OWN_INPUT,
+  CodeDecision,
   ImportPreview,
   ImportQuestion,
   PersonPreview,
@@ -41,6 +42,7 @@ import {
 import { CodeOption, ImportQuestionCard } from './import-question';
 import { ImportResultView } from './import-result';
 import { ImportQueueView } from './import-queue-view';
+import { ImportCodeSuggestions } from './import-code-suggestions';
 import { ImportRunBar } from './import-run-bar';
 import {
   QueueItem,
@@ -68,6 +70,7 @@ import { isPlanPicture, shrinkPhoto } from './plan-pictures';
     Icon,
     ImportPlanTable,
     ImportLayoutEditor,
+    ImportCodeSuggestions,
     ImportLayouts,
     ImportQuestionCard,
     ImportResultView,
@@ -346,6 +349,44 @@ export class ImportPage {
     }
   }
 
+  /** Server messages on the legend suggestions, per code. */
+  protected readonly codeErrors = signal<Record<string, string>>({});
+
+  /**
+   * The PDL approved or rejected one legend suggestion: the backend saves an approved code and answers the
+   * preview again from the kept reading (no new AI reading); answers to the remaining questions are kept.
+   */
+  protected async decideCode(decision: CodeDecision): Promise<void> {
+    if (!this.readingId) return;
+    const id = ++this.upload;
+    this.busy.set(true);
+    this.codeErrors.set({});
+    this.error.set('');
+    try {
+      const preview = await this.api.decideCodes(this.readingId, this.previewMonth, [decision]);
+      if (id !== this.upload) return;
+      this.readingId = preview.readingId ?? this.readingId;
+      this.drafts.update((old) => draftsFor(preview.questions, old));
+      this.clearImport();
+      this.preview.set(preview);
+    } catch (error) {
+      if (id !== this.upload) return;
+      const fields = fieldErrors(error);
+      const onCode = fields.filter((f) => f.field.startsWith('decisions['));
+      if (onCode.length > 0) {
+        this.codeErrors.set({ [decision.code]: onCode.map((f) => f.message).join(' ') });
+      } else if (error instanceof HttpErrorResponse && error.status === 409) {
+        this.codeErrors.set({
+          [decision.code]: 'Diesen Code gibt es inzwischen schon. Bitte die Vorschau neu laden.',
+        });
+      } else {
+        this.error.set(fields.length > 0 ? fields.map((f) => f.message).join(' ') : uploadErrorMessage(error));
+      }
+    } finally {
+      if (id === this.upload) this.busy.set(false);
+    }
+  }
+
   /** After a 409: read the same file again; answers to the same questions are kept. */
   protected reloadPreview(): void {
     const file = this.file();
@@ -564,6 +605,7 @@ export class ImportPage {
     this.layoutOpen.set(false);
     this.layoutTried.set(false);
     this.layoutFromServer.set({});
+    this.codeErrors.set({});
   }
 
   /**
