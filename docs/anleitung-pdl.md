@@ -21,6 +21,11 @@ sind nicht mehr nötig.
      (Umlaute, Tippfehler, vertauschte Vor- und Nachnamen) werden nie stillschweigend zusammengelegt.
    - **Unbekannter Code:** den Code mit Zeiten und bezahlten Stunden anlegen, einen vorhandenen Code verwenden oder die
      Zellen frei lassen.
+   - **Neue Dienstcodes aus der Legende** (nur Fotos/PDF): steht ein unbekannter Code in der Legende des Dokuments,
+     zeigt die App ihn mit der Legendenzeile, Zeit, Art und bezahlten Stunden. Mit der Legende vergleichen, Art oder
+     Stunden bei Bedarf ändern, dann **Übernehmen** (wird als neuer Code des Hauses gespeichert, ab dem 1. des Monats)
+     oder **Ablehnen** (dann bleibt die Frage „Unbekannter Code“). Vorhandene Codes werden nie überschrieben. Ohne
+     Legende stellt die App nur die Frage „Unbekannter Code“.
    - **Zelle nur mit Farbe:** „Frei lassen“ (vorausgewählt) oder „Als Code eintragen“.
    - **Vertrag fehlt oder weicht ab:** Stunden eintragen oder später, bzw. „Aus der Datei übernehmen“ oder
      „Bisherigen behalten“.
