@@ -45,7 +45,10 @@ Full spec: docs/project-plan.pdf
 - Done: M0-M6, M7 export + TOMs + deletion concept + sub-processor list (privacy notice, AVV, record of processing, data-leak plan missing). Next milestone: M8 pilot.
 - Done 2026-12-13: plan suggestions as a background job with progress.
 - Done 2026-12-13: AI photo/PDF import (one import button; several photos/pages = one plan; camera; read once, readingId).
-- Done 2026-12-14: the import reads with Google Gemini (GEMINI_API_KEY, free tier, test data only). Not yet tried with a real key.
+- Done 2026-12-14: the import reads with Google Gemini (GEMINI_API_KEY, free tier, test data only).
+- Tried with the real key 2026-12-17 (fake PDF docs/Dienstplan_Beispiel_Altenheim_24_MA.pdf): 24 people read, 5 legend codes
+  suggested, approve/reject + re-run from readingId OK. Free tier often answers 503 (2 of 3 tries).
+- Done 2026-12-17: learn unknown shift codes from the legend (backend + frontend import page).
 - Input: Excel (any layout), PDF or photo of a plan. One import button, the backend picks the reader by file type. AI only suggests, the PDL confirms. Nothing medical is stored. 
 
 ## Milestone roadmap
