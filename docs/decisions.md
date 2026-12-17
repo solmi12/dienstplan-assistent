@@ -341,8 +341,14 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
      FACHKRAFT, Pflegehelfer/Pflegehilfskraft/PH -> HELFER, Azubi/Auszubildende(r) -> AZUBI, Verwaltung ->
      VERWALTUNG, other -> SONSTIGE; null if nothing is written or you are not sure." Still only a suggestion: the
      setup screen shows qualificationText + group, the PDL confirms or changes it (AI never writes to the DB).
-     TO CONFIRM: B also reads Soll/Ist/Saldo (checker D needs the printed Ist); groups = the 5 existing staff
-     groups (VERWALTUNG, SONSTIGE instead of "other").
+     Layout example from the user 2026-12-17 ("this is how the plans could be"; photo docs/v53AiJMQ.jpeg,
+     git-ignored, may be a real plan: never sent to the AI, never in tests, layout only): per person a block of 3
+     lines on the left (name / qualification / contract "40,00 Std./Woche" or "104,00 Std./Jahr"), column
+     "Soll / Saldo VM", days 1-31 with the shift code on line 1 and small marks below (FW, AB, PA, star),
+     far right "Ist / Saldo"; header "<Plan> Dezember 2026", "Seite 2/10", weekday row, holidays "Fe".
+     Photos can cut the right edge: Ist then not readable -> no hours check for that row, note "Ist nicht lesbar".
+     TO CONFIRM: B reads Soll, Saldo VM, Ist and Saldo as written (taken as yes after the layout example);
+     "Krankenschwester/Krankenpfleger" -> FACHKRAFT?; what "ppr" means; groups = the 5 existing staff groups.
   C) GridAgent (after A). Input: all pictures + the code list from A + the home's codes.
      Prompt: "Read the day grid. month = the plan's month YYYY-MM if written; daysInHeader = number of day columns
      you see; holidays = days the header marks as holiday. For each person row: rowName as written, then one
