@@ -119,6 +119,11 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
     contractText, station, soll, saldoVm, ist, saldo], problems}; the AI searches the whole document and maps the
     group by meaning (no table in code). Unknown group value -> null (EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL),
     rest kept; blank -> null; people without a name dropped. Tests: PeopleAgentTest.
+    GridAgent (2026-12-17, agents C + E, not wired yet): read(all pictures, legend codes, home codes) as agent
+    "grid"; schema {month, daysInHeader, holidays, rows[row, rowName, days[day, code, unclear, seen, marks]],
+    problems}; codes only a reading help. Unclear cell never keeps a code (AI gave one anyway -> dropped; no code
+    but seen text -> unclear). reRead(..., [Recheck(rowName, hint)]) = agent E: same prompt + "re-read ONLY these
+    rows" with the checker's hints. Tests: GridAgentTest.
     Wired (step 2 done 2026-12-13): POST /api/imports/preview field "file" = ONE Excel (.xlsx/.xls, as before) or one
     or more photos (jpg/jpeg, png, webp, gif) and/or PDF (type from the file ending, else the content type); mixed
     Excel + pictures, several Excel or another type = 400 field file; no file = 400 "Bitte eine Datei auswählen".

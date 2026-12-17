@@ -366,6 +366,8 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
      Schema: { month: string|null, daysInHeader: int, holidays: [int], rows: [ { row: int, rowName: string,
        days: [ { day: int, code: string|null, unclear: bool, seen: string|null, marks: [string] } ] } ],
        problems: [string] }
+     Built 2026-12-17 (GridAgent incl. reRead for E, not wired yet). Technical choice: a cell the AI marks
+     unclear never keeps a code, even if the AI gave one ("never guess"); daysInHeader may be null.
   D) Checker (code, no AI): rowName matches a name from B (exact, else "check me"); daysInHeader = days of the
      month; every code in A's legend or the home's codes; hours from codes x legend vs printed Ist (and Soll
      where it applies) -> mismatch = row "check me" with the reason.
