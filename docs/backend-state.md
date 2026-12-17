@@ -114,6 +114,11 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
     twoTimeRanges, legendText], problems}; lists EVERY code the legend explains (does not get the home's codes);
     LegendCodeCheck.check afterwards keeps only unknown codes (never overwrite). Outcome keeps the failure kind.
     hasLegend without codes = no legend. Tests: LegendAgentTest (fake AI, invented codes).
+    PeopleAgent (2026-12-17, agent B, not wired yet): PeopleAgent.read(all pictures) -> one call as agent "people";
+    schema {people[row, name, qualificationText, qualification (QualificationGroup or null, anyOf enum|null),
+    contractText, station, soll, saldoVm, ist, saldo], problems}; the AI searches the whole document and maps the
+    group by meaning (no table in code). Unknown group value -> null (EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL),
+    rest kept; blank -> null; people without a name dropped. Tests: PeopleAgentTest.
     Wired (step 2 done 2026-12-13): POST /api/imports/preview field "file" = ONE Excel (.xlsx/.xls, as before) or one
     or more photos (jpg/jpeg, png, webp, gif) and/or PDF (type from the file ending, else the content type); mixed
     Excel + pictures, several Excel or another type = 400 field file; no file = 400 "Bitte eine Datei auswählen".

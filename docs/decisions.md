@@ -356,6 +356,7 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
      (FW, AB, PA, star), "Ist / Saldo" at the end; "Seite 2/10"; holidays "Fe". A photo can cut a part off: a
      number not found -> null -> no hours check for that row, note for the PDL.
      ("ppr" was my misreading of the user's message: dropped.)
+     Built 2026-12-17 (PeopleAgent, not wired yet), prompt as above.
   C) GridAgent (after A). Input: all pictures + the code list from A + the home's codes.
      Prompt: "Read the day grid. month = the plan's month YYYY-MM if written; daysInHeader = number of day columns
      you see; holidays = days the header marks as holiday. For each person row: rowName as written, then one
