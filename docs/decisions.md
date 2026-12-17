@@ -373,9 +373,9 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
      where it applies) -> mismatch = row "check me" with the reason.
      Checker answers from the user 2026-12-17: (1) hours from the codes must match the printed Ist exactly
      (no tolerance). (2) A code used in the plan that the legend does not explain (and the home does not know):
-     ask the PDL (as today's question dialog). (3) Urlaub "is 24 hours": the whole day is Urlaub. TO CONFIRM: how
-     many hours an Urlaub day adds to Ist for the check (0, the daily target, or the hours in the legend?); do the
-     small marks (FW, AB, ...) add hours?
+     ask the PDL (as today's question dialog). (3) Urlaub "is 24 hours": the whole day is Urlaub; Urlaub counts on its
+     own as Urlaub days, not as hours (user 2026-12-17): adds 0 h to the hours check, the checker counts the
+     Urlaub days separately. TO CONFIRM: do the small marks (FW, AB, ...) add hours? (recommended: no)
   E) GridAgent again, only for "check me" rows, same schema, only those rows. Extra prompt line: "Re-read only
      these rows. Hint: <reason from D, e.g. 'Ist 120,00 printed, codes give 112,50' or 'day 31 missing'>."
      The hint never contains a value to write. Max one re-read per row; still wrong -> stays "check me" for the PDL.
