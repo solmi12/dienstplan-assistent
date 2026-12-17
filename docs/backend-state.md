@@ -102,6 +102,13 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
     not read, 429 = quota, 401/403/400 API_KEY = key invalid; request > 19 MB refused before sending; waits up to 5 min.
     Settings dienstplan.ai.gemini.api-key (GEMINI_API_KEY), .model (GEMINI_MODEL, gemini-4-hydrogen),
     .base-url. GeminiPlanVisionTest uses a fake HTTP server on localhost.
+    LLM client step (2026-12-17, decision 2026-12-17 part 4): PlanVision is the LlmClient; read(agent, pictures,
+    instructions, schema). Per agent dienstplan.ai.agents.<agent>.model (default .gemini.model), .timeout-seconds (60),
+    .max-retries (1); agent "plan" = today's one-call reader, timeout 300 s in application.yml. Timeout / network /
+    5xx -> wait 2 s, retry; 429 -> wait Retry-After or Gemini retryDelay (max 30 s), retry; then stop.
+    Unavailable.failure(): AI_TIMEOUT, AI_QUOTA, AI_UNAVAILABLE (UI text PlanVision.TRY_LATER) or AI_REFUSED (key,
+    type, size, unusable answer: own text, no retry). Logs: agent, attempt, duration, result type only (no bodies).
+    Not yet in the API response: the failure code (comes with "Erneut versuchen").
     Wired (step 2 done 2026-12-13): POST /api/imports/preview field "file" = ONE Excel (.xlsx/.xls, as before) or one
     or more photos (jpg/jpeg, png, webp, gif) and/or PDF (type from the file ending, else the content type); mixed
     Excel + pictures, several Excel or another type = 400 field file; no file = 400 "Bitte eine Datei auswählen".

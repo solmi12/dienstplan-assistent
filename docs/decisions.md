@@ -351,4 +351,9 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
      these rows. Hint: <reason from D, e.g. 'Ist 120,00 printed, codes give 112,50' or 'day 31 missing'>."
      The hint never contains a value to write. Max one re-read per row; still wrong -> stays "check me" for the PDL.
   Config per agent: app.ai.agents.{legend,people,grid}.{model, timeoutSeconds 60, maxRetries 1}; model default =
-  GEMINI_MODEL for all. TO CONFIRM: agents send all pictures (no cropping) in this first version.
+  GEMINI_MODEL for all.
+  Built 2026-12-17: LLM client part of 4 (agent config, retries, AI_TIMEOUT/AI_QUOTA/AI_UNAVAILABLE). Technical
+  choices: config prefix dienstplan.ai.agents (the app's existing prefix, not app.ai), 2 s short wait, the
+  existing one-call reader is agent "plan" with 300 s timeout (a whole month in 60 s often fails).
+  Confirmed by user 2026-12-17: every agent gets all pages/pictures, no splitter call (saves one AI call per
+  import on the free tier); each prompt says which part to read. Splitter or text search for "Legende" later.
