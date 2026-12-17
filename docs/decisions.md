@@ -375,7 +375,17 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
      (no tolerance). (2) A code used in the plan that the legend does not explain (and the home does not know):
      ask the PDL (as today's question dialog). (3) Urlaub "is 24 hours": the whole day is Urlaub; Urlaub counts on its
      own as Urlaub days, not as hours (user 2026-12-17): adds 0 h to the hours check, the checker counts the
-     Urlaub days separately. TO CONFIRM: do the small marks (FW, AB, ...) add hours? (recommended: no)
+     Urlaub days separately. Urlaub = holidays; it neither adds nor removes hours.
+     (4) Marks too (user 2026-12-17): every code AND every small mark of the plan (station like AB, meeting like FW,
+     ...) is explained in the document's legend; the AI understands it and suggests it as a shift code (the PDL
+     confirms). Not explained -> ask the PDL. A code or mark adds only the hours the legend gives it; many have no
+     link with hours (0 h).
+     Resulting design (technical, follows from (1)-(4)): legend kinds WORK, HOLIDAY (Urlaub, new), ABSENCE (other
+     away), FREE, MARK (new: station, meeting, other mark). HOLIDAY -> category ABWESEND, blocks the day, saved
+     WITHOUT hours even if the legend prints some (adds 0, like Ist in the app = sum of the codes' hours); MARK ->
+     shift code kind MARKER, hours as the legend gives (usually none). Hours check: sum of the hours of the day
+     codes and the marks (legend or home codes), no hours = 0, HOLIDAY = 0; must equal the printed Ist; Urlaub days
+     counted separately per person and shown.
   E) GridAgent again, only for "check me" rows, same schema, only those rows. Extra prompt line: "Re-read only
      these rows. Hint: <reason from D, e.g. 'Ist 120,00 printed, codes give 112,50' or 'day 31 missing'>."
      The hint never contains a value to write. Max one re-read per row; still wrong -> stays "check me" for the PDL.
