@@ -312,3 +312,43 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
   code apply again); logins and the audit log are kept.
   Open points: TO CONFIRM list in the answer of 2026-12-17 (agents, limits, dev seeds, PdfGridReader, ...);
   results added here once the user decides. Not built yet.
+
+- AI agents: DRAFT schemas and prompts (2026-12-17, all TO CONFIRM, nothing built). One key (GEMINI_API_KEY) for
+  all agents. Fields marked "as written" stay text, the code parses them. Prompts in English, notes for the PDL
+  in German. Every agent: "Write down exactly what is written. Never guess, never calculate, never fill gaps."
+  A) LegendAgent. Input: all pictures (finding the legend page first would need one more AI call).
+     Prompt: "Find the legend (Legende, Zeichenerklärung, Schichtzeiten) of this shift plan. List EVERY code it
+     explains, one entry per code. Read nothing outside the legend. If there is no legend, hasLegend = false and
+     codes empty."
+     Schema: { hasLegend: bool, codes: [ { code: string (as written), name: string (meaning as written),
+       start: "HH:mm"|null, end: "HH:mm"|null (only if ONE time range), kind: WORK|ABSENCE|FREE,
+       hours: string|null (paid hours as written), twoTimeRanges: bool, legendText: string (whole line) } ],
+       problems: [string] }
+     The code (not the AI) compares with the home's codes: only unknown codes become suggestions, never overwrite.
+  B) PeopleAgent (parallel to A). Input: all pictures.
+     Prompt: "List every person row of the plan, in plan order, once even if on several pages. Read only the
+     columns beside the day grid (name, qualification, contract, station, Soll/Ist/Saldo). Do not read day cells."
+     Schema: { people: [ { row: int (1 = first person), name: string (as written),
+       qualificationText: string|null (as written, e.g. "PFK", "PH", "Azubi"),
+       qualification: FACHKRAFT|HELFER|AZUBI|OTHER|null (null if nothing is written; never from the name),
+       contractText: string|null (e.g. "38,50 Std./Woche"), station: string|null (marker as written),
+       soll, saldoVm, ist, saldo: string|null (as written) } ], problems: [string] }
+     TO CONFIRM: B also reads Soll/Ist/Saldo (checker D needs Ist/Soll); qualificationText -> qualification
+     mapping (e.g. "PFK" = Fachkraft) set by the PDL, not by the AI?
+  C) GridAgent (after A). Input: all pictures + the code list from A + the home's codes.
+     Prompt: "Read the day grid. month = the plan's month YYYY-MM if written; daysInHeader = number of day columns
+     you see; holidays = days the header marks as holiday. For each person row: rowName as written, then one
+     entry per day with something written. code exactly as written; if you cannot read it for sure: code = null,
+     unclear = true, seen = what you can see. marks = small extra text in the cell (station, FW). Leave out empty
+     days. The code list is only a reading help: write what you see, also codes not in the list."
+     Schema: { month: string|null, daysInHeader: int, holidays: [int], rows: [ { row: int, rowName: string,
+       days: [ { day: int, code: string|null, unclear: bool, seen: string|null, marks: [string] } ] } ],
+       problems: [string] }
+  D) Checker (code, no AI): rowName matches a name from B (exact, else "check me"); daysInHeader = days of the
+     month; every code in A's legend or the home's codes; hours from codes x legend vs printed Ist (and Soll
+     where it applies) -> mismatch = row "check me" with the reason.
+  E) GridAgent again, only for "check me" rows, same schema, only those rows. Extra prompt line: "Re-read only
+     these rows. Hint: <reason from D, e.g. 'Ist 120,00 printed, codes give 112,50' or 'day 31 missing'>."
+     The hint never contains a value to write. Max one re-read per row; still wrong -> stays "check me" for the PDL.
+  Config per agent: app.ai.agents.{legend,people,grid}.{model, timeoutSeconds 60, maxRetries 1}; model default =
+  GEMINI_MODEL for all. TO CONFIRM: agents send all pictures (no cropping) in this first version.
