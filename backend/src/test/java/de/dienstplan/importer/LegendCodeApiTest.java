@@ -130,7 +130,7 @@ class LegendCodeApiTest {
         assertThat(db.queryForObject("""
                 SELECT count(*) FROM audit_log WHERE home_id = ? AND action = 'APPROVE_LEGEND_CODE'
                   AND after ->> 'code' = 'Q1'""", Integer.class, home)).isEqualTo(1);
-        verify(vision, times(1)).read(any(), anyString(), anyMap()); // the re-run used the readingId
+        verify(vision, times(1)).read(anyString(), any(), anyString(), anyMap()); // the re-run used the readingId
     }
 
     @Test
@@ -162,7 +162,7 @@ class LegendCodeApiTest {
 
         assertThat(codes("Q1")).isZero();
         assertThat(db.queryForObject("SELECT count(*) FROM audit_log WHERE home_id = ?", Integer.class, home)).isZero();
-        verify(vision, times(1)).read(any(), anyString(), anyMap());
+        verify(vision, times(1)).read(anyString(), any(), anyString(), anyMap());
     }
 
     @Test
@@ -197,7 +197,7 @@ class LegendCodeApiTest {
     }
 
     private ResultActions upload(String reading) throws Exception {
-        when(vision.read(any(), anyString(), anyMap())).thenReturn(reading);
+        when(vision.read(anyString(), any(), anyString(), anyMap())).thenReturn(reading);
         return mvc.perform(as(multipart("/api/imports/preview")
                 .file(new MockMultipartFile("file", "plan.pdf", "application/pdf", new byte[] {1, 2, 3}))));
     }

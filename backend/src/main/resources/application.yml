@@ -51,6 +51,12 @@ dienstplan:
       # Google Gemini API key (aistudio.google.com). Free tier: Google may use the data, so test data only.
       api-key: ${GEMINI_API_KEY:}
       model: ${GEMINI_MODEL:gemini-4-hydrogen}
+    # Per AI agent: model (default: the Gemini model above), timeout-seconds (60), max-retries (1).
+    # agents.<name>.model / timeout-seconds / max-retries. "plan" = today's one-call reader (a whole month in one
+    # answer takes long, so 5 minutes as before).
+    agents:
+      plan:
+        timeout-seconds: 300
 
 management:
   endpoints:

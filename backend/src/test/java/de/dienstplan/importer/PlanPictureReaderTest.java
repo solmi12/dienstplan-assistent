@@ -31,7 +31,7 @@ class PlanPictureReaderTest {
         }
 
         @Override
-        public String read(List<Picture> pictures, String instructions, Map<String, Object> schema) {
+        public String read(String agent, List<Picture> pictures, String instructions, Map<String, Object> schema) {
             this.pictures.add(pictures);
             this.instructions = instructions;
             this.schema = schema;
@@ -171,7 +171,7 @@ class PlanPictureReaderTest {
         assertThat(garbage.problems()).extracting(Problem::message)
                 .containsExactly("Die Antwort der KI war nicht lesbar – bitte noch einmal versuchen");
 
-        PlanVision down = (pictures, instructions, schema) -> {
+        PlanVision down = (agent, pictures, instructions, schema) -> {
             throw new PlanVision.Unavailable("Testtext KI weg");
         };
         ImportedMonth failed = new PlanPictureReader(down).read(List.of(PHOTO), null, List.of());

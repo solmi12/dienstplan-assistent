@@ -101,7 +101,7 @@ class PictureImportApiTest {
     @Test
     @SuppressWarnings("unchecked")
     void twoPhotosAreReadOnceShownAndImportedWithTheReadingId() throws Exception {
-        when(vision.read(any(), anyString(), anyMap())).thenReturn(READING.formatted("\"2027-02\""));
+        when(vision.read(anyString(), any(), anyString(), anyMap())).thenReturn(READING.formatted("\"2027-02\""));
 
         String readingId = field(mvc.perform(as(PDL_A, multipart("/api/imports/preview")
                         .file(picture("seite1.jpg", "image/jpeg")).file(picture("seite2.PNG", "")))), "$.readingId");
@@ -123,7 +123,7 @@ class PictureImportApiTest {
         // both pictures in one request, type from the content type or else the file ending, the home's codes as help
         ArgumentCaptor<List<PlanVision.Picture>> sent = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<String> instructions = ArgumentCaptor.forClass(String.class);
-        verify(vision, times(1)).read(sent.capture(), instructions.capture(), anyMap());
+        verify(vision, times(1)).read(anyString(), sent.capture(), instructions.capture(), anyMap());
         assertThat(sent.getValue()).extracting(PlanVision.Picture::mediaType).containsExactly("image/jpeg", "image/png");
         assertThat(instructions.getValue()).contains("already uses (only a reading help, still write what you see): F6");
 
@@ -140,7 +140,7 @@ class PictureImportApiTest {
                 SELECT a.date || ' ' || c.code FROM assignment a JOIN shift_code c ON c.id = a.shift_code_id
                 WHERE a.home_id = ? AND a.employee_id = ? ORDER BY a.date""", String.class, homeA, anna))
                 .containsExactly("2027-02-01 F6", "2027-02-02 F6");
-        verify(vision, times(1)).read(any(), anyString(), anyMap()); // never read again
+        verify(vision, times(1)).read(anyString(), any(), anyString(), anyMap()); // never read again
 
         // imported: the reading is gone
         mvc.perform(as(PDL_A, multipart("/api/imports").param("readingId", readingId).file(answers(later))))
@@ -150,7 +150,7 @@ class PictureImportApiTest {
 
     @Test
     void aPlanWithoutMonthAsksForItAndTheAnswerUsesTheSameReading() throws Exception {
-        when(vision.read(any(), anyString(), anyMap())).thenReturn(READING.formatted("null"));
+        when(vision.read(anyString(), any(), anyString(), anyMap())).thenReturn(READING.formatted("null"));
 
         ResultActions first = mvc.perform(as(PDL_A, multipart("/api/imports/preview").file(picture("plan.pdf", "application/pdf"))))
                 .andExpect(status().isOk())
@@ -163,12 +163,12 @@ class PictureImportApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.month").value("2027-03"))
                 .andExpect(jsonPath("$.people[0].days[0].date").value("2027-03-01"));
-        verify(vision, times(1)).read(any(), anyString(), anyMap());
+        verify(vision, times(1)).read(anyString(), any(), anyString(), anyMap());
     }
 
     @Test
     void whatTheAiCannotDoIsAProblemAndOddUploadsAre400() throws Exception {
-        when(vision.read(any(), anyString(), anyMap())).thenThrow(new PlanVision.Unavailable("Testtext nicht eingerichtet"));
+        when(vision.read(anyString(), any(), anyString(), anyMap())).thenThrow(new PlanVision.Unavailable("Testtext nicht eingerichtet"));
         mvc.perform(as(PDL_A, multipart("/api/imports/preview").file(picture("foto.jpeg", null))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.canImport").value(false))

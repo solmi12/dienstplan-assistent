@@ -87,7 +87,7 @@ final class PlanPictureReader {
     Outcome look(List<PlanVision.Picture> pictures, List<String> knownCodes) {
         String answer;
         try {
-            answer = vision.read(pictures, instructions(pictures.size(), knownCodes), SCHEMA);
+            answer = vision.read(PlanVision.PLAN_AGENT, pictures, instructions(pictures.size(), knownCodes), SCHEMA);
         } catch (PlanVision.Unavailable e) {
             return new Outcome(null, e.getMessage());
         }
