@@ -258,3 +258,54 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
      saved without times; two ranges -> no suggestion, old question.
   10. readingId expired (kept 2 h, only in memory, lost on restart): "please upload the file again".
   11. Photos (not PDF) with a legend in the picture: yes, same code path.
+
+## 2026-12-17
+
+- Empty homes + AI setup import (change request, user 2026-12-17; replaces the earlier draft of this day).
+  Goal: every home starts EMPTY, the AI import fills it. The AI only suggests, the PDL confirms, the AI never
+  writes to the DB.
+  1. Empty homes: shift codes, employees, stations and plans are per home (home_id + RLS); no global shift codes;
+     no seed data in Flyway or the dev setup. Released migrations V1-V23 are never edited (not even comments).
+     Creating a home (admin page) creates only the home, its logins and the legal default rules (ArbZG etc.).
+     Dev tooling: one command resets ONE home to empty, other homes untouched.
+     State found 2026-12-17: V1-V23 seed no codes, employees, stations or plans (V20 only has the admin
+     functions). Dev-only seeds: db/devdata/R__dev_home.sql (dev home, one building, app_user links) and
+     R__dev_legend (codes from docs/shift-codes.csv into the dev home). Rules are already per home (tables rule
+     and template_rule, home_id); a home without rule rows uses RuleSettings.defaults() in code (ArbZG 11 h rest,
+     10 h per day, on). TO CONFIRM: rules per home as today; legal defaults from code or as rows at home creation.
+  2. Import pipeline (fixed workflow, the code decides the order). Reader by file type: Excel/CSV -> POI reader
+     (kept); PDF with text -> PdfGridReader (PDFBox, no AI; does not exist yet); photo or scanned PDF -> AI:
+     A LegendAgent (legend page(s) only: code, name, start HH:mm, end HH:mm, kind WORK/ABSENCE/FREE, legendText;
+     nothing for a code not in the legend), B PeopleAgent (left columns: name, qualification
+     Fachkraft/Helfer/Azubi/other, contract hours per week, station marker; parallel to A), C GridAgent (after A,
+     gets the legend codes; person x day -> code, "unclear" allowed, never guess), D code checker (no AI: every
+     code in the legend or the home's codes; days per row = days of the month; one row group per person, names
+     unique; hours from codes x legend vs printed Ist/Soll, mismatch -> row "check me"), E GridAgent again only for
+     failed rows with a hint, max one re-read per row. Each agent gets only the pages/regions it needs, has its
+     own JSON schema, prompt, model and config app.ai.agents.<name>.{model, timeoutSeconds (60), maxRetries (1)}.
+     Gemini only; key only from env GEMINI_API_KEY (never in files, logs, chat); LlmClient interface (Mock +
+     Gemini). The reading is kept (readingId, 2 h): re-runs and retries make no new AI call. No DB transaction
+     open during AI calls. TO CONFIRM: exact JSON schemas and prompts (shown to the user before building).
+     Claude reader: already deleted on 2026-12-15 (see there), nothing to switch off.
+  3. Setup flow: the preview becomes a setup screen with confirmable parts: (1) shift code suggestions with
+     legendText, approve/reject each, never overwrite existing codes, ABSENCE without reason (GDPR), end < start
+     flagged as night; (2) employee suggestions (name, qualification, contract hours); (3) shifts from the grid,
+     "check me" rows shown clearly. Nothing saved before confirmation; after approval the import re-runs from the
+     readingId (no second AI call); later imports show only what is new or different; no legend -> existing
+     question dialog. Audit log for every proposal, approval and rejection.
+  4. Errors (all agents): timeout per call; timeout, network error or 5xx -> one retry after a short wait; 429 ->
+     no loop, wait retry-after if given (max 30 s), retry once, stop. Codes AI_TIMEOUT, AI_QUOTA,
+     AI_UNAVAILABLE; UI text "Die KI ist gerade nicht erreichbar oder das Limit ist erreicht. Bitte in ein paar
+     Minuten noch einmal versuchen."; "Erneut versuchen" continues from the saved state, no new upload. Daily
+     call limit per home over all agents together, clear message when reached. Logs: agent name, duration,
+     result type only; never keys, file contents or names.
+  5. Tests (fake Gemini client, fake data): two homes (dienstplan_app user) start empty, each imports its own
+     fake plan, neither sees the other's codes, people or plans; legend suggestion / rejected -> nothing saved /
+     never overwrite / no legend -> question dialog; checker: wrong hours, wrong day count, unknown code flagged;
+     timeout -> one retry -> AI_TIMEOUT; 429 -> AI_QUOTA without loop; 5xx then success; retry does not repeat
+     finished steps; daily limit across agents; re-run from readingId without AI call; reset-one-home leaves
+     other homes untouched. Test files: docs/samples/ plan-A and plan-B (git-ignored, fake names).
+  Rules: fake data only in AI tests, never real plans or names to a cloud AI; never commit secrets; CLAUDE.md
+  and docs only briefly, details here.
+  Open points: TO CONFIRM list in the answer of 2026-12-17 (agents, limits, dev seeds, PdfGridReader, ...);
+  results added here once the user decides. Not built yet.
