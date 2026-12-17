@@ -325,6 +325,8 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
        hours: string|null (paid hours as written), twoTimeRanges: bool, legendText: string (whole line) } ],
        problems: [string] }
      The code (not the AI) compares with the home's codes: only unknown codes become suggestions, never overwrite.
+     Built 2026-12-17 (LegendAgent, not wired yet). Prompt as drafted plus: the legend can be anywhere and have
+     any title (organisations differ), search all pictures; ABSENCE examples holiday, school, training (no "sick": GDPR).
   B) PeopleAgent (parallel to A). Input: all pictures.
      Rules from the user (2026-12-17, replace the first draft of B): plans come from different organisations and
      software, so NO position is fixed (not "line 2 = qualification", not "Ist at the end of the row"). The AI
