@@ -326,29 +326,34 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
        problems: [string] }
      The code (not the AI) compares with the home's codes: only unknown codes become suggestions, never overwrite.
   B) PeopleAgent (parallel to A). Input: all pictures.
-     Prompt: "List every person row of the plan, in plan order, once even if on several pages. Read only the
-     columns beside the day grid (name, qualification, contract, station, Soll/Ist/Saldo). Do not read day cells."
-     Schema: { people: [ { row: int (1 = first person), name: string (as written),
-       qualificationText: string|null (as written, e.g. "PFK", "PH", "Azubi"),
-       qualification: FACHKRAFT|HELFER|AZUBI|VERWALTUNG|SONSTIGE|null (the home's staff groups; null if nothing
-       is written or the text is not clear; never from the name),
-       contractText: string|null (e.g. "38,50 Std./Woche"), station: string|null (marker as written),
-       soll, saldoVm, ist, saldo: string|null (as written) } ], problems: [string] }
-     Confirmed by user 2026-12-17: the plan writes the qualification under the name (same cell/column) or in its
-     own column (e.g. "Pflegehilfskraft", "PFK", "Pflegefachkraft", "Pflegehelfer"); the AI reads it and links it to
-     the staff group itself. Prompt line: "qualificationText = the job/qualification written under the name or in
-     its own column, as written. qualification = the staff group it means: Pflegefachkraft/PFK/examiniert ->
-     FACHKRAFT, Pflegehelfer/Pflegehilfskraft/PH -> HELFER, Azubi/Auszubildende(r) -> AZUBI, Verwaltung ->
-     VERWALTUNG, other -> SONSTIGE; null if nothing is written or you are not sure." Still only a suggestion: the
-     setup screen shows qualificationText + group, the PDL confirms or changes it (AI never writes to the DB).
+     Rules from the user (2026-12-17, replace the first draft of B): plans come from different organisations and
+     software, so NO position is fixed (not "line 2 = qualification", not "Ist at the end of the row"). The AI
+     searches the whole document (all pages, header, row, end of row, footer, summary page) for each person's data
+     and returns it. The AI itself understands what a text means and which staff group it belongs to (e.g.
+     Pflegehilfskraft and Pflegehelfer = same group; Krankenschwester/Krankenpfleger = FACHKRAFT, confirmed by
+     user). No mapping table, no fixed synonyms and no positions in code. If the data is not clear or not found:
+     null, and the setup screen asks the PDL for it.
+     Prompt: "List every person of the plan, once even if on several pages, in plan order. For each person search
+     the WHOLE document for their data; it can be anywhere (beside or under the name, in other columns, at the end
+     of the row, in a summary or on another page). name as written. qualificationText = the job or qualification
+     as written. qualification = the staff group it means, by its meaning: FACHKRAFT (examined nurse, e.g.
+     Pflegefachkraft, Krankenschwester/Krankenpfleger), HELFER (care helper, e.g. Pflegehelfer, Pflegehilfskraft),
+     AZUBI (trainee), VERWALTUNG (office), SONSTIGE (anything else); null if nothing is written or you are not
+     sure; never from the name. contractText = the contract hours as written (per week, month or year). soll,
+     saldoVm (balance carried over), ist, saldo = the hour numbers printed for this person, as written, wherever
+     they are; null if not printed or not readable. Never calculate. problems: what you could not find or read."
+     Schema: { people: [ { row: int (1 = first person), name: string,
+       qualificationText: string|null, qualification: FACHKRAFT|HELFER|AZUBI|VERWALTUNG|SONSTIGE|null,
+       contractText: string|null, station: string|null (as written), soll, saldoVm, ist, saldo: string|null } ],
+       problems: [string] }
+     The PDL confirms or changes every person in the setup screen (the AI never writes to the DB).
+     Confirmed by user 2026-12-17: B reads Soll, Saldo VM, Ist and Saldo (searched in the whole document).
      Layout example from the user 2026-12-17 ("this is how the plans could be"; photo docs/v53AiJMQ.jpeg,
-     git-ignored, may be a real plan: never sent to the AI, never in tests, layout only): per person a block of 3
-     lines on the left (name / qualification / contract "40,00 Std./Woche" or "104,00 Std./Jahr"), column
-     "Soll / Saldo VM", days 1-31 with the shift code on line 1 and small marks below (FW, AB, PA, star),
-     far right "Ist / Saldo"; header "<Plan> Dezember 2026", "Seite 2/10", weekday row, holidays "Fe".
-     Photos can cut the right edge: Ist then not readable -> no hours check for that row, note "Ist nicht lesbar".
-     TO CONFIRM: B reads Soll, Saldo VM, Ist and Saldo as written (taken as yes after the layout example);
-     "Krankenschwester/Krankenpfleger" -> FACHKRAFT?; what "ppr" means; groups = the 5 existing staff groups.
+     git-ignored, may be a real plan: never sent to the AI, never in tests, layout only, NOT a fixed layout):
+     3-line person block (name / qualification / contract), "Soll / Saldo VM", days 1-31 with code and small marks
+     (FW, AB, PA, star), "Ist / Saldo" at the end; "Seite 2/10"; holidays "Fe". A photo can cut a part off: a
+     number not found -> null -> no hours check for that row, note for the PDL.
+     ("ppr" was my misreading of the user's message: dropped.)
   C) GridAgent (after A). Input: all pictures + the code list from A + the home's codes.
      Prompt: "Read the day grid. month = the plan's month YYYY-MM if written; daysInHeader = number of day columns
      you see; holidays = days the header marks as holiday. For each person row: rowName as written, then one
