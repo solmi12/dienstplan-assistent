@@ -341,6 +341,11 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
   - Fake data: ./mvnw test-compile exec:java -> target/fake-data/ (standard-layout Excel, guessed layout,
     clean + "mit-fehlern" with 4 known violations). Uses the real legend from the CSV; its staffing
     numbers are TEST VALUES, not real. Code in src/test/java/de/dienstplan/devdata.
+  - Reset one home to empty (dev only, 2026-12-17): backend/dev-tools/reset-home.sh <home-id> runs
+    dev-tools/reset-home.sql in the dienstplan-postgres container (owner, one transaction). Deletes plans, employees
+    and their data, stations, staffing, shift codes, rules, import layouts, Soll formulas of that home; keeps home,
+    logins (employee link removed) and audit log; other homes untouched. Dev seeds come back only when
+    R__dev_home / the CSV change. ResetHomeScriptTest fails if a new table with home_id is not in the script.
 - Frontend (frontend/, separate session): Angular 22 PWA, design system, Keycloak login, shows current user.
   Logins without a home (ADMIN, or not linked yet) see only Übersicht (+ Häuser for ADMIN), no feature cards (the
   home pages answer 403 for them). Templates: inline text next to @if / {{ }} must stay on one line (prettier-ignore),

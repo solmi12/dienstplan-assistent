@@ -307,5 +307,8 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
      other homes untouched. Test files: docs/samples/ plan-A and plan-B (git-ignored, fake names).
   Rules: fake data only in AI tests, never real plans or names to a cloud AI; never commit secrets; CLAUDE.md
   and docs only briefly, details here.
+  Built 2026-12-17: dev reset of one home (backend/dev-tools/reset-home.sh). TO CONFIRM: "empty" = as just
+  created: also the home's rule rows, learned import layouts and Soll formulas are deleted (legal defaults from
+  code apply again); logins and the audit log are kept.
   Open points: TO CONFIRM list in the answer of 2026-12-17 (agents, limits, dev seeds, PdfGridReader, ...);
   results added here once the user decides. Not built yet.
