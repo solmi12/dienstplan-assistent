@@ -330,11 +330,19 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
      columns beside the day grid (name, qualification, contract, station, Soll/Ist/Saldo). Do not read day cells."
      Schema: { people: [ { row: int (1 = first person), name: string (as written),
        qualificationText: string|null (as written, e.g. "PFK", "PH", "Azubi"),
-       qualification: FACHKRAFT|HELFER|AZUBI|OTHER|null (null if nothing is written; never from the name),
+       qualification: FACHKRAFT|HELFER|AZUBI|VERWALTUNG|SONSTIGE|null (the home's staff groups; null if nothing
+       is written or the text is not clear; never from the name),
        contractText: string|null (e.g. "38,50 Std./Woche"), station: string|null (marker as written),
        soll, saldoVm, ist, saldo: string|null (as written) } ], problems: [string] }
-     TO CONFIRM: B also reads Soll/Ist/Saldo (checker D needs Ist/Soll); qualificationText -> qualification
-     mapping (e.g. "PFK" = Fachkraft) set by the PDL, not by the AI?
+     Confirmed by user 2026-12-17: the plan writes the qualification under the name (same cell/column) or in its
+     own column (e.g. "Pflegehilfskraft", "PFK", "Pflegefachkraft", "Pflegehelfer"); the AI reads it and links it to
+     the staff group itself. Prompt line: "qualificationText = the job/qualification written under the name or in
+     its own column, as written. qualification = the staff group it means: Pflegefachkraft/PFK/examiniert ->
+     FACHKRAFT, Pflegehelfer/Pflegehilfskraft/PH -> HELFER, Azubi/Auszubildende(r) -> AZUBI, Verwaltung ->
+     VERWALTUNG, other -> SONSTIGE; null if nothing is written or you are not sure." Still only a suggestion: the
+     setup screen shows qualificationText + group, the PDL confirms or changes it (AI never writes to the DB).
+     TO CONFIRM: B also reads Soll/Ist/Saldo (checker D needs the printed Ist); groups = the 5 existing staff
+     groups (VERWALTUNG, SONSTIGE instead of "other").
   C) GridAgent (after A). Input: all pictures + the code list from A + the home's codes.
      Prompt: "Read the day grid. month = the plan's month YYYY-MM if written; daysInHeader = number of day columns
      you see; holidays = days the header marks as holiday. For each person row: rowName as written, then one
