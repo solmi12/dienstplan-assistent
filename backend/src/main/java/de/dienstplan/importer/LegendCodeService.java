@@ -117,7 +117,9 @@ class LegendCodeService {
             problems.add(new Problem(field + ".category", "Dienstcode „%s“: Art fehlt. Erlaubt: %s".formatted(s.code(),
                     Arrays.stream(ShiftCategory.values()).map(Enum::name).collect(Collectors.joining(", ")))));
         }
-        String hours = d.hours() == null || d.hours().isBlank() ? s.hours() : d.hours().strip().replace(',', '.');
+        // Urlaub (HOLIDAY) is counted in days, never in hours (user 2026-12-17): hours entered here are not saved
+        String hours = "HOLIDAY".equals(s.kind()) ? null
+                : d.hours() == null || d.hours().isBlank() ? s.hours() : d.hours().strip().replace(',', '.');
         if (hours != null && !hours.matches(CODE_HOURS)) {
             problems.add(new Problem(field + ".hours", "Dienstcode „%s“: Stunden wie in der Legende, z. B. 7.00".formatted(s.code())));
         }

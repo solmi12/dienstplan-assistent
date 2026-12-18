@@ -96,6 +96,30 @@ class LegendCodeCheckTest {
     }
 
     @Test
+    void holidayBlocksTheDayAndKeepsNoHours() {
+        // Urlaub counts in days, not hours (user 2026-12-17): legend hours are dropped
+        LegendCode holiday = new LegendCode("QU", "Testurlaub", null, null, "HOLIDAY", "8,00", false, "QU Testurlaub 8,00");
+
+        Suggestion s = check(List.of(holiday), Set.of("QU"), Set.of()).suggestions().getFirst();
+
+        assertThat(s.category()).isEqualTo(ShiftCategory.ABWESEND);
+        assertThat(s.blocksDay()).isTrue();
+        assertThat(s.hours()).isNull();
+    }
+
+    @Test
+    void aMarkIsAMarkerThatDoesNotBlockTheDay() {
+        LegendCode station = new LegendCode("QS", "Teststation", null, null, "mark", null, false, "QS Teststation");
+        LegendCode meeting = new LegendCode("QM", "Testbesprechung", null, null, "MARK", "1,5", false, "QM Testbesprechung 1,5");
+
+        List<Suggestion> s = check(List.of(station, meeting), Set.of("QS", "QM"), Set.of()).suggestions();
+
+        assertThat(s).extracting(Suggestion::category).containsOnly(ShiftCategory.MARKER);
+        assertThat(s).noneMatch(Suggestion::blocksDay);
+        assertThat(s).extracting(Suggestion::hours).containsExactly(null, "1.5");
+    }
+
+    @Test
     void badSuggestionsAreDroppedWithAWarning() {
         List<LegendCode> found = List.of(
                 work("Q1", "6:30", "14:00"),                                                   // not HH:mm
@@ -103,7 +127,7 @@ class LegendCodeCheckTest {
                 work("Q3", "06:30", null),                                                     // half a range
                 new LegendCode("Q4", " ", null, null, "WORK", null, false, "Q4"),              // no name
                 new LegendCode("Q5", "Test", null, null, "WORK", null, false, " "),            // no legend line
-                new LegendCode("Q6", "Test", null, null, "HOLIDAY", null, false, "Q6 Test"),   // unknown kind
+                new LegendCode("Q6", "Test", null, null, "SICK", null, false, "Q6 Test"),      // unknown kind
                 new LegendCode("Q7", "Test", "06:00", "10:00", "WORK", null, true, "Q7 Test"), // split shift
                 new LegendCode("Q8 X", "Test", null, null, "WORK", null, false, "Q8 X Test"),  // space
                 new LegendCode("Q".repeat(21), "Test", null, null, "WORK", null, false, "Q")); // too long

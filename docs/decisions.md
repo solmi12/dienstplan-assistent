@@ -386,6 +386,9 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
      shift code kind MARKER, hours as the legend gives (usually none). Hours check: sum of the hours of the day
      codes and the marks (legend or home codes), no hours = 0, HOLIDAY = 0; must equal the printed Ist; Urlaub days
      counted separately per person and shown.
+     Built 2026-12-18 (legend kinds): LegendAgent asks WORK, HOLIDAY, ABSENCE, FREE, MARK; LegendCodeCheck: HOLIDAY ->
+     ABWESEND, blocks the day, hours dropped; MARK -> MARKER, does not block the day, hours as in the legend. Technical
+     choice: hours the PDL types for a HOLIDAY code at approval are ignored too. The checker (D) is not built yet.
   E) GridAgent again, only for "check me" rows, same schema, only those rows. Extra prompt line: "Re-read only
      these rows. Hint: <reason from D, e.g. 'Ist 120,00 printed, codes give 112,50' or 'day 31 missing'>."
      The hint never contains a value to write. Max one re-read per row; still wrong -> stays "check me" for the PDL.

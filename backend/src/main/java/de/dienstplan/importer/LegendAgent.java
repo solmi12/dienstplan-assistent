@@ -21,6 +21,9 @@ final class LegendAgent {
 
     static final String NAME = "legend";
 
+    /** Legend kinds (decision 2026-12-17, checker answers (3) and (4)). */
+    static final List<String> KINDS = List.of("WORK", "HOLIDAY", "ABSENCE", "FREE", "MARK");
+
     /** What the agent answers (the schema below). Times and hours stay text as written. */
     record Reading(boolean hasLegend, List<LegendCode> codes, List<String> problems) {
 
@@ -77,11 +80,13 @@ final class LegendAgent {
                 - codes: one entry for EVERY code the legend explains, in the order of the legend.
                   code = the code exactly as written (keep upper/lower case); name = its meaning as written; \
                 start and end = the times as HH:mm (e.g. "06:15") only if the legend gives ONE time range for the \
-                code, else null; kind = WORK (a shift or other work), ABSENCE (away, e.g. holiday, school, \
-                training) or FREE (day off); hours = the paid hours as written in the legend (e.g. "7,75"), else \
+                code, else null; kind = WORK (a shift or other work), HOLIDAY (Urlaub, holiday leave), ABSENCE \
+                (other time away, e.g. school, training), FREE (day off) or MARK (a small mark written in a day cell \
+                beside or instead of a shift, e.g. a station, a meeting, a wish); hours = the paid hours as written in the legend (e.g. "7,75"), else \
                 null; twoTimeRanges = true if the legend gives two time ranges for the code; legendText = the whole \
                 legend line or entry for the code exactly as written.
-                  A code the legend does not explain gets no entry. Never invent a meaning, a time or hours.
+                  Every code AND every mark the legend explains gets an entry. A code the legend does not explain gets \
+                no entry. Never invent a meaning, a time or hours.
                 - problems: short notes in German about parts of the legend you could not read (e.g. cut off, \
                 blurred), else empty.
                 """.formatted(pictures);
@@ -104,7 +109,7 @@ final class LegendAgent {
                     "name", Map.of("type", "string", "description", "meaning as written in the legend"),
                     "start", nullable("string", "HH:mm"),
                     "end", nullable("string", "HH:mm"),
-                    "kind", Map.of("type", "string", "enum", List.of("WORK", "ABSENCE", "FREE")),
+                    "kind", Map.of("type", "string", "enum", KINDS),
                     "hours", nullable("string", "paid hours as written in the legend"),
                     "twoTimeRanges", Map.of("type", "boolean"),
                     "legendText", Map.of("type", "string", "description", "the legend entry as written")))),

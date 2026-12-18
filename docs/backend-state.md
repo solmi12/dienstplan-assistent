@@ -114,6 +114,9 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
     twoTimeRanges, legendText], problems}; lists EVERY code the legend explains (does not get the home's codes);
     LegendCodeCheck.check afterwards keeps only unknown codes (never overwrite). Outcome keeps the failure kind.
     hasLegend without codes = no legend. Tests: LegendAgentTest (fake AI, invented codes).
+    Legend kinds (2026-12-18): WORK, HOLIDAY (Urlaub: ABWESEND, blocks the day, saved without hours, also when the PDL
+    enters some), ABSENCE (ABWESEND, blocks), FREE (MARKER, blocks), MARK (station/meeting mark: MARKER, does not
+    block, hours as in the legend). The one-call reader "plan" still asks only WORK/ABSENCE/FREE.
     PeopleAgent (2026-12-17, agent B, not wired yet): PeopleAgent.read(all pictures) -> one call as agent "people";
     schema {people[row, name, qualificationText, qualification (QualificationGroup or null, anyOf enum|null),
     contractText, station, soll, saldoVm, ist, saldo], problems}; the AI searches the whole document and maps the

@@ -131,14 +131,16 @@ final class LegendCodeCheck {
         LocalTime end = blank(c.end()) ? null : time(c.end());
         boolean night = start != null && end.isBefore(start);
         ShiftCategory category = switch (kind) {
-            case "ABSENCE" -> ShiftCategory.ABWESEND;
-            case "FREE" -> ShiftCategory.MARKER;
+            case "ABSENCE", "HOLIDAY" -> ShiftCategory.ABWESEND;
+            case "FREE", "MARK" -> ShiftCategory.MARKER;
             default -> night ? ShiftCategory.NACHT
                     : start == null ? null
                     : start.isBefore(LATE_FROM) ? ShiftCategory.FRUEH : ShiftCategory.SPAET;
         };
-        return new Suggestion(code, c.name().strip(), kind, category, start, end, hours(c.hours()),
-                !"WORK".equals(kind), night, c.legendText().strip());
+        // HOLIDAY: Urlaub days are counted, not hours, so saved without hours even if the legend prints some
+        String hours = "HOLIDAY".equals(kind) ? null : hours(c.hours());
+        return new Suggestion(code, c.name().strip(), kind, category, start, end, hours,
+                blocksDay(kind), night, c.legendText().strip());
     }
 
     /**
@@ -179,7 +181,15 @@ final class LegendCodeCheck {
 
     private static String kind(String kind) {
         String k = kind == null ? "" : kind.strip().toUpperCase(Locale.ROOT);
-        return Set.of("WORK", "ABSENCE", "FREE").contains(k) ? k : null;
+        return LegendAgent.KINDS.contains(k) ? k : null;
+    }
+
+    /** HOLIDAY, ABSENCE and FREE block the day; WORK and MARK (station, meeting, wish) do not. */
+    private static boolean blocksDay(String kind) {
+        return switch (kind) {
+            case "HOLIDAY", "ABSENCE", "FREE" -> true;
+            default -> false;
+        };
     }
 
     private static String warning(String code, String why) {

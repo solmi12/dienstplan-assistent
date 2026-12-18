@@ -39,7 +39,8 @@ final class PlanPictureReader {
      * A code used in the plan that the home does not know, as the document's legend explains it (decision
      * 2026-12-15 (2)). Only a suggestion: {@link LegendCodeCheck} checks it, the PDL approves it.
      *
-     * @param kind          WORK, ABSENCE or FREE
+     * @param kind          WORK, HOLIDAY, ABSENCE, FREE or MARK (the one-call reader "plan" asks only the first, third
+     *                      and fourth)
      * @param hours         paid hours as written in the legend, or null
      * @param twoTimeRanges the legend gives two time ranges (split shift): no suggestion, the PDL is asked
      * @param legendText    the legend line as written (shown to the PDL, not stored)

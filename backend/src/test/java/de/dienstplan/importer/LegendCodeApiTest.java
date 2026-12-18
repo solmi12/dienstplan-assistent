@@ -134,6 +134,26 @@ class LegendCodeApiTest {
     }
 
     @Test
+    void holidayIsSavedWithoutHoursEvenIfThePdlEntersSome() throws Exception {
+        String reading = WITH_LEGEND.replace("""
+                {"code": "Q1", "name": "Testdienst früh", "start": "06:30", "end": "14:00", "kind": "WORK",
+                    "hours": "7,50", "twoTimeRanges": false, "legendText": "Q1 = Testdienst früh 06:30-14:00 (7,50 Std.)"}""",
+                """
+                {"code": "Q1", "name": "Testurlaub", "start": null, "end": null, "kind": "HOLIDAY",
+                    "hours": "8,00", "twoTimeRanges": false, "legendText": "Q1 Testurlaub 8,00"}""");
+        assertThat(reading).contains("HOLIDAY");
+        String readingId = upload(reading)
+                .andExpect(jsonPath("$.codeSuggestions[0].category").value("ABWESEND"))
+                .andExpect(jsonPath("$.codeSuggestions[0].hours").doesNotExist())
+                .andReturn().getResponse().getContentAsString().transform(LegendCodeApiTest::readingId);
+
+        decide(readingId, "{\"code\": \"Q1\", \"approve\": true, \"hours\": \"8,00\"}").andExpect(status().isOk());
+
+        assertThat(db.queryForMap("SELECT hours, blocks_day FROM shift_code WHERE home_id = ? AND code = 'Q1'", home))
+                .containsEntry("hours", null).containsEntry("blocks_day", true);
+    }
+
+    @Test
     void existingCodeIsNotOverwritten() throws Exception {
         String readingId = readingId(upload(WITH_LEGEND).andReturn().getResponse().getContentAsString());
 
