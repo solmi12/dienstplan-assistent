@@ -127,6 +127,12 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
     problems}; codes only a reading help. Unclear cell never keeps a code (AI gave one anyway -> dropped; no code
     but seen text -> unclear). reRead(..., [Recheck(rowName, hint)]) = agent E: same prompt + "re-read ONLY these
     rows" with the checker's hints. Tests: GridAgentTest.
+    PlanChecker (2026-12-18, checker D, pure, not wired yet): check(month, grid, people, legend codes, home codes
+    {code -> HomeCode(hours, holiday)}) -> rows [RowCheck(row, rowName, person, codeHours, holidayDays, issues
+    [Issue(German text, English hint or null)])], unknownCodes (ask the PDL), problems (header day count, person
+    without row); rechecks() = rows with hints for agent E. Hours = codes + marks (legend first, then home; no hours
+    = 0, HOLIDAY = 0) == printed Ist exactly; Saldo = Saldo VM + Ist - Soll when all printed; Ist never vs Soll.
+    number() reads "176,00", "-3,75", "3,75-", "1.234,50", "120 h". Tests: PlanCheckerTest.
     Wired (step 2 done 2026-12-13): POST /api/imports/preview field "file" = ONE Excel (.xlsx/.xls, as before) or one
     or more photos (jpg/jpeg, png, webp, gif) and/or PDF (type from the file ending, else the content type); mixed
     Excel + pictures, several Excel or another type = 400 field file; no file = 400 "Bitte eine Datei auswählen".

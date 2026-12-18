@@ -391,6 +391,15 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
      choice: hours the PDL types for a HOLIDAY code at approval are ignored too. The checker (D) is not built yet.
      Confirmed by user 2026-12-18: "Urlaub is a free day, it will not count as hours" (so the PDL's hours for a HOLIDAY
      code are ignored as built; 0 h in the hours check).
+     Soll in the checker (user 2026-12-18): the code hours are compared ONLY with the printed Ist (different = row
+     "check me"). Soll is used only in the formula check Saldo = Saldo VM + Ist - Soll. Never mark a row because Ist
+     differs from Soll.
+     Built 2026-12-18 (PlanChecker = D, not wired yet). Technical choices (user may change): the document's legend
+     wins over a home code of the same name (the printed Ist was made from it); a row with an unknown, unclear or
+     unreadable-hours code gets no Ist check (it cannot be summed; the PDL sees the reason); the Saldo formula is
+     checked only when all four numbers are printed, a mismatch is "check me" without a re-read hint (re-reading the
+     grid cannot fix printed numbers); names match exactly (only spaces normalised). TO CONFIRM: how Urlaub is
+     recognised among the home's existing codes (the wiring passes a holiday flag per home code).
   E) GridAgent again, only for "check me" rows, same schema, only those rows. Extra prompt line: "Re-read only
      these rows. Hint: <reason from D, e.g. 'Ist 120,00 printed, codes give 112,50' or 'day 31 missing'>."
      The hint never contains a value to write. Max one re-read per row; still wrong -> stays "check me" for the PDL.
