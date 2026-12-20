@@ -432,3 +432,7 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
   (TO CONFIRM, see the answer of 2026-12-20).
 - New wish (user 2026-12-20, not built): more reset buttons, one per kind of data (reset employees, reset shifts,
   ... any table). Open: dev only or also in production, which role, and which tables.
+- Answers on reset (user 2026-12-20): the audit log is NEVER deleted by any reset (also not by "reset everything").
+  Reset buttons only for the roles PDL and ADMIN, each asks "Sind Sie sicher?" before deleting. Technical
+  choices (TO CONFIRM): a reset only touches the user's own home; logins (Keycloak) are kept; every reset is
+  written to the audit log; which tables get a button is listed before building.
