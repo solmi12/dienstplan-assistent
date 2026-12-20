@@ -9,7 +9,7 @@ A web app for care homes (Pflegeheime) that helps the PDL (care manager) plan sh
 1. Ersatz finden (MVP): when someone calls in sick, find and rank replacements with reasons.
 2. Rule check: validate any plan against hard/soft rules (rest time, Fachkraft minimum, etc.).
 3. Plan view, three ranked monthly plans (Timefold Solver), Excel/PDF export.
-Input is the plan file: an Excel file in the standard layout or any other layout (Apache POI). Nothing medical is stored.
+Input is the plan file: Excel (standard or any other layout, Apache POI), PDF or photo(s) of a plan (read by AI, the PDL confirms). Nothing medical is stored.
 Full spec: docs/project-plan.pdf
 
 ## Read first (by kind of task)
@@ -30,7 +30,7 @@ Full spec: docs/project-plan.pdf
 - Auth: Keycloak. Roles: PDL, WBL, MITARBEITER, ADMIN. Backend validates JWT tokens.
 - Frontend: Angular PWA (frontend/).
 - Packaging: Docker + Docker Compose. Must also run unchanged on a home's own server.
-- CI/CD: GitHub Actions (private repo, user 2026-12-13).
+- CI/CD: GitHub Actions. The repo is PUBLIC (decision 2026-12-20): never commit secrets, real names or real plans.
 - Dev data: fake data only (generator with 30 invented workers). Never real names.
 - Rules are data, not code: fixed catalogue of rule types; PDL sets numbers, hard/soft, weights.
 

@@ -8,9 +8,11 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
 "Current step").
 
 ## Current state (M0, M1, M2 done; M3 Excel import in progress)
-- Repo: github.com/solmi12/dienstplan-assistent (private), branch main.
+- Repo: github.com/solmi12/dienstplan-assistent (PUBLIC, see decision 2026-12-20), branch main.
   The user commits and pushes; Claude says "done" and suggests a commit message.
 - docker-compose.yml:
+  DEV ONLY: the passwords below (devpassword123, admin123, test123) are public in this repo. Never use them
+  anywhere else; production takes its own from .env (deploy/ realm has no test users).
   - postgres:16, container dienstplan-postgres, port 5432, owner user dienstplan / devpassword123 / db dienstplan_db
   - keycloak 26.0, container dienstplan-keycloak, host port 8081 -> 8080, admin / admin123, start-dev,
     imports keycloak/realm-dienstplan.json on fresh start (after editing: docker compose up -d --force-recreate keycloak)

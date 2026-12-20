@@ -410,3 +410,12 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
   existing one-call reader is agent "plan" with 300 s timeout (a whole month in 60 s often fails).
   Confirmed by user 2026-12-17: every agent gets all pages/pictures, no splitter call (saves one AI call per
   import on the free tier); each prompt says which part to read. Splitter or text search for "Legende" later.
+
+## 2026-12-20
+
+- GitHub repo is PUBLIC (user 2026-12-20). Replaces "GitHub repo stays private" (2026-12-13), which was wrong
+  (kept above as written). Consequences: never commit secrets, real names, real plans or real photos; dev
+  passwords (devpassword123, admin123, test123) are public, DEV ONLY, never reused anywhere; anything once
+  committed stays in the git history even after deletion. History check 2026-12-20 (full clone, all branches,
+  212 commits): no real API key (only empty "# ANTHROPIC_API_KEY=" / "# GEMINI_API_KEY=" placeholders), no
+  .env, application-dev.yml, shift-codes.csv, xlsx or photo ever committed.

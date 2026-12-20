@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: dienstplan
-      POSTGRES_PASSWORD: devpassword123
+      POSTGRES_PASSWORD: devpassword123 # DEV ONLY, public in the repo: never reuse
       POSTGRES_DB: dienstplan_db
     ports:
       - "5432:5432"
@@ -18,7 +18,7 @@ services:
     restart: unless-stopped
     environment:
       KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: admin123
+      KEYCLOAK_ADMIN_PASSWORD: admin123 # DEV ONLY, public in the repo: never reuse
       KC_DB: dev-file
     ports:
       - "8081:8080"
