@@ -436,3 +436,14 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
   Reset buttons only for the roles PDL and ADMIN, each asks "Sind Sie sicher?" before deleting. Technical
   choices (TO CONFIRM): a reset only touches the user's own home; logins (Keycloak) are kept; every reset is
   written to the audit log; which tables get a button is listed before building.
+- Agents wired into the photo/PDF import (user 2026-12-20 "start connecting the agents"). Built as decided (A + B
+  at the same time, then C, D, E at most once). Technical choices, TO CONFIRM:
+  (1) setting dienstplan.ai.reader / AI_READER: agents (default) or plan (the old one-call reader kept as a fallback
+  for a busy free tier: 1 AI call instead of 3-4); (2) grid agent timeout 300 s like "plan" (60 s is too short for a
+  whole month); (3) if A, B or C fails the whole reading fails with its message, no partial result; if only the
+  re-read E fails, the first reading is kept with a note; (4) a grid row that matches no person is kept as a person
+  (PDL sees "passt zu keiner gelesenen Person") instead of being dropped; (5) an unclear cell is imported without a
+  code (only its marks), the PDL sees "nicht sicher lesbar"; (6) every checker reason is a warning "Bitte prüfen"
+  and does not block the import (the PDL decides). Not built yet: B's staff group in the preview (setup screen,
+  part 3), daily AI call limit (part 4), "Erneut versuchen" continuing from the saved state (part 4).
+

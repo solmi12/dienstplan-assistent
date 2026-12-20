@@ -77,10 +77,16 @@ final class PlanPictureReader {
      * What the AI read, kept as it answered (so a month the PDL gives later can still be applied without asking the
      * AI again), or why there is nothing.
      */
-    record Outcome(Reading reading, String failure) {
+    record Outcome(Reading reading, String failure) implements PictureReading {
 
-        ImportedMonth month(YearMonth monthIfMissing) {
+        @Override
+        public ImportedMonth month(YearMonth monthIfMissing) {
             return reading == null ? failed(failure) : toMonth(reading, monthIfMissing);
+        }
+
+        @Override
+        public List<LegendCode> legendCodes() {
+            return reading == null || reading.newCodes() == null ? List.of() : reading.newCodes();
         }
     }
 
@@ -174,7 +180,7 @@ final class PlanPictureReader {
         return days.values().stream().sorted((a, b) -> a.date().compareTo(b.date())).toList();
     }
 
-    private static BigDecimal number(String text, String name, String what, int row, List<Problem> problems) {
+    static BigDecimal number(String text, String name, String what, int row, List<Problem> problems) {
         if (text == null || text.isBlank()) {
             return null;
         }
@@ -192,11 +198,11 @@ final class PlanPictureReader {
     }
 
     /** Where in the pictures: there are no cells, so person number and day ("Person 3, Tag 12"). */
-    private static String ref(int row, Integer day) {
+    static String ref(int row, Integer day) {
         return day == null ? "Person %d".formatted(row) : "Person %d, Tag %d".formatted(row, day);
     }
 
-    private static YearMonth month(String text) {
+    static YearMonth month(String text) {
         if (text == null || text.isBlank()) {
             return null;
         }
@@ -207,7 +213,7 @@ final class PlanPictureReader {
         }
     }
 
-    private static ImportedMonth failed(String message) {
+    static ImportedMonth failed(String message) {
         return new ImportedMonth(null, List.of(), List.of(), List.of(new Problem(Problem.Level.ERROR, null, message)));
     }
 

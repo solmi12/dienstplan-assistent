@@ -43,7 +43,8 @@ import de.dienstplan.TestcontainersConfiguration;
  * mock with fake data: invented person, invented codes Q1/Q2, invented legend lines.
  */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest
+// the one-call reader "plan" (its JSON below); the agents: AgentImportApiTest
+@SpringBootTest(properties = "dienstplan.ai.reader=plan")
 @AutoConfigureMockMvc
 class LegendCodeApiTest {
 

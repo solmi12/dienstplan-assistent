@@ -37,6 +37,9 @@ In `.env` eintragen:
   werden abgelehnt. Achtung: dabei gehen die Bilder (Namen, Dienste) an Google. Im kostenlosen Tarif darf Google die
   Daten auswerten – nur mit Testdaten verwenden. Vor dem Einsatz mit echten Daten: bezahlter Tarif und
   Auftragsverarbeitungsvertrag (AVV) nötig.
+- Optional `AI_READER`: wie die KI Fotos und PDF liest. `agents` (Standard): in Schritten – Legende, Personen,
+  Dienste, danach prüft die App die Stunden und lässt auffällige Zeilen einmal neu lesen (3–4 KI-Aufrufe pro Plan).
+  `plan`: ein einziger KI-Aufruf für den ganzen Plan (weniger Aufrufe, wenn der kostenlose Tarif oft überlastet ist).
 
 ## 3. HTTPS – eine von drei Möglichkeiten
 

@@ -129,12 +129,28 @@ Note: the heading below is the old one, kept as written; by now M0-M6 are done a
     problems}; codes only a reading help. Unclear cell never keeps a code (AI gave one anyway -> dropped; no code
     but seen text -> unclear). reRead(..., [Recheck(rowName, hint)]) = agent E: same prompt + "re-read ONLY these
     rows" with the checker's hints. Tests: GridAgentTest.
-    PlanChecker (2026-12-18, checker D, pure, not wired yet): check(month, grid, people, legend codes, home codes
+    PlanChecker (2026-12-18, checker D, pure, wired 2026-12-20 via AgentPlanReader): check(month, grid, people, legend codes, home codes
     {code -> HomeCode(hours, holiday)}) -> rows [RowCheck(row, rowName, person, codeHours, holidayDays, issues
     [Issue(German text, English hint or null)])], unknownCodes (ask the PDL), problems (header day count, person
     without row); rechecks() = rows with hints for agent E. Hours = codes + marks (legend first, then home; no hours
     = 0, HOLIDAY = 0) == printed Ist exactly; Saldo = Saldo VM + Ist - Soll when all printed; Ist never vs Soll.
     number() reads "176,00", "-3,75", "3,75-", "1.234,50", "120 h". Tests: PlanCheckerTest.
+    AgentPlanReader (2026-12-20, agents wired into the photo/PDF import): dienstplan.ai.reader (env AI_READER) =
+    agents (default) or plan (the one-call PlanPictureReader). look(pictures, home codes): A legend + B people at the
+    same time (virtual threads), C grid with the legend codes + home codes, D checker, E grid.reRead for the
+    rechecks at most once (re-read rows replace the first reading by name; E failing keeps the first reading + note
+    "KI: Die markierten Zeilen konnten nicht ein zweites Mal gelesen werden: ..."). A, B or C failing = the reading
+    fails with that agent's message (ERROR), C is not asked when A or B failed. Outcome (PictureReading, kept in
+    PictureReadings 2 h) keeps the three readings + home codes; month(monthIfMissing) runs the checker again with
+    the final month (no AI call) and gives an ImportedMonth: people from B (title = qualificationText, contract,
+    Soll/Saldo VM/Ist/Saldo), days from the matching grid row (first reading of a day, unclear cell keeps only its
+    marks), grid rows without a person are kept as an extra person; every checker issue = WARNING "Bitte prüfen –
+    <name>: <reason>" at "Person n", checker problems = WARNING "Bitte prüfen: ...", agent problems = "KI: ...".
+    Home codes for C and D: active codes, hours of the latest version, holiday = false (user 2026-12-20). Legend
+    codes go through LegendCodeCheck as before (suggestions only for UNKNOWN_CODE codes). agents.grid.timeout-seconds
+    300. Not yet: B's qualification (setup screen), daily AI call limit, "Erneut versuchen" from the saved state.
+    Tests: AgentPlanReaderTest (fake AI per agent), AgentImportApiTest (empty home, codes only from the legend);
+    PictureImportApiTest and LegendCodeApiTest run with reader=plan.
     Wired (step 2 done 2026-12-13): POST /api/imports/preview field "file" = ONE Excel (.xlsx/.xls, as before) or one
     or more photos (jpg/jpeg, png, webp, gif) and/or PDF (type from the file ending, else the content type); mixed
     Excel + pictures, several Excel or another type = 400 field file; no file = 400 "Bitte eine Datei auswählen".

@@ -49,6 +49,7 @@ Full spec: docs/project-plan.pdf
 - Tried with the real key 2026-12-17 (fake PDF docs/Dienstplan_Beispiel_Altenheim_24_MA.pdf): 24 people read, 5 legend codes
   suggested, approve/reject + re-run from readingId OK. Free tier often answers 503 (2 of 3 tries).
 - Done 2026-12-17: learn unknown shift codes from the legend (backend + frontend import page).
+- Done 2026-12-20: photo/PDF import reads with the agents (legend + people, grid, checker, one re-read); AI_READER=plan = old one-call reader. Next: setup screen, daily AI limit, retry from saved state.
 - Input: Excel (any layout), PDF or photo of a plan. One import button, the backend picks the reader by file type. AI only suggests, the PDL confirms. Nothing medical is stored. 
 
 ## Milestone roadmap

@@ -25,7 +25,7 @@ class PictureReadings {
     static final Duration KEEP = Duration.ofHours(2);
 
     /** rejected: codes whose legend suggestion the PDL rejected (lower case), not suggested again. */
-    private record Kept(UUID home, PlanPictureReader.Outcome outcome, Instant until, Set<String> rejected) {
+    private record Kept(UUID home, PictureReading outcome, Instant until, Set<String> rejected) {
     }
 
     private final Map<UUID, Kept> kept = new ConcurrentHashMap<>();
@@ -39,7 +39,7 @@ class PictureReadings {
         this.clock = clock;
     }
 
-    UUID keep(UUID home, PlanPictureReader.Outcome outcome) {
+    UUID keep(UUID home, PictureReading outcome) {
         Instant now = clock.instant();
         kept.values().removeIf(k -> k.until().isBefore(now));
         UUID id = UUID.randomUUID();
@@ -47,7 +47,7 @@ class PictureReadings {
         return id;
     }
 
-    Optional<PlanPictureReader.Outcome> get(UUID home, UUID id) {
+    Optional<PictureReading> get(UUID home, UUID id) {
         return kept(home, id).map(Kept::outcome);
     }
 

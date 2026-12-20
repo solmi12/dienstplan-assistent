@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -53,12 +54,19 @@ class ImportPreviewService {
     private final StandardLayoutReader reader = new StandardLayoutReader();
     private final ImportLayoutStore layouts;
     private final PlanPictureReader pictureReader;
+    private final AgentPlanReader agentReader;
     private final PictureReadings readings;
 
-    ImportPreviewService(JdbcTemplate jdbc, ImportLayoutStore layouts, PlanVision vision, PictureReadings readings) {
+    /**
+     * @param reader "agents" (legend, people, grid agents + checker, decision 2026-12-17) or "plan" (the one-call
+     *               reader: fewer AI calls, e.g. when the free tier is busy); dienstplan.ai.reader
+     */
+    ImportPreviewService(JdbcTemplate jdbc, ImportLayoutStore layouts, PlanVision vision, PictureReadings readings,
+                         @Value("${dienstplan.ai.reader:agents}") String reader) {
         this.jdbc = jdbc;
         this.layouts = layouts;
-        this.pictureReader = new PlanPictureReader(vision);
+        this.pictureReader = "plan".equalsIgnoreCase(reader.strip()) ? new PlanPictureReader(vision) : null;
+        this.agentReader = pictureReader == null ? new AgentPlanReader(vision) : null;
         this.readings = readings;
     }
 
@@ -115,8 +123,10 @@ class ImportPreviewService {
      */
     public ImportPreview previewPictures(List<PlanVision.Picture> pictures, YearMonth monthIfMissing) {
         UUID home = home();
-        PlanPictureReader.Outcome outcome = pictureReader.look(pictures, jdbc.queryForList(
-                "SELECT DISTINCT code FROM shift_code WHERE home_id = ? AND active ORDER BY code", String.class, home));
+        PictureReading outcome = pictureReader != null
+                ? pictureReader.look(pictures, jdbc.queryForList(
+                        "SELECT DISTINCT code FROM shift_code WHERE home_id = ? AND active ORDER BY code", String.class, home))
+                : agentReader.look(pictures, homeCodes(home));
         UUID id = readings.keep(home, outcome);
         return previewReading(id, monthIfMissing);
     }
@@ -124,7 +134,7 @@ class ImportPreviewService {
     /** The kept reading again (the PDL's answer to the month, or the import): the AI is not asked again. */
     public ImportPreview previewReading(UUID readingId, YearMonth monthIfMissing) {
         UUID home = home();
-        PlanPictureReader.Outcome outcome = readings.get(home, readingId).orElseThrow(() -> new FieldProblemException(
+        PictureReading outcome = readings.get(home, readingId).orElseThrow(() -> new FieldProblemException(
                 "readingId", "Die gelesenen Bilder sind nicht mehr da – bitte die Bilder noch einmal hochladen"));
         ImportedMonth read = outcome.month(monthIfMissing);
         List<ProblemDto> problems = read.problems().stream()
@@ -132,8 +142,22 @@ class ImportPreviewService {
         boolean monthMissing = read.problems().stream()
                 .anyMatch(p -> StandardLayoutReader.MONTH_NOT_FOUND.equals(p.message()));
         ImportPreview preview = compare(home, read, problems, monthMissing, false, null, null, null).withReadingId(readingId);
-        return outcome.reading() == null ? preview : withLegendCodes(home, preview, outcome.reading().newCodes(),
+        return outcome.legendCodes().isEmpty() ? preview : withLegendCodes(home, preview, outcome.legendCodes(),
                 readings.rejected(home, readingId));
+    }
+
+    /**
+     * The home's active codes with the hours of their latest version, for the agents and the checker. Never Urlaub:
+     * Urlaub is recognised from the document's legend (user 2026-12-20, home codes holiday = false).
+     */
+    private Map<String, PlanChecker.HomeCode> homeCodes(UUID home) {
+        Map<String, PlanChecker.HomeCode> codes = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT DISTINCT ON (code) code, hours FROM shift_code WHERE home_id = ? AND active
+                ORDER BY code, valid_from DESC""", rs -> {
+            codes.put(rs.getString("code"), new PlanChecker.HomeCode(rs.getBigDecimal("hours"), false));
+        }, home);
+        return codes;
     }
 
     /**
@@ -158,7 +182,7 @@ class ImportPreviewService {
     }
 
     /** The kept reading, or 400 field readingId (gone after 2 hours or a restart). */
-    PlanPictureReader.Outcome keptReading(UUID readingId) {
+    PictureReading keptReading(UUID readingId) {
         return readings.get(home(), readingId).orElseThrow(() -> new FieldProblemException(
                 "readingId", "Die gelesenen Bilder sind nicht mehr da – bitte die Bilder noch einmal hochladen"));
     }

@@ -42,7 +42,8 @@ import de.dienstplan.TestcontainersConfiguration;
  * no API call). The pictures are read once: the month answer and the import use the readingId.
  */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest
+// the one-call reader "plan" (its JSON below); the agents: AgentImportApiTest
+@SpringBootTest(properties = "dienstplan.ai.reader=plan")
 @AutoConfigureMockMvc
 class PictureImportApiTest {
 
