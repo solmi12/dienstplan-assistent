@@ -419,3 +419,16 @@ Decisions recorded inside the backend notes stay there (docs/backend-state.md) a
   committed stays in the git history even after deletion. History check 2026-12-20 (full clone, all branches,
   212 commits): no real API key (only empty "# ANTHROPIC_API_KEY=" / "# GEMINI_API_KEY=" placeholders), no
   .env, application-dev.yml, shift-codes.csv, xlsx or photo ever committed.
+- Urlaub (answers the TO CONFIRM of the checker D, user 2026-12-20): Urlaub = vacation and is the ONLY free-day type
+  counted (as Urlaub days, 0 h). Other free-day types (frei, WF, ...) are explained in the document's legend, the AI
+  suggests them as shift codes (kind FREE) and the PDL adds them, but they are NOT counted for now. This is what
+  is built (kinds HOLIDAY and FREE stay separate).
+- Home codes and Urlaub (user 2026-12-20): "codes are added from the document, there are no codes in the
+  database" (homes start empty). So Urlaub is recognised from the document's legend (kind HOLIDAY). Technical
+  choice for the wiring: home codes pass holiday = false (no Urlaub flag on saved codes for now). TO CONFIRM later:
+  a later plan without a legend would then not count Urlaub days from the saved codes.
+- Dev reset of one home (answers the TO CONFIRM of 2026-12-17, user 2026-12-20): reset means reset everything of
+  the home, as built (also rule rows, learned layouts, Soll formulas). Logins and the audit log are still kept
+  (TO CONFIRM, see the answer of 2026-12-20).
+- New wish (user 2026-12-20, not built): more reset buttons, one per kind of data (reset employees, reset shifts,
+  ... any table). Open: dev only or also in production, which role, and which tables.
